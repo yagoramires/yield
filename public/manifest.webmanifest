@@ -1,0 +1,7 @@
+{
+  "name": "Yield",
+  "short_name": "Yield",
+  "start_url": "/",
+  "display": "standalone",
+  "icons": [{ "src": "/icon.png", "sizes": "256x256", "type": "image/png" }]
+}

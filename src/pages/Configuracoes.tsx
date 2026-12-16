@@ -13,6 +13,8 @@ import { Modulos } from './configuracoes/Modulos'
 import { Aparencia } from './configuracoes/Aparencia'
 import { IaLocal } from './configuracoes/IaLocal'
 import { Perfil } from './configuracoes/Perfil'
+import { Celular } from './configuracoes/Celular'
+import { IS_PHONE } from '../phone/phone'
 import { useB3Import } from './configuracoes/useB3Import'
 import { filterSections, savedSection, saveSection, SECTIONS, type SectionId } from './configuracoes/secoes'
 
@@ -63,6 +65,7 @@ const BODY: Record<SectionId, () => ReactNode> = {
   proventos: () => <Proventos />,
   ia: () => <IaLocal />,
   cotacoes: () => <Cotacoes />,
+  celular: () => IS_PHONE ? <div className="card muted">Os celulares são pareados e esquecidos pelo Yield do computador.</div> : <Celular />,
   backup: () => <Backup />,
   atualizacoes: () => <AtualizacaoCard />,
   privacidade: () => <Privacidade />,
