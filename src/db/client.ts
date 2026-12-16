@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { wrote } from '../phone/changes'
 
 export interface Db {
   select<T>(sql: string, params?: unknown[]): Promise<T[]>
@@ -17,7 +18,11 @@ export async function openDb(file: string): Promise<Db> {
   await invoke('db_load', { file })
   return {
     select: (sql, params) => invoke('db_select', { file, sql, params: params ?? [] }),
-    execute: async (sql, params) => ({ rowsAffected: (await invoke<{ rowsAffected: number }>('db_execute', { file, sql, params: params ?? [] })).rowsAffected }),
+    execute: async (sql, params) => {
+      const r = await invoke<{ rowsAffected: number }>('db_execute', { file, sql, params: params ?? [] })
+      wrote() // celulares conectados recarregam
+      return { rowsAffected: r.rowsAffected }
+    },
     close: () => invoke('db_close', { file }),
   }
 }

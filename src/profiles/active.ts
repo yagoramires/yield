@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { LEGACY_ID, SCOPED_KEYS, SETUP_KEY, newProfile, randomId, scopedKey, type Profile, type ProfilesFile } from './profiles'
 import { errText } from '../domain/text'
+import { channelClosed, IS_PHONE } from '../phone/phone'
 
 // Perfil ativo mora no localStorage; trocar de perfil recarrega a janela, então as stores já leem as chaves certas na importação.
 export const ACTIVE_KEY = 'yield.perfilAtivo'
@@ -28,6 +29,13 @@ async function releasePrevious(): Promise<void> {
 }
 
 export async function switchTo(id: string): Promise<void> {
+  if (IS_PHONE) {
+    // quem troca é o computador; o celular recarrega quando ele cair para reabrir no perfil novo
+    await invoke('remote:switch', { id })
+    try { localStorage.setItem(ACTIVE_KEY, id) } catch { /* sem storage: abre no perfil do computador */ }
+    await Promise.race([channelClosed, new Promise(r => setTimeout(r, 5000))])
+    return location.reload()
+  }
   try { localStorage.setItem(ACTIVE_KEY, id) } catch { /* sem storage: o reload volta ao perfil anterior */ }
   markChosen(id)
   await releasePrevious()
@@ -66,7 +74,11 @@ export async function createFromBackup(profiles: Profile[], input: { name: strin
   return { profile: p, error: null }
 }
 
+/** No celular, pede o seletor de perfis na próxima abertura (senão ele abre direto no perfil do computador). */
+export const PICK_KEY = 'yield.celular.escolher'
+
 export function lockToPicker(nextActiveId?: string): void {
+  if (IS_PHONE) { try { sessionStorage.setItem(PICK_KEY, '1') } catch { /* sem storage: abre no perfil do computador */ } }
   if (nextActiveId) { try { localStorage.setItem(ACTIVE_KEY, nextActiveId) } catch { /* sem storage: segue o perfil anterior */ } }
   try { sessionStorage.removeItem(CHOSEN_KEY) } catch { /* sem storage: nada a apagar */ }
   void releasePrevious().finally(() => location.reload())

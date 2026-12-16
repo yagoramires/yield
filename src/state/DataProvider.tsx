@@ -5,6 +5,8 @@ import { migrateOnce } from '../db/migrate'
 import { MIGRATIONS } from '../db/migrations'
 import { useProfiles } from '../profiles/Gate'
 import { loadAll, renormalizeBrokers, type Dataset } from '../db/repo'
+import { onRemoteChange } from '../phone/changes'
+import { IS_PHONE } from '../phone/phone'
 import type { Category, ManualAsset, Possession, Txn } from '../domain/records'
 import { computeDarfs, type DarfResult } from '../domain/darf'
 import { replay, type ReplayResult } from '../domain/ledger'
@@ -118,6 +120,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setData(ds); setGastosData(g); setOrcData(o); setBens(b)
   }, [])
 
+  // gravação feita em outro aparelho (computador ↔ celular): recarrega sem esperar o F5
+  useEffect(() => onRemoteChange(() => void reload().catch(e => console.warn('reload remoto', e))), [reload])
+
   const reloadOrcamento = useCallback(async () => {
     if (dbRef.current) setOrcData(await loadOrcamento(dbRef.current))
   }, [])
@@ -208,6 +213,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         await repairCryptoSymbols(d)
         const [ds, g, o, b] = await Promise.all([loadAll(d), loadGastos(d), loadOrcamento(d), loadBens(d)])
         setData(ds); setGastosData(g); setOrcData(o); setBens(b)
+        // no celular, cotações e sincronização automáticas ficam com o computador (que avisa quando o banco muda); os botões seguem valendo
+        if (IS_PHONE) return
         // a Binance só é lida na abertura de quem já salvou saldos (evita pedir o Keychain a quem não usa)
         void (ds.cryptoBalances.some(c => c.qty > 0) ? syncBinance().then(refreshQuotesNow) : refreshQuotesNow())
         if (needsSync(g, Date.now())) {
