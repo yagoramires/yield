@@ -58,16 +58,7 @@ create function public.yield_new_profile() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.profiles (id, name) values (new.id, coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)));
-  insert into public.categories (owner_id, id, name, counts_as_spending, builtin)
-  select new.id, c.id, c.name, c.counts_as_spending, 1 from (values
-    ('alimentacao', 'Alimentação', 1), ('mercado', 'Mercado', 1), ('transporte', 'Transporte', 1),
-    ('moradia', 'Moradia', 1), ('contas', 'Contas', 1), ('saude', 'Saúde', 1),
-    ('educacao', 'Educação', 1), ('lazer', 'Lazer', 1), ('compras', 'Compras', 1),
-    ('assinaturas', 'Assinaturas', 1), ('viagem', 'Viagem', 1), ('impostos-e-taxas', 'Impostos e taxas', 1),
-    ('outros', 'Outros', 1),
-    ('receita', 'Receita', 0), ('transferencia', 'Transferência', 0),
-    ('pagamento-de-fatura', 'Pagamento de fatura', 0), ('investimento', 'Investimento', 0)
-  ) as c (id, name, counts_as_spending);
+  perform public.yield_seed_categories(new.id);
   return new;
 end $$;
 

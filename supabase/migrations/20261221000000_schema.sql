@@ -231,6 +231,23 @@ create table public.categories (
   unique (owner_id, name)
 );
 
+-- As 17 categorias padrão da migration 002 do SQLite. Chamada pelo trigger de conta nova (platform) e pelo PGlite dos testes.
+create function public.yield_seed_categories(o uuid) returns void
+language sql set search_path = '' as $$
+  insert into public.categories (owner_id, id, name, counts_as_spending, builtin)
+  select o, c.id, c.name, c.counts_as_spending, 1 from (values
+    ('alimentacao', 'Alimentação', 1), ('mercado', 'Mercado', 1), ('transporte', 'Transporte', 1),
+    ('moradia', 'Moradia', 1), ('contas', 'Contas', 1), ('saude', 'Saúde', 1),
+    ('educacao', 'Educação', 1), ('lazer', 'Lazer', 1), ('compras', 'Compras', 1),
+    ('assinaturas', 'Assinaturas', 1), ('viagem', 'Viagem', 1), ('impostos-e-taxas', 'Impostos e taxas', 1),
+    ('outros', 'Outros', 1),
+    ('receita', 'Receita', 0), ('transferencia', 'Transferência', 0),
+    ('pagamento-de-fatura', 'Pagamento de fatura', 0), ('investimento', 'Investimento', 0)
+  ) as c (id, name, counts_as_spending)
+  on conflict do nothing
+$$;
+revoke execute on function public.yield_seed_categories from public, anon, authenticated;
+
 create table public.category_rules (
   id text not null,
   pattern text not null,
@@ -520,6 +537,7 @@ language sql security definer set search_path = '' as $$
 $$;
 
 -- Definer de yield_runner. Um erro no q desfaz também o insert do contexto.
+-- shortcut: o q roda como dono das RPCs e pode dar DROP/ALTER nelas (DoS para todos, sem vazar dados); upgrade quando o cadastro deixar de ser só por convite: q fora do SQL (Edge Function com allowlist).
 -- O dono pode, de dentro do q, voltar a função para invoker: a checagem de current_user falha fechado.
 create function public.yield_select(owner uuid, q text) returns jsonb
 language plpgsql security definer set search_path = public as $$

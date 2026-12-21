@@ -1,7 +1,7 @@
 -- RLS por dono e gestor. G = gestor, M = pessoa acompanhada, X = estranho.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(37);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('11111111-1111-1111-1111-111111111111', 'gestor@yield.test', '{"name":"Gestor"}'),
@@ -15,6 +15,10 @@ select results_eq(
 select is(
   (select count(*) from categories where owner_id = '22222222-2222-2222-2222-222222222222' and builtin = 1),
   17::bigint, 'builtin_categories_seeded');
+select yield_seed_categories('22222222-2222-2222-2222-222222222222');
+select is(
+  (select count(*) from categories where owner_id = '22222222-2222-2222-2222-222222222222'),
+  17::bigint, 'seed_categories_idempotent');
 
 insert into categories (owner_id, id, name, counts_as_spending, builtin) values
   ('22222222-2222-2222-2222-222222222222', 'segredo', 'Segredo da M', 1, 0);
