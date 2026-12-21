@@ -1,11 +1,38 @@
--- Estado final das 22 migrations do SQLite (sem meta e ai_insights), com dono por linha.
+-- Estado final das 22 migrations do SQLite (sem ai_insights), com dono por linha.
 -- Os repos não falam de owner_id: o default yield_owner() e o RLS sobre ele escopam tudo.
 -- Nomes de coluna iguais aos do SQLite; booleanos continuam 0/1.
 
--- Dono da transação, gravado pelo yield_select / yield_execute. '' (fora deles) vira null.
+-- O q das RPCs roda como yield_runner (definer): dentro de função definer o Postgres recusa SET ROLE,
+-- que senão iria a service_role (o authenticator do PostgREST é membro dele). Herda os grants de authenticated.
+create role yield_runner nologin;
+grant authenticated to yield_runner;
+grant yield_runner to postgres;
+
+-- Identidade da chamada, gravada na entrada da RPC antes de rodar o q. O q pode forjar request.jwt.claims e
+-- qualquer GUC com set_config, mas não escreve aqui (sem grant); por isso o RLS lê esta tabela e não auth.uid().
+create unlogged table public.yield_ctx (
+  xid xid8 primary key,
+  owner uuid not null,
+  uid uuid,
+  token uuid not null
+);
+alter table public.yield_ctx enable row level security;
+revoke all on public.yield_ctx from anon, authenticated, service_role;
+
+-- _if_assigned: fora das RPCs não gasta xid (leitura direta pela REST)
+create function public.yield_in_ctx() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.yield_ctx where xid = pg_current_xact_id_if_assigned())
+$$;
+
 create function public.yield_owner() returns uuid
-language sql stable set search_path = '' as $$
-  select nullif(current_setting('yield.owner', true), '')::uuid
+language sql stable security definer set search_path = '' as $$
+  select owner from public.yield_ctx where xid = pg_current_xact_id_if_assigned()
+$$;
+
+create function public.yield_uid() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select uid from public.yield_ctx where xid = pg_current_xact_id_if_assigned()
 $$;
 
 create table public.profiles (
@@ -24,13 +51,24 @@ create table public.links (
 );
 create index links_gestor on public.links (gestor_id);
 
--- definer: o RLS de links não pode esconder do gestor o vínculo que dá o acesso
+-- definer: o RLS de links não pode esconder do gestor o vínculo que dá o acesso.
+-- Dentro do q as claims podem estar forjadas: ali ninguém tem acesso a nada além do dono da chamada.
 create function public.yield_can_access(o uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce(o = auth.uid(), false)
+  select not public.yield_in_ctx() and (
+    coalesce(o = auth.uid(), false)
     or coalesce(auth.role() = 'service_role', false)
     or exists (select 1 from public.links l where l.gestor_id = auth.uid() and l.user_id = o and l.status = 'active')
+  )
 $$;
+
+create table public.meta (
+  key text not null,
+  value text not null,
+  owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
+  updated_by uuid default public.yield_uid(),
+  primary key (owner_id, key)
+);
 
 -- Dados. owner_id e updated_by no fim para não mexer na ordem das colunas de cada tabela.
 
@@ -44,7 +82,7 @@ create table public.notes (
   source_key text,
   label text,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, broker, number, trade_date)
 );
@@ -61,7 +99,7 @@ create table public.trades (
   fees_cents bigint not null,
   irrf_cents bigint not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   foreign key (owner_id, note_id) references public.notes (owner_id, id) on delete cascade
 );
@@ -77,7 +115,7 @@ create table public.corporate_events (
   unit_cost_cents bigint,
   source_key text,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, source_key)
 );
@@ -92,7 +130,7 @@ create table public.dividends (
   source text not null check (source in ('b3', 'planilha', 'manual')),
   source_key text,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, source_key)
 );
@@ -103,7 +141,7 @@ create table public.darf_payments (
   principal_cents bigint not null,
   total_paid_cents bigint not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, month)
 );
 
@@ -113,7 +151,7 @@ create table public.quotes (
   fetched_at text not null,
   source text not null check (source in ('yahoo', 'manual')),
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, symbol)
 );
 
@@ -129,7 +167,7 @@ create table public.manual_assets (
   currency text not null default 'BRL' check (currency in ('BRL', 'USD')),
   cost_cents bigint,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, source_key)
 );
@@ -138,7 +176,7 @@ create table public.ticker_aliases (
   spec text not null,
   ticker text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, spec)
 );
 
@@ -155,7 +193,7 @@ create table public.accounts (
   balance_cents bigint,
   balance_at text,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, external_id)
 );
@@ -173,7 +211,7 @@ create table public.transactions (
   source_key text not null,
   pluggy_category text,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, source_key),
   foreign key (owner_id, account_id) references public.accounts (owner_id, id) on delete cascade
@@ -188,7 +226,7 @@ create table public.categories (
   icon text,
   color text,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, name)
 );
@@ -198,7 +236,7 @@ create table public.category_rules (
   pattern text not null,
   category_id text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, pattern),
   foreign key (owner_id, category_id) references public.categories (owner_id, id) on delete cascade
@@ -208,7 +246,7 @@ create table public.category_overrides (
   fingerprint text not null,
   category_id text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, fingerprint),
   foreign key (owner_id, category_id) references public.categories (owner_id, id) on delete cascade
 );
@@ -216,7 +254,7 @@ create table public.category_overrides (
 create table public.subscription_dismissals (
   merchant_key text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, merchant_key)
 );
 
@@ -224,14 +262,14 @@ create table public.pluggy_items (
   item_id text not null,
   label text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, item_id)
 );
 
 create table public.budget_months (
   month text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, month)
 );
 
@@ -250,7 +288,7 @@ create table public.income_sources (
   dependents bigint not null default 0,
   das_cents bigint not null default 0,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, source_key)
 );
@@ -271,7 +309,7 @@ create table public.budget_lines (
   source_id text,
   grupo text check (grupo in ('fixo', 'variavel', 'meta')),
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, source_key),
   foreign key (owner_id, month) references public.budget_months (owner_id, month) on delete cascade,
@@ -284,7 +322,7 @@ create table public.budget_dismissals (
   month text not null,
   key text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, month, key)
 );
 
@@ -293,7 +331,7 @@ create table public.issuers (
   name text not null,
   cnpj text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, ticker)
 );
 
@@ -302,7 +340,7 @@ create table public.brokers (
   name text not null,
   cnpj text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, code)
 );
 
@@ -316,7 +354,7 @@ create table public.rf_moves (
   value_cents bigint, -- null: a B3 não informou (ex. "VENCIMENTO" com valor 0)
   source_key text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id),
   unique (owner_id, source_key)
 );
@@ -334,7 +372,7 @@ create table public.rf_positions (
   value_cents bigint not null,
   as_of text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, key)
 );
 
@@ -346,7 +384,7 @@ create table public.crypto_balances (
   cost_manual bigint not null default 0,
   cost_partial bigint not null default 0,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, asset)
 );
 
@@ -355,7 +393,7 @@ create table public.budget_goals (
   key text not null check (key = 'investir' or key = 'variaveis' or key like 'cat:%'),
   amount_cents bigint check (amount_cents is null or amount_cents > 0), -- null: sem meta deste mês em diante
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, month, key)
 );
 
@@ -369,7 +407,7 @@ create table public.pluggy_investments (
   cost_cents bigint,
   fetched_at text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id)
 );
 create index pluggy_investments_item on public.pluggy_investments (owner_id, item_id);
@@ -391,7 +429,7 @@ create table public.possessions (
   category_ids text not null default '[]',
   reminders text not null default '[]',
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, id)
 );
 
@@ -402,7 +440,7 @@ create table public.quote_dividends (
   last_date text not null,
   fetched_at text not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, symbol)
 );
 
@@ -411,15 +449,15 @@ create table public.asset_segments (
   segment text,
   source text not null check (source in ('yahoo', 'manual')),
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
-  updated_by uuid default auth.uid(),
+  updated_by uuid default public.yield_uid(),
   primary key (owner_id, symbol)
 );
 
--- "editado por {nome}": quem mexeu por último, inclusive o gestor
+-- "editado por {nome}": quem mexeu por último, inclusive o gestor (fora das RPCs fica null)
 create function public.yield_stamp_updated_by() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  new.updated_by := auth.uid();
+  new.updated_by := public.yield_uid();
   return new;
 end $$;
 
@@ -428,16 +466,19 @@ declare t text;
 begin
   for t in select table_name from information_schema.columns where table_schema = 'public' and column_name = 'owner_id' loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('create policy yield_dono on public.%I using (owner_id = public.yield_owner() and public.yield_can_access(owner_id)) with check (owner_id = public.yield_owner() and public.yield_can_access(owner_id))', t);
+    execute format('create policy yield_dono on public.%I using (owner_id = (select public.yield_owner())) with check (owner_id = (select public.yield_owner()))', t);
     execute format('create trigger yield_updated_by before update on public.%I for each row execute function public.yield_stamp_updated_by()', t);
   end loop;
 end $$;
 
+-- links e profiles só pela REST direta, onde auth.uid() vem do JWT; dentro do q (yield_in_ctx) somem
 alter table public.links enable row level security;
-create policy links_ver on public.links for select using (auth.uid() in (user_id, gestor_id));
+create policy links_ver on public.links for select using (auth.uid() in (user_id, gestor_id) and not public.yield_in_ctx());
 -- só a pessoa aceita; o gestor não se ativa sozinho
-create policy links_aceitar on public.links for update using (user_id = auth.uid()) with check (user_id = auth.uid() and status = 'active');
-create policy links_desfazer on public.links for delete using (auth.uid() in (user_id, gestor_id));
+create policy links_aceitar on public.links for update
+  using (user_id = auth.uid() and not public.yield_in_ctx())
+  with check (user_id = auth.uid() and status = 'active' and not public.yield_in_ctx());
+create policy links_desfazer on public.links for delete using (auth.uid() in (user_id, gestor_id) and not public.yield_in_ctx());
 -- convite só pela Edge Function (service_role); sem policy de insert
 revoke insert on public.links from authenticated, anon;
 revoke update on public.links from authenticated, anon;
@@ -445,45 +486,81 @@ grant update (status) on public.links to authenticated;
 
 alter table public.profiles enable row level security;
 create policy profiles_ver on public.profiles for select using (
-  id = auth.uid() or exists (
+  not public.yield_in_ctx() and (id = auth.uid() or exists (
     select 1 from public.links l
     where (l.user_id = auth.uid() and l.gestor_id = profiles.id) or (l.gestor_id = auth.uid() and l.user_id = profiles.id)
-  )
+  ))
 );
-create policy profiles_editar on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
+create policy profiles_editar on public.profiles for update
+  using (id = auth.uid() and not public.yield_in_ctx())
+  with check (id = auth.uid() and not public.yield_in_ctx());
 -- is_gestor fora do grant: quem vira gestor é decidido fora do app
 revoke insert, update, delete on public.profiles from authenticated, anon;
 grant update (name, mode) on public.profiles to authenticated;
 
-create function public.yield_select(owner uuid, q text) returns jsonb
-language plpgsql security invoker set search_path = public as $$
-declare r jsonb;
+-- Entrada e saída do contexto. Checam o acesso com o JWT real (nenhum SQL do usuário rodou ainda nesta chamada).
+-- Aninhar é recusado: o q de fora pode ter forjado as claims. O token impede o q de apagar o contexto.
+create function public.yield_enter(owner uuid) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare t uuid := gen_random_uuid();
 begin
+  if public.yield_in_ctx() then
+    raise exception 'yield_select / yield_execute não podem ser aninhados' using errcode = '42501';
+  end if;
   if not public.yield_can_access(owner) then
     raise exception 'sem acesso aos dados de %', owner using errcode = '42501';
   end if;
-  perform set_config('yield.owner', owner::text, true);
+  insert into public.yield_ctx (xid, owner, uid, token) values (pg_current_xact_id(), owner, auth.uid(), t);
+  return t;
+end $$;
+
+create function public.yield_leave(t uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.yield_ctx where xid = pg_current_xact_id() and token = t
+$$;
+
+-- Definer de yield_runner. Um erro no q desfaz também o insert do contexto.
+-- O dono pode, de dentro do q, voltar a função para invoker: a checagem de current_user falha fechado.
+create function public.yield_select(owner uuid, q text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; t uuid;
+begin
+  if current_user <> 'yield_runner' then
+    raise exception 'yield_select fora do papel yield_runner' using errcode = '42501';
+  end if;
+  t := public.yield_enter(owner);
   execute format('select coalesce(jsonb_agg(t), ''[]'') from (%s) t', q) into r;
+  perform public.yield_leave(t);
   return r;
 end $$;
 
+-- q com vários comandos é aceito; row_count é o do último
 create function public.yield_execute(owner uuid, q text) returns integer
-language plpgsql security invoker set search_path = public as $$
-declare n integer;
+language plpgsql security definer set search_path = public as $$
+declare n integer; t uuid;
 begin
-  if not public.yield_can_access(owner) then
-    raise exception 'sem acesso aos dados de %', owner using errcode = '42501';
+  if current_user <> 'yield_runner' then
+    raise exception 'yield_execute fora do papel yield_runner' using errcode = '42501';
   end if;
-  perform set_config('yield.owner', owner::text, true);
+  t := public.yield_enter(owner);
   execute q;
   get diagnostics n = row_count;
+  perform public.yield_leave(t);
   return n;
 end $$;
 
--- a fronteira é o RLS mais os privilégios de authenticated: nada de DDL
+-- alter owner exige que o novo dono possa criar no schema
+grant create on schema public to yield_runner;
+alter function public.yield_select(uuid, text) owner to yield_runner;
+alter function public.yield_execute(uuid, text) owner to yield_runner;
+revoke create on schema public from yield_runner;
+
+-- a fronteira é o contexto em yield_ctx, o RLS e os privilégios de yield_runner/authenticated: nada de DDL
 revoke create on schema public from authenticated, anon;
 revoke all on all tables in schema public from anon;
 -- o default do Supabase dá "all": truncate passa por cima do RLS, trigger e references não têm uso aqui
 revoke truncate, trigger, references on all tables in schema public from authenticated;
 revoke execute on function public.yield_select, public.yield_execute from public, anon;
 grant execute on function public.yield_select, public.yield_execute to authenticated, service_role;
+revoke execute on function public.yield_enter, public.yield_leave from public, anon, authenticated, service_role;
+grant execute on function public.yield_enter, public.yield_leave to yield_runner;

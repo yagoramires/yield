@@ -3,6 +3,7 @@ create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
 -- Segredos da Pluggy e da Binance no Vault, um por dono: nome = kind || ':' || owner. O gestor também grava.
+-- Dentro do q das RPCs o yield_can_access é sempre falso, então as três recusam ali.
 create function public.yield_secret_name(owner uuid, kind text) returns text
 language plpgsql immutable set search_path = '' as $$
 begin
@@ -52,10 +53,21 @@ end $$;
 revoke execute on function public.yield_set_secret, public.yield_clear_secret, public.yield_has_secret from public, anon;
 grant execute on function public.yield_set_secret, public.yield_clear_secret, public.yield_has_secret to authenticated, service_role;
 
+-- Perfil e as 17 categorias padrão da migration 002 do SQLite, para cada conta nova.
 create function public.yield_new_profile() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.profiles (id, name) values (new.id, coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)));
+  insert into public.categories (owner_id, id, name, counts_as_spending, builtin)
+  select new.id, c.id, c.name, c.counts_as_spending, 1 from (values
+    ('alimentacao', 'Alimentação', 1), ('mercado', 'Mercado', 1), ('transporte', 'Transporte', 1),
+    ('moradia', 'Moradia', 1), ('contas', 'Contas', 1), ('saude', 'Saúde', 1),
+    ('educacao', 'Educação', 1), ('lazer', 'Lazer', 1), ('compras', 'Compras', 1),
+    ('assinaturas', 'Assinaturas', 1), ('viagem', 'Viagem', 1), ('impostos-e-taxas', 'Impostos e taxas', 1),
+    ('outros', 'Outros', 1),
+    ('receita', 'Receita', 0), ('transferencia', 'Transferência', 0),
+    ('pagamento-de-fatura', 'Pagamento de fatura', 0), ('investimento', 'Investimento', 0)
+  ) as c (id, name, counts_as_spending);
   return new;
 end $$;
 
