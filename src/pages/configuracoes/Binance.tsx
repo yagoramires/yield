@@ -60,7 +60,7 @@ export function Binance() {
       {saved === false && connecting && <>
         <ol className="muted" style={{ margin: '10px 0 8px', paddingLeft: 18 }}>
           <li>No site da Binance, abra <b>Gerenciamento de API</b> e crie uma chave do tipo gerada pelo sistema.</li>
-          <li>Deixe ligado <b>só “Enable Reading”</b>. Nada de trade, saque ou transferência. Restringir por IP é opcional.</li>
+          <li>Deixe ligado <b>só “Enable Reading”</b>. Nada de trade, saque ou transferência. <b>Não restrinja por IP</b>: a leitura sai dos servidores do Yield (Supabase), não do seu aparelho.</li>
           <li>Cole a API Key e a Secret Key aqui. Elas ficam cifradas no cofre do servidor (Vault do Supabase) e a Secret Key nunca volta ao navegador; o Yield só lê saldos e recusa qualquer outra chamada.</li>
         </ol>
         <div className="field">

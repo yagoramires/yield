@@ -66,6 +66,45 @@ Deno.test('Yahoo e Banco Central fora do ar: 502 { error: rede }', async () => {
   assertEquals(await r.json(), { error: 'rede' })
 })
 
+Deno.test('redirecionamento para fora da lista recebe 403 e não fica no cache', async () => {
+  const out: string[] = []
+  const h = quotesHandler({
+    signedIn: async () => true,
+    fetch: async u => {
+      out.push(String(u))
+      const r = new Response('{"x":1}')
+      Object.defineProperty(r, 'url', { value: 'https://evil.com/x' })
+      return r
+    },
+  })
+  for (let i = 0; i < 2; i++) {
+    const r = await h(get(Y))
+    assertEquals(r.status, 403)
+    assertEquals(await r.json(), { error: 'host fora da lista' })
+  }
+  assertEquals(out.length, 2)
+})
+
+Deno.test('cache guarda no máximo 500 URLs: a mais antiga sai primeiro', async () => {
+  const { h, out } = setup()
+  const u = (i: number) => `${Y}&i=${i}`
+  for (let i = 0; i <= 500; i++) await (await h(get(u(i)))).body?.cancel()
+  assertEquals(out.length, 501)
+  await (await h(get(u(500)))).body?.cancel()
+  await (await h(get(u(1)))).body?.cancel()
+  assertEquals(out.length, 501)
+  await (await h(get(u(0)))).body?.cancel()
+  assertEquals(out.length, 502)
+})
+
+Deno.test('erro inesperado vira 500 { error: erro interno } com CORS', async () => {
+  const h = quotesHandler({ signedIn: () => Promise.reject(new Error('auth fora')), fetch })
+  const r = await h(get(Y))
+  assertEquals(r.status, 500)
+  assertEquals(r.headers.get('Access-Control-Allow-Origin'), '*')
+  assertEquals(await r.json(), { error: 'erro interno' })
+})
+
 // --- integração: a função servida (`npx -y supabase start` e `functions serve`), sem sair para o Yahoo ---
 Deno.test('servida: sem JWT de usuário 401; com sessão e host fora da lista 403', async () => {
   const env = JSON.parse(new TextDecoder().decode(

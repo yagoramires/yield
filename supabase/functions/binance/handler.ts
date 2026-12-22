@@ -1,6 +1,6 @@
 // GET assinado da Binance com a chave do dono (no Vault): o navegador manda o caminho com a consulta e recebe a resposta; a secret não sai daqui.
 import { BINANCE_BASE, binanceRequest } from '../../../src/cripto/binance.ts'
-import { bearer, CORS, fail, reply, UUID } from '../_shared/http.ts'
+import { bearer, CORS, fail, guard, reply, UUID } from '../_shared/http.ts'
 
 const READ_ONLY = 'Chamada não permitida: o Yield só lê dados da Binance'
 
@@ -19,7 +19,7 @@ export interface Deps {
 }
 
 export function binanceHandler(d: Deps) {
-  return async (req: Request): Promise<Response> => {
+  return guard(async req => {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS })
     if (req.method !== 'POST') return fail(405, 'só POST')
 
@@ -51,5 +51,5 @@ export function binanceHandler(d: Deps) {
       res = await d.fetch(`${BINANCE_BASE}${u.pathname}?${query}&signature=${await hmacHex(creds.secret, query)}`, { headers: { 'X-MBX-APIKEY': creds.apiKey } })
     } catch { return fail(502, 'rede') }
     return reply(200, JSON.stringify({ status: res.status, body: await res.text(), retryAfter: res.headers.get('Retry-After') }))
-  }
+  })
 }

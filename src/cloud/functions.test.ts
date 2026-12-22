@@ -4,6 +4,7 @@ import { BinanceError } from '../cripto/binance'
 const invoke = vi.fn()
 const rpc = vi.fn()
 vi.mock('@supabase/supabase-js', () => ({
+  FunctionRegion: { SaEast1: 'sa-east-1' },
   createClient: () => ({ functions: { invoke }, rpc, auth: { getSession: async () => ({ data: { session: { access_token: 'jwt-1' } } }) } }),
 }))
 const { binanceSend, hasSecret, proxyFetch, setSecret } = await import('./functions')
@@ -25,7 +26,7 @@ describe('proxyFetch', () => {
     const f = vi.fn(async () => res)
     vi.stubGlobal('fetch', f)
     expect(await proxyFetch('https://query1.finance.yahoo.com/v8/x?a=1', { headers: { 'User-Agent': 'x' } })).toBe(res)
-    expect(f).toHaveBeenCalledWith('http://127.0.0.1:54321/functions/v1/quotes?url=https%3A%2F%2Fquery1.finance.yahoo.com%2Fv8%2Fx%3Fa%3D1',
+    expect(f).toHaveBeenCalledWith('http://127.0.0.1:54321/functions/v1/quotes?url=https%3A%2F%2Fquery1.finance.yahoo.com%2Fv8%2Fx%3Fa%3D1&forceFunctionRegion=sa-east-1',
       expect.objectContaining({ headers: { Authorization: 'Bearer jwt-1', apikey: 'teste' } }))
   })
 })
@@ -34,7 +35,7 @@ describe('binanceSend', () => {
   it('manda dono e caminho com a consulta; a resposta da Binance volta como Response', async () => {
     invoke.mockResolvedValueOnce({ data: { status: 429, body: '{"code":-1003}', retryAfter: '30' }, error: null })
     const r = await binanceSend('o1')('https://api.binance.com/api/v3/account?timestamp=1&recvWindow=10000')
-    expect(invoke).toHaveBeenCalledWith('binance', { body: { owner: 'o1', path: '/api/v3/account?timestamp=1&recvWindow=10000' } })
+    expect(invoke).toHaveBeenCalledWith('binance', { body: { owner: 'o1', path: '/api/v3/account?timestamp=1&recvWindow=10000' }, region: 'sa-east-1' })
     expect(r.status).toBe(429)
     expect(r.headers.get('Retry-After')).toBe('30')
     expect(await r.json()).toEqual({ code: -1003 })

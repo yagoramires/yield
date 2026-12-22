@@ -75,6 +75,14 @@ Deno.test('Binance fora do ar: 502 { error: rede }; segredo ilegível não vaza 
   assert(!(await bad.text()).includes('segredo-cru'))
 })
 
+Deno.test('erro inesperado (RPC de acesso fora) vira 500 { error: erro interno } com CORS', async () => {
+  const h = binanceHandler({ canAccess: () => Promise.reject(new Error('rpc fora')), secret: async () => null, fetch })
+  const r = await h(post({ owner: M_ID, path: '/api/v3/account?timestamp=1' }))
+  assertEquals(r.status, 500)
+  assertEquals(r.headers.get('Access-Control-Allow-Origin'), '*')
+  assertEquals(await r.json(), { error: 'erro interno' })
+})
+
 // --- integração: JWT de verdade, yield_can_access e o Vault ---
 const env = JSON.parse(new TextDecoder().decode(
   (await new Deno.Command('npx', { args: ['-y', 'supabase', 'status', '-o', 'json'], stderr: 'null' }).output()).stdout,

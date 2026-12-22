@@ -21,7 +21,7 @@ export function binanceRequest(method: string, url: string): URL {
   return u
 }
 
-/** GET da URL (sem assinatura) assinado no Rust com a chave salva (comando `binance_get`): a secret não chega ao JavaScript. */
+/** GET da URL (sem assinatura), assinado na Edge Function `binance` com a chave do dono no Vault: a secret não chega ao navegador. */
 export type BinanceSend = (url: string) => Promise<Response>
 
 async function signedGet(path: string, send: BinanceSend, now: () => number, params = ''): Promise<Response> {

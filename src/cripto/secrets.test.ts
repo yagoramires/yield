@@ -3,7 +3,7 @@ import { BINANCE_BASE } from './binance'
 
 const invoke = vi.fn()
 const rpc = vi.fn()
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ functions: { invoke }, rpc }) }))
+vi.mock('@supabase/supabase-js', () => ({ FunctionRegion: { SaEast1: 'sa-east-1' }, createClient: () => ({ functions: { invoke }, rpc }) }))
 const { clearBinanceCredentials, getBinanceSend, setBinanceCredentials } = await import('./secrets')
 
 beforeEach(() => { invoke.mockReset(); rpc.mockReset(); rpc.mockResolvedValue({ data: null, error: null }) })
@@ -26,7 +26,7 @@ describe('chave da Binance', () => {
     invoke.mockResolvedValueOnce({ data: { status: 200, body: '{"balances":[]}', retryAfter: null }, error: null })
     const res = await send(`${BINANCE_BASE}/api/v3/account?timestamp=1&recvWindow=10000`)
     expect(await res.json()).toEqual({ balances: [] })
-    expect(invoke).toHaveBeenLastCalledWith('binance', { body: { owner: 'o1', path: '/api/v3/account?timestamp=1&recvWindow=10000' } })
+    expect(invoke).toHaveBeenLastCalledWith('binance', { body: { owner: 'o1', path: '/api/v3/account?timestamp=1&recvWindow=10000' }, region: 'sa-east-1' })
   })
 
   it('apagar tira só a chave da Binance do dono', async () => {
