@@ -19,6 +19,13 @@ describe('inlineParams', () => {
   it('string com ? no valor', () => {
     expect(inlineParams('select ?', ['Pagamento? ok'])).toBe("select 'Pagamento? ok'")
   })
+  it('número negativo não forma --', () => {
+    expect(inlineParams('select ?-?', [1, -5])).toBe('select 1-(-5)')
+    expect(inlineParams('select ?', [-0])).toBe('select 0')
+  })
+  it('identificador entre aspas duplas', () => {
+    expect(inlineParams('select a AS "countsAsSpending", ?', [1])).toBe('select a AS "countsAsSpending", 1')
+  })
   it('erros', () => {
     expect(() => inlineParams('select ?', [])).toThrow()
     expect(() => inlineParams('select 1', [1])).toThrow()

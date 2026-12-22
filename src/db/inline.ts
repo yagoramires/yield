@@ -2,7 +2,8 @@ function literal(p: unknown): string {
   if (p === null || p === undefined) return 'NULL'
   if (typeof p === 'number') {
     if (!Number.isFinite(p)) throw new Error(`parâmetro numérico inválido: ${p}`)
-    return String(p)
+    // Parênteses: `?-?` com -5 viraria `1--5`, que é comentário.
+    return p < 0 ? `(${p})` : String(p === 0 ? 0 : p)
   }
   if (typeof p === 'boolean') return p ? '1' : '0'
   if (typeof p === 'bigint') return String(p)
@@ -10,6 +11,7 @@ function literal(p: unknown): string {
   throw new Error(`tipo de parâmetro não suportado: ${typeof p}`)
 }
 
+// shortcut: não trata E'' (escapes), $$...$$, ? ou ' dentro de "identificadores" nem comentários /* */ aninhados; subir se o SQL passar a usá-los.
 // Troca cada `?` fora de aspas e comentários pelo literal. Postgres tem standard_conforming_strings: só `'` precisa de escape.
 export function inlineParams(sql: string, params: unknown[] = []): string {
   let out = ''
