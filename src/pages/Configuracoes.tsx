@@ -3,7 +3,6 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { useAiSettings } from '../ai/settings'
 import { useData } from '../state/DataProvider'
 import { refreshLine } from './configuracoes/build'
-import { Backup } from './configuracoes/Backup'
 import { AtualizacaoCard } from '../ui/Atualizacao'
 import { FontesRenda, ImportarOrcamento } from './configuracoes/OrcamentoConfig'
 import { Contas, OpenFinance } from './configuracoes/OpenFinance'
@@ -66,7 +65,6 @@ const BODY: Record<SectionId, () => ReactNode> = {
   ia: () => <IaLocal />,
   cotacoes: () => <Cotacoes />,
   celular: () => IS_PHONE ? <div className="card muted">Os celulares são pareados e esquecidos pelo Yield do computador.</div> : <Celular />,
-  backup: () => <Backup />,
   atualizacoes: () => <AtualizacaoCard />,
   privacidade: () => <Privacidade />,
 }

@@ -1,6 +1,5 @@
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { deleteRule, dismissRuleSuggestion, saveRule, setOverride } from '../../db/gastosRepo'
 import type { CategoryRule } from '../../domain/records'
 import { normalizeDescription } from '../../domain/gastos'
 import { formatCents } from '../../domain/money'
@@ -13,11 +12,11 @@ import { brDay, errText, plural } from '../../domain/text'
 
 /** Linhas de regra; `showCategory` falso no painel de uma categoria (todas são dela). */
 export function RuleList({ rules, showCategory }: { rules: CategoryRule[]; showCategory: boolean }) {
-  const { db, reload, gastos: { data } } = useData()
+  const { api, reload, gastos: { data } } = useData()
   const [error, setError] = useState<string | null>(null)
   const usage = ruleUsage(data.txns, data.rules, data.overrides)
   const remove = async (r: CategoryRule) => {
-    try { await deleteRule(db, r.id); await reload(); setError(null) } catch (e) { setError(`Não foi possível apagar a regra: ${errText(e)}`) }
+    try { await api.gastosRepo.deleteRule(r.id); await reload(); setError(null) } catch (e) { setError(`Não foi possível apagar a regra: ${errText(e)}`) }
   }
   if (!rules.length) return <div className="muted rule-row">Nenhuma regra ainda.</div>
   return (
@@ -40,7 +39,7 @@ export function RuleList({ rules, showCategory }: { rules: CategoryRule[]; showC
 
 /** Campo de regra nova com a prévia do que ela pegaria; `categoryId` fixo no painel de uma categoria. */
 export function AddRule({ categoryId: fixed }: { categoryId?: string }) {
-  const { db, reload, gastos: { data, categorize: cat } } = useData()
+  const { api, reload, gastos: { data, categorize: cat } } = useData()
   const [pattern, setPattern] = useState('')
   const [categoryId, setCategoryId] = useState(fixed ?? '')
   const [picking, setPicking] = useState(false)
@@ -54,7 +53,7 @@ export function AddRule({ categoryId: fixed }: { categoryId?: string }) {
     if (!p) return setError('Digite um trecho da descrição (letras, sem só números ou símbolos)')
     if (!categoryId) return setError('Escolha a categoria da regra')
     setBusy(true)
-    try { await saveRule(db, p, categoryId); await reload(); setPattern(''); setError(null) } catch (e) { setError(`Não foi possível salvar a regra: ${errText(e)}`) }
+    try { await api.gastosRepo.saveRule(p, categoryId); await reload(); setPattern(''); setError(null) } catch (e) { setError(`Não foi possível salvar a regra: ${errText(e)}`) }
     setBusy(false)
   }
 
@@ -90,7 +89,7 @@ export function AddRule({ categoryId: fixed }: { categoryId?: string }) {
 
 /** Coluna direita no dia a dia: sugestão de regra, todas as regras e o campo de regra nova. */
 export function RegrasPanel() {
-  const { db, reload, gastos: { data } } = useData()
+  const { api, reload, gastos: { data } } = useData()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sug = ruleSuggestions(data.txns, data.overrides, data.rules, data.ruleSuggestionsDismissed)[0]
@@ -103,15 +102,15 @@ export function RegrasPanel() {
     if (!sug) return
     setBusy(true)
     try {
-      await saveRule(db, sug.pattern, sug.categoryId)
-      for (const t of data.txns) if (data.overrides[t.fingerprint] === sug.categoryId && suggestRulePattern(t.description) === sug.pattern) await setOverride(db, t.fingerprint, null)
+      await api.gastosRepo.saveRule(sug.pattern, sug.categoryId)
+      for (const t of data.txns) if (data.overrides[t.fingerprint] === sug.categoryId && suggestRulePattern(t.description) === sug.pattern) await api.gastosRepo.setOverride(t.fingerprint, null)
       await reload(); setError(null)
     } catch (e) { setError(`Não foi possível criar a regra: ${errText(e)}`) }
     setBusy(false)
   }
   const refuse = async () => {
     if (!sug) return
-    try { await dismissRuleSuggestion(db, sug.pattern); await reload() } catch (e) { setError(`Não foi possível dispensar a sugestão: ${errText(e)}`) }
+    try { await api.gastosRepo.dismissRuleSuggestion(sug.pattern); await reload() } catch (e) { setError(`Não foi possível dispensar a sugestão: ${errText(e)}`) }
   }
 
   return (

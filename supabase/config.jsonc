@@ -282,13 +282,13 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // O app entra pelo código de 6 dígitos (no Tauri o link abriria no navegador): o e-mail precisa do {{ .Token }}.
+      "template": {
+        "magic_link": {
+          "subject": "Seu código do Yield",
+          "content_path": "./supabase/templates/magic_link.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {

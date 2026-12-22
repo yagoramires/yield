@@ -6,7 +6,7 @@ import { ForgotPin } from './ForgotPin'
 import { Picker } from './Picker'
 import { PinPad } from './PinPad'
 import { gateStep, profileLocks, unlock, unlockMessage, type PinInfo, type Unlock } from './pin'
-import { randomId, resolveActive, withFallback, type Profile, type ProfilesFile } from './profiles'
+import { ensureLegacy, LEGACY_ID, parseProfiles, randomId, resolveActive, withFallback, type Profile, type ProfilesFile } from './profiles'
 import { loadProfiles, saveProfiles } from './store'
 import { errText } from '../domain/text'
 
@@ -42,6 +42,11 @@ export function Gate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
+    // shortcut: fora do Tauri não há perfis locais nem PIN, abre o perfil padrão; a Task 9 apaga os perfis
+    if (!('__TAURI_INTERNALS__' in window)) {
+      setState({ kind: 'ready', file: ensureLegacy(parseProfiles(null), new Date().toISOString()), id: LEGACY_ID })
+      return
+    }
     ;(async () => {
       try {
         const file = await loadProfiles()

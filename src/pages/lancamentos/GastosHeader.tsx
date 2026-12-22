@@ -1,7 +1,6 @@
 import { RefreshCw, Upload } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { formatCents } from '../../domain/money'
-import { importStatement } from '../../import/extrato'
 import { detectCsvPreset, parseExtratoCsv, parseMappedCsv, sniffCsv, type CsvMapping, type CsvPreset, type CsvSniff } from '../../import/extratoCsv'
 import { decodeStatement, parseOfx, type ParsedStatement } from '../../import/ofx'
 import { useData } from '../../state/DataProvider'
@@ -54,7 +53,7 @@ export function GastosHeader({ title, actions }: { title: string; actions?: Reac
 }
 
 function useExtratoImport() {
-  const { db, reload } = useData()
+  const { api, reload } = useData()
   const input = useRef<HTMLInputElement>(null)
   const [csv, setCsv] = useState<{ text: string; preset: CsvPreset; file: string; label: string } | null>(null)
   const [mapped, setMapped] = useState<Mapped | null>(null)
@@ -65,7 +64,7 @@ function useExtratoImport() {
   const save = async (file: string, parse: () => ParsedStatement) => {
     setBusy(true)
     try {
-      const r = await importStatement(db, parse())
+      const r = await api.extrato.importStatement(parse())
       setSummary(`${file}: ${r.inserted} novos · ${r.skipped} já existiam`)
       setCsv(null); setMapped(null)
     } catch (e) { setError(`Não foi possível importar ${file}: ${errText(e)}`) }

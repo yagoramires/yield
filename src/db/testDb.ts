@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import type { Db } from './client'
+import { decode, encode } from '../cloud/codec'
+import { createApi, type Api } from '../cloud/remote'
+import { MODULES } from '../server/modules'
+import type { Db } from './db'
 import { inlineParams } from './inline'
 
 export type { Db }
@@ -83,3 +86,10 @@ export function createLegacySqliteDb(path = ':memory:'): Db {
 }
 
 export const tmpPath = (name: string): string => join(tmpdir(), `yield-${randomUUID()}-${name}`)
+
+/** O `api` do app sobre um `Db` de teste, com a mesma ida e volta pelo codec que a Edge Function `data` faz. */
+export const testApi = (db: Db): Api => createApi(async ({ fn, args }) => {
+  const [mod, name] = fn.split('.')
+  const f = (MODULES as unknown as Record<string, Record<string, (...a: unknown[]) => unknown>>)[mod][name]
+  return encode(await f(db, ...decode<unknown[]>(args)))
+}, TEST_OWNER)

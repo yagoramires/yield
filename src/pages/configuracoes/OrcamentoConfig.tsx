@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { DEFAULT_PJ, deleteSource } from '../../db/orcamentoRepo'
+import { DEFAULT_PJ } from '../../db/orcamentoRepo'
 import type { IncomeSource } from '../../domain/records'
 import { cltNet, cltTabelaAno, pjNet, sourceNet } from '../../domain/orcamento'
 import { formatBRL, monthOf } from '../../domain/money'
 import { decodeStatement } from '../../import/ofx'
-import { importOrcamentoCsv, ORCAMENTO_CSV_EXEMPLO, parseOrcamentoCsv } from '../../import/orcamentoCsv'
+import { ORCAMENTO_CSV_EXEMPLO, parseOrcamentoCsv } from '../../import/orcamentoCsv'
 import { CopyButton } from '../declaracao/Copy'
 import { todayISO, useData } from '../../state/DataProvider'
 import { orcamentoImportSummary, saveSourceForm, validateSource, type SourceForm } from './build'
@@ -26,7 +26,7 @@ const toForm = (s: IncomeSource): SourceForm => ({
 const KIND_LABEL: Record<IncomeSource['kind'], string> = { clt: 'CLT', pj: 'PJ', mei: 'MEI', fixo: 'valor fixo' }
 
 export function ImportarOrcamento() {
-  const { db, orcamento } = useData()
+  const { api, orcamento } = useData()
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,7 +34,7 @@ export function ImportarOrcamento() {
 
   const importFile = async (file: File) => {
     setBusy(true); setResult(null); setError(null)
-    try { setResult(orcamentoImportSummary(await importOrcamentoCsv(db, parseOrcamentoCsv(decodeStatement(await file.arrayBuffer()))))) } catch (e) { setError(`Não foi possível importar ${file.name}: ${errText(e)}`) }
+    try { setResult(orcamentoImportSummary(await api.orcamentoCsv.importOrcamentoCsv(parseOrcamentoCsv(decodeStatement(await file.arrayBuffer()))))) } catch (e) { setError(`Não foi possível importar ${file.name}: ${errText(e)}`) }
     try { await orcamento.reload() } catch (e) { setError(`Não foi possível recarregar os dados: ${errText(e)}`) }
     setBusy(false)
   }
@@ -60,7 +60,7 @@ export function ImportarOrcamento() {
 }
 
 export function FontesRenda() {
-  const { db, orcamento } = useData()
+  const { api, orcamento } = useData()
   const sources = orcamento.data.sources
   const [form, setForm] = useState<SourceForm | null>(null)
   const [editing, setEditing] = useState<IncomeSource | null>(null) // null com form aberto = fonte nova
@@ -85,7 +85,7 @@ export function FontesRenda() {
     if (!form) return
     setBusy(true); setError(null)
     try {
-      const n = await saveSourceForm(db, validateSource(form), editing, monthOf(todayISO()), setEditing)
+      const n = await saveSourceForm(api.orcamentoRepo, validateSource(form), editing, monthOf(todayISO()), setEditing)
       setMsg(`Fonte salva. ${n} ${n === 1 ? 'entrada deste mês e dos próximos foi recalculada' : 'entradas deste mês e dos próximos foram recalculadas'}.`)
       setForm(null); setEditing(null)
       await orcamento.reload()
@@ -98,7 +98,7 @@ export function FontesRenda() {
 
   const apagar = async (s: IncomeSource) => {
     setBusy(true); setError(null)
-    try { await deleteSource(db, s.id); setDel(null); setMsg(null); await orcamento.reload() }
+    try { await api.orcamentoRepo.deleteSource(s.id); setDel(null); setMsg(null); await orcamento.reload() }
     catch (e) { setError(`Não foi possível apagar a fonte: ${errText(e)}`) }
     setBusy(false)
   }

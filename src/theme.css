@@ -841,6 +841,8 @@ tr.hl td { background: var(--neg-bg); }
 .profile-swatch input:checked + span { outline: 2px solid var(--strong); outline-offset: 2px; }
 .profile-swatch input:focus-visible + span { box-shadow: 0 0 0 3px var(--focus-ring), 0 0 0 5px var(--accent-fg); }
 .profile-err { color: var(--negative); font-size: 11.5px; }
+.login { display: flex; flex-direction: column; gap: 10px; width: min(300px, 100%); }
+.login .in { width: 100%; }
 .profile-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
 /* teclado do PIN, espera e "Esqueci o PIN" (só tokens, valem nos dois temas) */

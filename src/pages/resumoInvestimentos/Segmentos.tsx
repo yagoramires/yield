@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { saveSegmentTargets, type AssetSegment } from '../../db/repo'
+import type { AssetSegment } from '../../db/repo'
 import { useData } from '../../state/DataProvider'
 import { useHideValues } from '../../ui/HideValues'
 import { SERIES, TINT } from '../../ui/palette'
@@ -17,7 +17,7 @@ export function SegmentOptions({ id, segments }: { id: string; segments: AssetSe
 
 /** Card do Resumo: a classe da bolsa repartida por segmento (hoje × meta) e quanto falta aportar em cada um para chegar na meta. */
 export function Segmentos({ onOpenCarteira }: { onOpenCarteira(cls: string): void }) {
-  const { data, db, derived, reload } = useData()
+  const { data, api, derived, reload } = useData()
   const { brl, cents } = useHideValues()
   const p = derived.portfolio
   const [pick, setPick] = useState<ClassKey | null>(null)
@@ -44,7 +44,7 @@ export function Segmentos({ onOpenCarteira }: { onOpenCarteira(cls: string): voi
     const next = { ...data.segmentTargets }
     if (parsed.length) next[cls] = Object.fromEntries(parsed.map(r => [r.seg, r.pct]))
     else delete next[cls]
-    try { await saveSegmentTargets(db, next); await reload(); setDraft(null) } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }
+    try { await api.repo.saveSegmentTargets(next); await reload(); setDraft(null) } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }
   }
   const gapText = (gap: number | null) => {
     if (gap === null) return null

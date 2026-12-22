@@ -27,9 +27,8 @@ function revive(x: unknown): unknown {
     case 'BigInt': return BigInt(t.v as string)
     case 'undefined': return undefined
   }
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(x)) out[k] = revive(v)
-  return out
+  // fromEntries define a chave: `out[k] =` com k = '__proto__' trocaria o protótipo
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, revive(v)]))
 }
 
 export const decode = <T>(s: string): T => revive(JSON.parse(s)) as T

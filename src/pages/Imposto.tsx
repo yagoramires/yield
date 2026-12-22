@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { deletePayment, saveOpeningLoss, savePayment } from '../db/repo'
 import { DARF_CODE, type DarfStatus } from '../domain/darf'
 import { formatBRL, formatCents, editCents } from '../domain/money'
 import { useData } from '../state/DataProvider'
@@ -18,7 +17,7 @@ const STATUS: Record<DarfStatus, { label: string; cls: string }> = {
 }
 
 export function Imposto() {
-  const { data, derived, db, reload } = useData()
+  const { data, derived, api, reload } = useData()
   const [opening, setOpening] = useState<OpeningLossForm | null>(null) // formulário do prejuízo inicial aberto
   const [openingError, setOpeningError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null) // mês com o formulário de pagamento aberto
@@ -45,19 +44,19 @@ export function Imposto() {
   }
   const pay = async (month: string) => {
     try {
-      await savePayment(db, buildPayment(month, form))
+      await api.repo.savePayment(buildPayment(month, form))
       await reload(); setOpen(null); setFormError(null)
     } catch (e) { setFormError(e instanceof Error && !e.message.includes('SQL') ? e.message : `Não foi possível salvar: ${errText(e)}`) }
   }
   const undo = async (month: string) => {
-    try { await deletePayment(db, month); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível desfazer: ${errText(e)}`) }
+    try { await api.repo.deletePayment(month); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível desfazer: ${errText(e)}`) }
   }
   const startOpening = () => {
     const o = data.openingLoss
     setOpening(o ? { month: `${o.month.slice(5)}/${o.month.slice(0, 4)}`, comum: o.comumCents === null ? '' : editCents(o.comumCents), fii: o.fiiCents === null ? '' : editCents(o.fiiCents) } : { month: '', comum: '', fii: '' }); setOpeningError(null)
   }
   const saveOpening = async (v: OpeningLossForm | null) => {
-    try { await saveOpeningLoss(db, v && buildOpeningLoss(v)); await reload(); setOpening(null); setConfirm(null) }
+    try { await api.repo.saveOpeningLoss(v && buildOpeningLoss(v)); await reload(); setOpening(null); setConfirm(null) }
     catch (e) { setOpeningError(e instanceof Error && !e.message.includes('SQL') ? e.message : `Não foi possível salvar: ${errText(e)}`) }
   }
   const copy = async () => {

@@ -1,6 +1,5 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { useEffect, useState } from 'react'
-import { deleteAccount, deletePluggyItem, saveCompanyNames, saveOwnerNames, savePluggyItem } from '../../db/gastosRepo'
 import type { Account } from '../../domain/records'
 import { validCompanyNames, validOwnerNames } from '../../domain/transferencias'
 import { createPluggyClient, PluggyError } from '../../openfinance/pluggy'
@@ -16,7 +15,7 @@ import { errText, plural } from '../../domain/text'
 type Status = { ok: boolean; text: string }
 
 export function OpenFinance() {
-  const { db, reload, gastos: { data, syncNow, syncing, lastSyncResult } } = useData()
+  const { api, reload, gastos: { data, syncNow, syncing, lastSyncResult } } = useData()
   const [saved, setSaved] = useState<boolean | null>(null) // só presença: o secret nunca entra no estado
   const [editing, setEditing] = useState(false)
   const [clientId, setClientId] = useState('')
@@ -52,12 +51,12 @@ export function OpenFinance() {
   const addItem = () => run('Não foi possível adicionar', async () => {
     const label = name.trim()
     if (!label) throw new Error('Dê um nome para o banco')
-    await savePluggyItem(db, parseItemId(itemText), label)
+    await api.gastosRepo.savePluggyItem(parseItemId(itemText), label)
     await reload()
     setName(''); setItemText('')
   })
   const removeItem = (itemId: string) => run('Não foi possível tirar', async () => {
-    await deletePluggyItem(db, itemId)
+    await api.gastosRepo.deletePluggyItem(itemId)
     await reload()
     setConfirm(null)
   })
@@ -206,7 +205,7 @@ export function OpenFinance() {
 }
 
 export function Contas() {
-  const { db, reload, gastos: { data } } = useData()
+  const { api, reload, gastos: { data } } = useData()
   const [del, setDel] = useState<Account | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -220,7 +219,7 @@ export function Contas() {
     const v = validOwnerNames(names)
     if ('error' in v) return setNamesMsg(v.error)
     setBusy(true)
-    try { await saveOwnerNames(db, v.names); await reload(); setNames(v.names.join(', ')); setNamesMsg('Salvo.') }
+    try { await api.gastosRepo.saveOwnerNames(v.names); await reload(); setNames(v.names.join(', ')); setNamesMsg('Salvo.') }
     catch (e) { setNamesMsg(`Não foi possível salvar: ${errText(e)}`) }
     setBusy(false)
   }
@@ -229,14 +228,14 @@ export function Contas() {
     const v = validCompanyNames(companies)
     if ('error' in v) return setCompaniesMsg(v.error)
     setBusy(true)
-    try { await saveCompanyNames(db, v.names); await reload(); setCompanies(v.names.join(', ')); setCompaniesMsg('Salvo.') }
+    try { await api.gastosRepo.saveCompanyNames(v.names); await reload(); setCompanies(v.names.join(', ')); setCompaniesMsg('Salvo.') }
     catch (e) { setCompaniesMsg(`Não foi possível salvar: ${errText(e)}`) }
     setBusy(false)
   }
 
   const apagar = async (a: Account) => {
     setBusy(true)
-    try { await deleteAccount(db, a.id); await reload(); setDel(null); setError(null) }
+    try { await api.gastosRepo.deleteAccount(a.id); await reload(); setDel(null); setError(null) }
     catch (e) { setError(`Não foi possível apagar a conta: ${errText(e)}`) }
     setBusy(false)
   }

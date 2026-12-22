@@ -1,6 +1,5 @@
 import { ChevronLeft, ChevronRight, CircleAlert, Coins, Landmark, ReceiptText, Wallet } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { loadCadastro } from '../db/irRepo'
 import type { Broker, Issuer, PossessionKind } from '../domain/records'
 import { BEM_CODES, bensDoAno, discriminacao, discriminacaoRf, LOCALIZACAO, lucroIsentoDoAno, pendencias, RF_CODES, rendaFixaDoAno, rendaVariavelDoAno, rendimentosDoAno, rendimentosRfDoAno, type Bem, type TipoRf } from '../domain/declaracao'
 import { rfInstitution } from '../domain/rendaFixa'
@@ -24,7 +23,7 @@ const Avatar = ({ b, size = 32 }: { b: Bem; size?: number }) => (
 )
 
 export function Declaracao() {
-  const { db, data, derived, bens: meusBens } = useData()
+  const { api, data, derived, bens: meusBens } = useData()
   const thisYear = Number(todayISO().slice(0, 4))
   const firstYear = Math.min(thisYear - 1, ...data.trades.map(t => Number(t.settleDate.slice(0, 4))), ...data.rfMoves.map(m => Number(m.date.slice(0, 4))))
   const [year, setYear] = useState(thisYear - 1)
@@ -33,7 +32,7 @@ export function Declaracao() {
   const [cad, setCad] = useState<{ issuers: Issuer[]; brokers: Broker[] }>({ issuers: [], brokers: [] })
   const [error, setError] = useState<string | null>(null)
 
-  const reloadCad = useCallback(async () => { setCad(await loadCadastro(db)) }, [db])
+  const reloadCad = useCallback(async () => { setCad(await api.irRepo.loadCadastro()) }, [api])
   useEffect(() => { reloadCad().catch(e => setError(`Não foi possível ler o cadastro: ${errText(e)}`)) }, [reloadCad])
 
   const issuers = new Map(cad.issuers.map(i => [i.ticker, i]))

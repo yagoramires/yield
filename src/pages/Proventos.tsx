@@ -1,8 +1,5 @@
 import { useState } from 'react'
 import { Sections } from '../ui/Sections'
-import { Insights } from './assistente/Insights'
-import type { Route } from '../ui/routes'
-import { deleteDividend, upsertDividends } from '../db/repo'
 import { formatBRL, formatCents, monthOf } from '../domain/money'
 import { todayISO, useData } from '../state/DataProvider'
 import { BarChart, HBars } from '../ui/charts'
@@ -20,8 +17,8 @@ const shortBroker = (b: string | null) => (b ? b.split(/\s+/).slice(0, 2).join('
 type Period = string // '12m', 'tudo' ou um ano ('2025')
 const emptyForm = (): DividendForm => ({ ticker: '', kind: 'Dividendo', payDate: '', broker: '', amount: '' })
 
-export function Proventos({ initialMonth = '', onNavigate }: { initialMonth?: string; onNavigate(r: Route): void }) {
-  const { data, db, derived, reload } = useData()
+export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
+  const { data, api, derived, reload } = useData()
   // abre no mês mais recente com provento (o atual pode ainda não ter nenhum); "Todos os meses" continua no filtro
   const [filter, setFilter] = useState<Filter>(() => ({ ticker: '', kind: '', month: initialMonth || data.dividends.map(d => d.payDate.slice(0, 7)).sort().at(-1) || '' }))
   const [period, setPeriod] = useState<Period>('12m')
@@ -35,12 +32,12 @@ export function Proventos({ initialMonth = '', onNavigate }: { initialMonth?: st
   const save = async () => {
     if (!form) return
     try {
-      await upsertDividends(db, [buildDividend(form)])
+      await api.repo.upsertDividends([buildDividend(form)])
       await reload(); setForm(null); setFormError(null)
     } catch (e) { setFormError(e instanceof Error && !e.message.includes('SQL') ? e.message : `Não foi possível salvar: ${errText(e)}`) }
   }
   const remove = async (id: string) => {
-    try { await deleteDividend(db, id); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível excluir: ${errText(e)}`) }
+    try { await api.repo.deleteDividend(id); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível excluir: ${errText(e)}`) }
   }
 
   const today = todayISO()
@@ -93,7 +90,6 @@ export function Proventos({ initialMonth = '', onNavigate }: { initialMonth?: st
       )}
 
       {all.length === 0 ? <div className="info" style={{ marginTop: 14 }}>Nenhum provento ainda. Lance um provento ou importe os Proventos Recebidos da B3.</div> : (<>
-        <Insights area="proventos" month={thisMonth} onNavigate={onNavigate} />
         <div className="kpis">
           <div className="k"><div className="muted">{monthName(thisMonth)}</div><div className="v">{formatBRL(total(months[months.length - 1], months.length - 1))}</div>
             <div className="s muted">até hoje · {monthName(months[months.length - 2].month).toLowerCase()} {formatBRL(total(months[months.length - 2], months.length - 2))}</div></div>

@@ -1,11 +1,13 @@
 // Roda contra o Supabase local: `npx -y supabase start` e `npx -y supabase functions serve`.
 import { assert, assertEquals } from 'jsr:@std/assert@1'
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import postgres from 'npm:postgres@3'
 import { decode, encode } from '../../../src/cloud/codec.ts'
+import { pgDb } from '../_shared/pgDb.ts'
 
 const env = JSON.parse(new TextDecoder().decode(
   (await new Deno.Command('npx', { args: ['-y', 'supabase', 'status', '-o', 'json'], stderr: 'null' }).output()).stdout,
-)) as { API_URL: string; ANON_KEY: string; SERVICE_ROLE_KEY: string }
+)) as { API_URL: string; ANON_KEY: string; SERVICE_ROLE_KEY: string; DB_URL: string }
 const admin = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
 async function user(): Promise<{ id: string; jwt: string }> {
@@ -72,4 +74,14 @@ Deno.test('erro do repo vira 500 com a mensagem', async () => {
   const e = await call(M, M.id, 'gastosRepo.saveCategory', [{ objeto: 1 }, true])
   assertEquals(e.status, 500)
   assert(typeof (await e.json()).error === 'string')
+})
+
+Deno.test('pgDb com uid vazio não vira acesso de serviço', async () => {
+  const sql = postgres(env.DB_URL, { prepare: false, max: 1 })
+  try {
+    let failed = false
+    await pgDb(sql, M.id, '').select('SELECT id FROM categories').catch(() => { failed = true })
+    assert(failed)
+    assert((await pgDb(sql, M.id, null).select('SELECT id FROM categories')).length > 0)
+  } finally { await sql.end() }
 })

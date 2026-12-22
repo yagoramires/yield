@@ -1,6 +1,5 @@
 import { Search } from 'lucide-react'
 import { useState } from 'react'
-import { saveRule, setOverride } from '../db/gastosRepo'
 import type { Txn } from '../domain/records'
 import { pluggyCategoryId } from '../domain/categoriasPluggy'
 import { monthTotals, normalizeDescription } from '../domain/gastos'
@@ -25,7 +24,7 @@ const HINT_KEY = scoped('yield.dicaEmpresaDispensada')
 const KINDS: [TxnFilter['accountKind'], string][] = [['todas', 'Tudo'], ['conta', 'Contas'], ['cartao', 'Cartões']]
 
 export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId): void }) {
-  const { db, reload, gastos } = useData()
+  const { api, reload, gastos } = useData()
   const { data, categorize: cat, transfers, prepaid, month, filter, setFilter } = gastos
   const [picking, setPicking] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -53,9 +52,9 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
     setBusy(true)
     try {
       if (always) {
-        await saveRule(db, suggestRulePattern(t.description), categoryId)
-        await setOverride(db, t.fingerprint, null)
-      } else await setOverride(db, t.fingerprint, categoryId)
+        await api.gastosRepo.saveRule(suggestRulePattern(t.description), categoryId)
+        await api.gastosRepo.setOverride(t.fingerprint, null)
+      } else await api.gastosRepo.setOverride(t.fingerprint, categoryId)
       await reload()
       open(null)
     } catch (e) { setError(`Não foi possível salvar a categoria: ${errText(e)}`) }

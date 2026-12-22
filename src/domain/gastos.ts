@@ -1,7 +1,7 @@
-import type { Account, Category, CategoryRule, Txn } from './records'
-import { pluggyCategoryId } from './categoriasPluggy'
-import { ownerMention } from './transferencias'
-import type { Cents, ISODate, Month } from './types'
+import type { Account, Category, CategoryRule, Txn } from './records.ts'
+import { pluggyCategoryId } from './categoriasPluggy.ts'
+import { ownerMention } from './transferencias.ts'
+import type { Cents, ISODate, Month } from './types.ts'
 
 /** Minúsculas, sem acento e sem espaço nas pontas: para comparar nomes. */
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()

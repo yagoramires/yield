@@ -3,14 +3,12 @@ import { lockToPicker } from '../../profiles/active'
 import { DeleteProfileDialog } from '../../profiles/DeleteProfileDialog'
 import { useProfiles } from '../../profiles/Gate'
 import { ProfileForm } from '../../profiles/ProfileForm'
-import { useData } from '../../state/DataProvider'
 import { CurrentPin, PinConfig } from './PinConfig'
 import { setOnboarding } from '../../onboarding/state'
 
 /** Nome, cor e foto do perfil aberto, o PIN e o botão de apagá-lo. */
 export function Perfil() {
   const { profile, profiles, save, hasPin } = useProfiles()
-  const { db } = useData()
   const [formKey, setFormKey] = useState(0) // remontar volta o formulário ao que está salvo
   const [deleting, setDeleting] = useState<false | 'pin' | true>(false) // com PIN, apagar daqui pede o PIN antes do diálogo
   const others = profiles.filter(p => p.id !== profile.id)
@@ -33,7 +31,7 @@ export function Perfil() {
         <button className="b danger" disabled={others.length === 0} title={others.length === 0 ? 'Pelo menos um perfil fica' : undefined} onClick={() => setDeleting(hasPin ? 'pin' : true)}>Apagar perfil…</button>
       </div>
       {deleting === 'pin' && <div style={{ marginTop: 14 }}><CurrentPin profile={profile} title="Digite o PIN para apagar o perfil" onOk={() => setDeleting(true)} onCancel={() => setDeleting(false)} /></div>}
-      {deleting === true && <DeleteProfileDialog profile={profile} profiles={profiles} close={() => db.close()} onCancel={() => setDeleting(false)} onDeleted={next => lockToPicker(next.id)} />}
+      {deleting === true && <DeleteProfileDialog profile={profile} profiles={profiles} close={async () => {}} onCancel={() => setDeleting(false)} onDeleted={next => lockToPicker(next.id)} />}
     </div>
   )
 }

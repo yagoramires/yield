@@ -1,10 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Sections } from '../ui/Sections'
-import { Insights } from './assistente/Insights'
-import type { Route } from '../ui/routes'
 import { ChevronRight, Plus } from 'lucide-react'
-import { setSubscriptionCanceled } from '../db/gastosRepo'
-import { addLines, createMonth, deleteLine, deleteMonth, dismissSuggestion, saveFixedCategories, saveGoals, saveLine, saveReservaLinks, saveReservas } from '../db/orcamentoRepo'
 import type { BudgetLine, Grupo, IncomeSource, LineKind } from '../domain/records'
 import { addMonths, editCents, formatBRL, formatCents, monthOf } from '../domain/money'
 import { dismissedFor, MES_APAGADO } from '../state/autoPlan'
@@ -43,8 +39,8 @@ function Track({ real, planned, soft }: { real: number; planned: number; soft?: 
   return <div className="track" style={{ height: 6, marginTop: 4 }}><div className={`fill${soft ? ' soft' : ''}${real > planned ? ' over' : ''}`} style={{ width: `${pct(real, planned)}%` }} /></div>
 }
 
-export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavigate(r: Route): void; onOpenGastos(): void; onOpenSettings(at?: SectionId): void }) {
-  const { db, gastos, orcamento, bens, data: carteira, reload: reloadAll } = useData()
+export function Orcamento({ onOpenGastos, onOpenSettings }: { onOpenGastos(): void; onOpenSettings(at?: SectionId): void }) {
+  const { api, gastos, orcamento, bens, data: carteira, reload: reloadAll } = useData()
   const { data, month, setMonth, reload } = orcamento
   const [form, setForm] = useState<Form | null>(null)
   const [del, setDel] = useState<BudgetLine | null>(null)
@@ -84,14 +80,14 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
           {delMonth ? <>
             <span className="muted" style={{ alignSelf: 'center' }}>Excluir {lower(month)}{lines.length ? ` e ${plural(lines.length, 'linha', 'linhas')}` : ''}?</span>
             <button className="b danger" disabled={busy} onClick={() => void run(`Não foi possível excluir ${lower(month)}`, async () => {
-              await deleteMonth(db, month)
-              if (month === monthOf(today)) await dismissSuggestion(db, month, MES_APAGADO) // o plano automático não recria o mês atual
+              await api.orcamentoRepo.deleteMonth(month)
+              if (month === monthOf(today)) await api.orcamentoRepo.dismissSuggestion(month, MES_APAGADO) // o plano automático não recria o mês atual
             }).then(ok => ok && setDelMonth(false))}>Excluir</button>
             <button className="b ghost" disabled={busy} onClick={() => setDelMonth(false)}>Cancelar</button>
           </> : <button className="b ghost" disabled={busy} onClick={() => { setForm(null); setDel(null); setDelMonth(true) }}>Excluir mês</button>}
           <button className={metasOpen ? 'b' : 'b ghost'} disabled={busy} onClick={() => { setForm(null); setDel(null); setMetasOpen(!metasOpen) }}>Metas</button>
           {!data.months.includes(next) && <button className="b pri" disabled={busy} onClick={() => void run(`Não foi possível criar ${lower(next)}`, async () => {
-            await createMonth(db, next, withSources(nextMonthLines(lines, data.sources), data.sources, next))
+            await api.orcamentoRepo.createMonth(next, withSources(nextMonthLines(lines, data.sources), data.sources, next))
           }).then(ok => ok && go(next))}>Criar {lower(next)}</button>}
         </div>
       )}
@@ -112,8 +108,8 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
             {fresh.length > 0 && ` Suas fontes de renda já entram no mês.`}
           </div>
           <div className="btns" style={{ justifyContent: 'center' }}>
-            {prev && copy.length > 0 && <button className="b pri" disabled={busy} onClick={() => void run('Não foi possível copiar o mês', async () => { await createMonth(db, month, withSources(copy, data.sources, month)) })}>Copiar de {lower(prev)}</button>}
-            <button className="b" disabled={busy} onClick={() => void run('Não foi possível criar o mês', async () => { await createMonth(db, month, fresh) })}>Começar do zero</button>
+            {prev && copy.length > 0 && <button className="b pri" disabled={busy} onClick={() => void run('Não foi possível copiar o mês', async () => { await api.orcamentoRepo.createMonth(month, withSources(copy, data.sources, month)) })}>Copiar de {lower(prev)}</button>}
+            <button className="b" disabled={busy} onClick={() => void run('Não foi possível criar o mês', async () => { await api.orcamentoRepo.createMonth(month, fresh) })}>Começar do zero</button>
           </div>
           <div className="muted" style={{ marginTop: 12 }}>Já tem o orçamento numa planilha? Salve como CSV (mes;tipo;nome;valor) e importe em <button className="link" onClick={() => onOpenSettings('importar')}>Configurações › Importar arquivos</button>.</div>
         </div>
@@ -163,17 +159,17 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
     if (f.kind === 'entrada' && f.sourceId && entradas.some(l => l.id !== f.id && l.sourceId === f.sourceId)) throw new Error('Esta fonte já está no mês: edite a entrada dela ou escolha Valor avulso.')
     if (f.at === 'parcela' && !f.installment.trim()) throw new Error('Parcela: use n/total, por exemplo 3/10.')
     const v = validateLine(f.at === 'parcela' ? f : { ...f, installment: '' })
-    await saveLine(db, {
+    await api.orcamentoRepo.saveLine({
       id: f.id, month, kind: f.kind, name: v.name, amountCents: v.amountCents, recurring: v.recurring, position: f.position,
       categoryId: f.kind === 'saida' ? f.categoryId || null : null, installmentCurrent: v.installmentCurrent, installmentTotal: v.installmentTotal,
       sourceId: f.kind === 'entrada' ? f.sourceId || null : null, sourceKey: f.sourceKey, grupo: f.kind === 'saida' ? f.grupo : null,
     })
   }).then(ok => ok && setForm(null))
   const include = (s: IncomeSource) => void run('Não foi possível incluir a fonte', async () => {
-    await saveLine(db, { month, kind: 'entrada', name: s.name, amountCents: sourceNet(s, month), recurring: true, position: 0, categoryId: null, installmentCurrent: null, installmentTotal: null, sourceId: s.id, sourceKey: null, grupo: null })
+    await api.orcamentoRepo.saveLine({ month, kind: 'entrada', name: s.name, amountCents: sourceNet(s, month), recurring: true, position: 0, categoryId: null, installmentCurrent: null, installmentTotal: null, sourceId: s.id, sourceKey: null, grupo: null })
   })
   const accept = (s: Suggestion) => void run('Não foi possível aceitar a sugestão', async () => {
-    await saveLine(db, { month, kind: 'saida', name: s.name, amountCents: s.amountCents, recurring: s.recurring, categoryId: s.categoryId, installmentCurrent: s.installmentCurrent, installmentTotal: s.installmentTotal, sourceId: null, sourceKey: s.key, position: 0, grupo: 'fixo' })
+    await api.orcamentoRepo.saveLine({ month, kind: 'saida', name: s.name, amountCents: s.amountCents, recurring: s.recurring, categoryId: s.categoryId, installmentCurrent: s.installmentCurrent, installmentTotal: s.installmentTotal, sourceId: null, sourceKey: s.key, position: 0, grupo: 'fixo' })
   })
 
   const buttons = (f: Form) => (
@@ -238,9 +234,9 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
       <span className="btns" style={{ marginTop: 8 }}>
         <button className="b" disabled={busy} onClick={() => setDel(null)}>Cancelar</button>
         <button className="b pri" disabled={busy} onClick={() => void run('Não foi possível apagar a linha', async () => {
-          await deleteLine(db, l.id)
+          await api.orcamentoRepo.deleteLine(l.id)
           // linha que entrou sozinha (assinatura, parcela, financiamento): apagada, não volta mais
-          if (/^(sub|parc|bem):/.test(l.sourceKey ?? '')) await dismissSuggestion(db, '*', l.sourceKey!.replace(/@\d{4}-\d{2}$/, ''))
+          if (/^(sub|parc|bem):/.test(l.sourceKey ?? '')) await api.orcamentoRepo.dismissSuggestion('*', l.sourceKey!.replace(/@\d{4}-\d{2}$/, ''))
         }).then(ok => ok && setDel(null))}>Apagar</button>
       </span>
     </div>
@@ -351,7 +347,7 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
   }
   // destino de investimento ou reserva: o saldo do mês (aplicado − resgatado) e, aberto, cada movimento
   const toggleReserva = (key: string) => void run('Não foi possível mudar o destino', () =>
-    saveReservas(db, data.reservas.includes(key) ? data.reservas.filter(k => k !== key) : [...data.reservas, key]))
+    api.orcamentoRepo.saveReservas(data.reservas.includes(key) ? data.reservas.filter(k => k !== key) : [...data.reservas, key]))
   // reserva ligada a um investimento do banco mostra o saldo dele hoje; o movimento do mês fica embaixo
   const liveInv = carteira.bankInvestments.filter(b => gastos.data.pluggyItems.some(i => i.itemId === b.itemId))
   const linked = reservaInvestments(data.reservas, liveInv, data.reservaLinks)
@@ -364,7 +360,7 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
   const linkReserva = (k: string, ids: string[] | null) => void run('Não foi possível ligar a reserva', () => {
     const links = { ...data.reservaLinks }
     if (ids) links[k] = ids; else delete links[k]
-    return saveReservaLinks(db, links)
+    return api.orcamentoRepo.saveReservaLinks(links)
   })
   const groupRow = (g: InvGroup, reserva: boolean) => {
     const key = `inv:${g.key}`, opened = openCats.has(key)
@@ -415,10 +411,9 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
       {lines.every(l => l.sourceId) && prev && copy.some(l => !l.sourceId) && ( /* só os salários ("Começar do zero" já os põe) conta como vazio */
         <div className="sem-alert" style={{ marginTop: 12 }}>
           <span className="grow">{monthName(month)} está vazio. Trazer o plano de {lower(prev)}: o que se repete e a próxima parcela ({plural(copy.filter(l => !l.sourceId).length, 'linha', 'linhas')}); depois só o que for novo aparece nas sugestões.</span>
-          <button className="b pri" disabled={busy} onClick={() => void run(`Não foi possível trazer ${lower(prev)}`, () => addLines(db, month, copy.filter(l => !lines.some(x => x.sourceId && x.sourceId === l.sourceId))))}>Trazer {lower(prev)}</button>
+          <button className="b pri" disabled={busy} onClick={() => void run(`Não foi possível trazer ${lower(prev)}`, () => api.orcamentoRepo.addLines(month, copy.filter(l => !lines.some(x => x.sourceId && x.sourceId === l.sourceId))))}>Trazer {lower(prev)}</button>
         </div>
       )}
-      <Insights area="orcamento" month={month} onNavigate={onNavigate} />
       <div className="kpis">
         <div className="k"><div className="muted">Entradas</div><div className="v">{formatBRL(sum.entradasCents + outrasCents)}</div><div className="s muted">{plural(entradas.length, 'entrada do plano', 'entradas do plano')}{outras.length > 0 ? ` · ${formatBRL(outrasCents)} recebidos na conta` : ' · líquido'}</div></div>
         <div className="k"><div className="muted">Fixos + parcelas</div><div className="v">{formatBRL(fixosCents + total(parcelas))}</div><div className="s muted">{vars.fixasCents > 0 ? `${formatBRL(vars.fixasCents)} fora do plano · ` : ''}{plural(parcelas.length, 'parcela', 'parcelas')}</div></div>
@@ -428,8 +423,8 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
       </div>
       {metasOpen && <Metas key={month} month={month} categories={categories} goals={goals} averages={avgs} fixed={data.fixedCategories} busy={busy}
         onClose={() => setMetasOpen(false)} onSave={(changes, fixed) => void run('Não foi possível salvar as metas', async () => {
-          await saveGoals(db, month, changes)
-          if (fixed) await saveFixedCategories(db, fixed)
+          await api.orcamentoRepo.saveGoals(month, changes)
+          if (fixed) await api.orcamentoRepo.saveFixedCategories(fixed)
         }).then(ok => ok && setMetasOpen(false))} />}
 
       <Sections page="orcamento" items={[
@@ -484,10 +479,10 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
                 installment: s.installmentCurrent !== null ? `${s.installmentCurrent}/${s.installmentTotal}` : '',
               })}>Ajustar</button>
               {s.reason === 'assinatura' && <button className="b ghost" disabled={busy} title="Não renova mais: sai das sugestões e das assinaturas ativas" onClick={() => void run('Não foi possível marcar como cancelada', async () => {
-                await setSubscriptionCanceled(db, gastos.data.canceledSubs, s.key.slice(4, s.key.lastIndexOf('@')), today)
+                await api.gastosRepo.setSubscriptionCanceled(gastos.data.canceledSubs, s.key.slice(4, s.key.lastIndexOf('@')), today)
                 await reloadAll()
               })}>Cancelei</button>}
-              <button className="b ghost" disabled={busy} onClick={() => void run('Não foi possível descartar a sugestão', () => dismissSuggestion(db, month, s.key))}>Descartar</button>
+              <button className="b ghost" disabled={busy} onClick={() => void run('Não foi possível descartar a sugestão', () => api.orcamentoRepo.dismissSuggestion(month, s.key))}>Descartar</button>
             </div>
           ))}
         </div>

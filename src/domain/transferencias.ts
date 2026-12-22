@@ -1,5 +1,5 @@
-import type { Account, Category, Txn } from './records'
-import { fold, normalizeDescription } from './gastos'
+import type { Account, Category, Txn } from './records.ts'
+import { fold, normalizeDescription } from './gastos.ts'
 
 export interface TransferLink { otherAccountId: string; outgoing: boolean }
 

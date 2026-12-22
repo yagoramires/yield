@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import type { AssetType } from '../../domain/types'
-import { importB3, parseB3, type B3Import } from '../../import/b3'
+import { parseB3, type B3Import } from '../../import/b3'
 import { useData } from '../../state/DataProvider'
 import { b3Summary, mergeB3, planilhaReplacedByB3, typeMap, typesToConfirm } from './build'
 import { Select } from '../../ui/Select'
@@ -10,7 +10,7 @@ const TYPES: AssetType[] = ['FII', 'ETF', 'Ação']
 
 /** Fluxo do extrato da B3, usado em Configurações e em Proventos: `button` abre o arquivo, `panel` mostra confirmação e resumo. */
 export function useB3Import(): { button(label: string, className: string): ReactNode; panel: ReactNode } {
-  const { data, db, reload, refreshQuotesNow } = useData()
+  const { data, api, reload, refreshQuotesNow } = useData()
   const input = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<{ parsed: B3Import; replaces: number; name: string; types: { ticker: string; type: AssetType }[]; inferred: { ticker: string; type: AssetType }[] } | null>(null)
   const [summary, setSummary] = useState<ReturnType<typeof b3Summary> | null>(null)
@@ -35,7 +35,7 @@ export function useB3Import(): { button(label: string, className: string): React
     if (!pending) return
     setBusy(true)
     try {
-      setSummary(b3Summary(await importB3(db, pending.parsed, typeMap(data.trades, [...pending.inferred, ...pending.types])), pending.parsed))
+      setSummary(b3Summary(await api.b3.importB3(pending.parsed, typeMap(data.trades, [...pending.inferred, ...pending.types])), pending.parsed))
       setPending(null)
     } catch (e) { setError(`Não foi possível importar o extrato: ${errText(e)}`) }
     try { await reload() } catch (e) { setError(`Não foi possível recarregar os dados: ${errText(e)}`) }

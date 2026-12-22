@@ -1,6 +1,5 @@
 import { BellOff, List, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
-import { dismissSubscription, setSubscriptionCanceled } from '../db/gastosRepo'
 import { formatBRL, formatCents, monthOf } from '../domain/money'
 import type { Subscription } from '../domain/assinaturas'
 import { todayISO, useData } from '../state/DataProvider'
@@ -16,7 +15,7 @@ const COLORS = [TINT.coral, TINT.violeta, TINT.verde, TINT.azul, TINT.turquesa, 
 const colorOf = (name: string) => COLORS[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length]
 
 export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }) {
-  const { db, reload, gastos } = useData()
+  const { api, reload, gastos } = useData()
   const { data, subscriptions: subs, setFilter, setMonth } = gastos
   const [confirming, setConfirming] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -30,12 +29,12 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
 
   const remove = async (s: Subscription) => {
     setBusy(true)
-    try { await dismissSubscription(db, s.merchantKey); await reload(); setConfirming(null); setError(null) } catch (e) { setError(`Não foi possível excluir "${cleanDescription(s.name).name}": ${errText(e)}`) }
+    try { await api.gastosRepo.dismissSubscription(s.merchantKey); await reload(); setConfirming(null); setError(null) } catch (e) { setError(`Não foi possível excluir "${cleanDescription(s.name).name}": ${errText(e)}`) }
     setBusy(false)
   }
   const cancel = async (s: Subscription, day: string | null) => {
     setBusy(true)
-    try { await setSubscriptionCanceled(db, data.canceledSubs, s.merchantKey, day); await reload(); setError(null) } catch (e) { setError(`Não foi possível mudar "${cleanDescription(s.name).name}": ${errText(e)}`) }
+    try { await api.gastosRepo.setSubscriptionCanceled(data.canceledSubs, s.merchantKey, day); await reload(); setError(null) } catch (e) { setError(`Não foi possível mudar "${cleanDescription(s.name).name}": ${errText(e)}`) }
     setBusy(false)
   }
   const openTxns = (s: Subscription) => { setMonth(monthOf(s.lastDate)); setFilter({ ...NO_FILTER, search: s.name }); onOpenLancamentos() }

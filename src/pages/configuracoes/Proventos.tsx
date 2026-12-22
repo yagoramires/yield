@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { saveProventosMode, type ProventosMode } from '../../db/repo'
+import type { ProventosMode } from '../../db/repo'
 import { useData } from '../../state/DataProvider'
 import { errText } from '../../domain/text'
 
 /** O que a pessoa faz com os proventos: decide se eles pagam as próximas compras (não saem do bolso) no Resumo de investimentos. */
 export function Proventos() {
-  const { db, data, reload } = useData()
+  const { api, data, reload } = useData()
   const [error, setError] = useState<string | null>(null)
   const pick = async (mode: ProventosMode) => {
-    try { await saveProventosMode(db, mode); await reload(); setError(null) } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }
+    try { await api.repo.saveProventosMode(mode); await reload(); setError(null) } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }
   }
   return (
     <div className="card" style={{ marginTop: 12 }}>

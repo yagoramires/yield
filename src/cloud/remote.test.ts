@@ -1,0 +1,31 @@
+import { describe, expect, it, vi } from 'vitest'
+import { encode } from './codec'
+import { createApi } from './remote'
+
+describe('createApi', () => {
+  it('manda dono, nome da função e argumentos codificados', async () => {
+    const invoke = vi.fn(async () => encode({ txns: [] }))
+    const api = createApi(invoke, 'o1')
+    await api.gastosRepo.loadGastos()
+    expect(invoke).toHaveBeenCalledWith({ owner: 'o1', fn: 'gastosRepo.loadGastos', args: encode([]) })
+    await api.gastosRepo.saveCategory('Pets', true)
+    expect(invoke).toHaveBeenLastCalledWith({ owner: 'o1', fn: 'gastosRepo.saveCategory', args: encode(['Pets', true]) })
+  })
+
+  it('resposta com Map volta como Map', async () => {
+    const api = createApi(async () => encode(new Map([['a', 1]])), 'o1')
+    const r: unknown = await api.repo.loadAll()
+    expect(r).toEqual(new Map([['a', 1]]))
+  })
+
+  it('rejeição { error } vira Error com a mensagem do servidor', async () => {
+    const api = createApi(() => Promise.reject({ error: 'sem acesso' }), 'o1')
+    await expect(api.gastosRepo.loadGastos()).rejects.toEqual(new Error('sem acesso'))
+  })
+
+  it('não parece uma Promise', () => {
+    const api = createApi(async () => '[]', 'o1') as unknown as Record<string, unknown>
+    expect(api.then).toBeUndefined()
+    expect((api.repo as Record<string, unknown>).then).toBeUndefined()
+  })
+})

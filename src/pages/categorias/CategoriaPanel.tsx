@@ -1,6 +1,5 @@
 import { Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { deleteCategory, saveCategory, updateCategory } from '../../db/gastosRepo'
 import type { Category } from '../../domain/records'
 import { useData } from '../../state/DataProvider'
 import { categoryLook, COLOR_CHOICES, ICON_CHOICES, IconGlyph } from '../../ui/CategoryIcon'
@@ -11,7 +10,7 @@ import { errText, plural } from '../../domain/text'
 
 /** Coluna direita ao editar (`category`) ou criar (`null`) uma categoria. Esc ou Cancelar volta para as regras. */
 export function CategoriaPanel({ category, onClose }: { category: Category | null; onClose(): void }) {
-  const { db, reload, gastos: { data }, orcamento } = useData()
+  const { api, reload, gastos: { data }, orcamento } = useData()
   const look = categoryLook(category ?? { id: '', icon: null, color: null })
   const [name, setName] = useState(category?.name ?? '')
   const [icon, setIcon] = useState(look.icon)
@@ -36,8 +35,8 @@ export function CategoriaPanel({ category, onClose }: { category: Category | nul
   }
   const save = () => run(category ? 'Não foi possível salvar a categoria' : 'Não foi possível criar a categoria', async () => {
     const n = validateCategoryName(name, data.categories, category?.id)
-    if (category) await updateCategory(db, category.id, { name: n, icon, color, countsAsSpending: counts })
-    else await saveCategory(db, n, counts, { icon, color })
+    if (category) await api.gastosRepo.updateCategory(category.id, { name: n, icon, color, countsAsSpending: counts })
+    else await api.gastosRepo.saveCategory(n, counts, { icon, color })
   })
 
   const impact = category ? deleteImpact(category.id, data.rules, data.overrides) : null
@@ -85,7 +84,7 @@ export function CategoriaPanel({ category, onClose }: { category: Category | nul
           )}
           <span className="btns">
             <button className="b" disabled={busy} onClick={() => setDeleting(false)}>Cancelar</button>
-            <button className="b danger" disabled={busy} onClick={() => void run('Não foi possível apagar a categoria', () => deleteCategory(db, category.id, (moving.length && moveTo) || null))}>{busy ? 'Apagando…' : moveTo && moving.length ? 'Apagar e mover' : 'Apagar'}</button>
+            <button className="b danger" disabled={busy} onClick={() => void run('Não foi possível apagar a categoria', () => api.gastosRepo.deleteCategory(category.id, (moving.length && moveTo) || null))}>{busy ? 'Apagando…' : moveTo && moving.length ? 'Apagar e mover' : 'Apagar'}</button>
           </span>
         </div>
       ) : (

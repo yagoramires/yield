@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { clearBinanceCredentials, setBinanceCredentials } from '../../cripto/secrets'
 import { vaultStatus } from '../../secrets/vault'
-import { saveCryptoBalances } from '../../db/rendaFixaRepo'
 import { useData } from '../../state/DataProvider'
 import { errText } from '../../domain/text'
 
 /** Chave só de leitura da Binance, guardada no cofre do sistema; o segredo só fica na tela enquanto é digitado. */
 export function Binance() {
-  const { db, reload, binance, refreshQuotesNow } = useData()
+  const { api, reload, binance, refreshQuotesNow } = useData()
   const [saved, setSaved] = useState<boolean | null>(null)
   const [apiKey, setApiKey] = useState('')
   const [secret, setSecret] = useState('')
@@ -30,7 +29,7 @@ export function Binance() {
   })
   // os saldos zeram (somem do patrimônio), mas o aportado digitado fica guardado para quando a chave voltar
   const remove = () => run('Não foi possível remover', async () => {
-    await clearBinanceCredentials(); await saveCryptoBalances(db, [], new Date().toISOString()); await reload()
+    await clearBinanceCredentials(); await api.rendaFixaRepo.saveCryptoBalances([], new Date().toISOString()); await reload()
     binance.reset()
     setSaved(false); setConfirm(false)
   })

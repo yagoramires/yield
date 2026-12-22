@@ -2,19 +2,8 @@
 import postgres from 'npm:postgres@3'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { decode, encode } from '../../../src/cloud/codec.ts'
-import * as repo from '../../../src/db/repo.ts'
-import * as gastosRepo from '../../../src/db/gastosRepo.ts'
-import * as orcamentoRepo from '../../../src/db/orcamentoRepo.ts'
-import * as rendaFixaRepo from '../../../src/db/rendaFixaRepo.ts'
-import * as irRepo from '../../../src/db/irRepo.ts'
-import * as bensRepo from '../../../src/db/bensRepo.ts'
-import * as b3 from '../../../src/import/b3.ts'
-import { repairCryptoSymbols } from '../../../src/quotes/yahoo.ts'
-import * as ops from '../../../src/server/ops.ts'
+import { MODULES } from '../../../src/server/modules.ts'
 import { pgDb } from '../_shared/pgDb.ts'
-
-// Allowlist fechada. O refreshQuotes do yahoo precisa do fetch: vai pelo ops. Pluggy e Binance ficam nas Tasks 7 e 8.
-export const MODULES = { repo, gastosRepo, orcamentoRepo, rendaFixaRepo, irRepo, bensRepo, b3, yahoo: { repairCryptoSymbols }, ops }
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

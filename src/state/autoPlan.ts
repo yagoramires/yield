@@ -1,7 +1,7 @@
-import type { Db } from '../db/client'
+import type { Api } from '../cloud/remote'
 import type { Category, Possession, Txn } from '../domain/records'
 import type { GastosData } from '../db/gastosRepo'
-import { createMonth, deleteLine, loadOrcamento, saveLine, type OrcamentoData } from '../db/orcamentoRepo'
+import type { OrcamentoData } from '../db/orcamentoRepo'
 import type { Subscription } from '../domain/assinaturas'
 import { monthOf } from '../domain/money'
 import { copyLines, withSources } from '../domain/orcamento'
@@ -24,14 +24,14 @@ const firstWord = (name: string) => fold(name).split(/[^a-z0-9]+/).find(w => w.l
  * assinatura, parcela em aberto e financiamento de bem que aparecem entram no mês atual e nos próximos já criados. Linha que a pessoa
  * apagou não volta (fica nas dispensas de "nunca mais").
  */
-export async function autoPlan(db: Db, o: OrcamentoData, g: GastosData, cat: (t: Txn) => Category | null, subs: Subscription[], bens: Possession[], today: ISODate, ps: Purchase[] = purchases(g.txns, today)):
+export async function autoPlan(orc: Api['orcamentoRepo'], o: OrcamentoData, g: GastosData, cat: (t: Txn) => Category | null, subs: Subscription[], bens: Possession[], today: ISODate, ps: Purchase[] = purchases(g.txns, today)):
   Promise<{ changed: boolean; removed: string[] }> {
   const cur = monthOf(today)
   let changed = false
   const last = o.months.at(-1)
   if (last && last < cur && !o.dismissed.some(d => d.month === cur && d.key === MES_APAGADO)) {
     const lines = withSources(copyLines(o.lines.filter(l => l.month === last), o.sources, cur), o.sources, cur)
-    if (await createMonth(db, cur, lines) === 'criado') { changed = true; o = await loadOrcamento(db) }
+    if (await orc.createMonth(cur, lines) === 'criado') { changed = true; o = await orc.loadOrcamento() }
   }
   const stale = staleInstallmentLines(o.lines, ps, cur)
   // assinatura marcada "cancelei": sai dos meses depois do cancelamento (senão cada mês novo a copiaria do anterior)
@@ -44,14 +44,14 @@ export async function autoPlan(db: Db, o: OrcamentoData, g: GastosData, cat: (t:
     const c = canceled.get(base)
     return never.has(base) || (!!c && l.month > c)
   })
-  for (const l of [...stale, ...gone]) await deleteLine(db, l.id)
-  if (stale.length || gone.length) { changed = true; o = await loadOrcamento(db) }
+  for (const l of [...stale, ...gone]) await orc.deleteLine(l.id)
+  if (stale.length || gone.length) { changed = true; o = await orc.loadOrcamento() }
   for (const m of o.months.filter(m => m >= cur)) {
     // a mesma despesa já escrita à mão no mês (ex.: "Netflix" para a assinatura NETFLIX.COM) não entra de novo
     const manual = o.lines.filter(l => l.month === m && l.kind === 'saida' && !l.sourceKey).map(l => firstWord(l.name))
     for (const s of suggestForMonth(m, subs, g.txns, cat, o.lines, dismissedFor(o.dismissed, m), bens, today, ps)) {
       if (manual.includes(firstWord(displayName(s.name)))) continue
-      await saveLine(db, { month: m, kind: 'saida', name: s.name, amountCents: s.amountCents, recurring: s.recurring, categoryId: s.categoryId, installmentCurrent: s.installmentCurrent,
+      await orc.saveLine({ month: m, kind: 'saida', name: s.name, amountCents: s.amountCents, recurring: s.recurring, categoryId: s.categoryId, installmentCurrent: s.installmentCurrent,
         installmentTotal: s.installmentTotal, sourceId: null, sourceKey: s.key, position: 0, grupo: 'fixo' })
       changed = true
     }

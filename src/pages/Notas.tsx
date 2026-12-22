@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { deleteEvent, deleteNote, replaceNote, saveEvent, saveNote, setBonificacaoCost, type Note } from '../db/repo'
+import type { Note } from '../db/repo'
 import { formatCents } from '../domain/money'
 import type { CorporateEvent, NewCorporateEvent } from '../domain/types'
 import { normalizeBroker } from '../domain/ledger'
@@ -15,7 +15,7 @@ const ORIGIN: Record<Note['source'], string> = { pdf: 'PDF', manual: 'manual', p
 const sign = (c: number) => (c > 0 ? '+' : c < 0 ? '−' : '') + formatCents(Math.abs(c))
 
 export function Notas() {
-  const { data, db, reload } = useData()
+  const { data, api, reload } = useData()
   const [view, setView] = useState<'notas' | 'eventos'>('notas')
   const [panel, setPanel] = useState<Panel>(null)
   const [confirm, setConfirm] = useState<string | null>(null) // 'nota:<id>' | 'evento:<id>'
@@ -33,17 +33,17 @@ export function Notas() {
   const act = async (fn: () => Promise<void>) => setError(await run(fn))
 
   const saveBuilt = (built: Built, editing: Note | null, closePanel = true) => run(async () => {
-    if (editing) await replaceNote(db, editing.id, built.note, built.trades)
-    else if ('skipped' in (await saveNote(db, built.note, built.trades))) return DUP_MSG
+    if (editing) await api.repo.replaceNote(editing.id, built.note, built.trades)
+    else if ('skipped' in (await api.repo.saveNote(built.note, built.trades))) return DUP_MSG
     if (closePanel) setPanel(null)
   })
   const saveEv = (ev: NewCorporateEvent) => run(async () => {
-    if ('skipped' in (await saveEvent(db, ev))) return 'Esse evento já existe.'
+    if ('skipped' in (await api.repo.saveEvent(ev))) return 'Esse evento já existe.'
     setPanel(null)
   })
   const saveCost = () => act(async () => {
     if (!costFor) return
-    await setBonificacaoCost(db, costFor.id, parseMoney(costFor.text, 'Custo unitário'))
+    await api.repo.setBonificacaoCost(costFor.id, parseMoney(costFor.text, 'Custo unitário'))
     setCostFor(null)
   })
 
@@ -102,7 +102,7 @@ export function Notas() {
                         <td>{n.broker} <span className="tag">{ORIGIN[n.source]}</span>{n.label && <span className="t2"> {n.label}</span>}</td>
                         <td className="t2">{ts.map(t => t.ticker).join(', ')}</td>
                         <td className={`r ${net < 0 ? 'dn' : 'up'}`}>{sign(net)}</td>
-                        <td className="r t2">{rowActions(`nota:${n.id}`, `Excluir a nota ${n.number} e recalcular tudo?`, () => edit(n), () => deleteNote(db, n.id))}</td>
+                        <td className="r t2">{rowActions(`nota:${n.id}`, `Excluir a nota ${n.number} e recalcular tudo?`, () => edit(n), () => api.repo.deleteNote(n.id))}</td>
                       </tr>
                     )
                   })}
@@ -127,7 +127,7 @@ export function Notas() {
                             <button className="link" onClick={() => void saveCost()}>Salvar</button> <button className="link" onClick={() => setCostFor(null)}>Cancelar</button>
                           </span>
                         ) : <><span className="dn">sem custo</span> · <button className="link" onClick={() => setCostFor({ id: e.id, text: '' })}>informar custo</button> · </>)}
-                        {!(costFor?.id === e.id) && rowActions(`evento:${e.id}`, 'Excluir o evento e recalcular tudo?', null, () => deleteEvent(db, e.id))}
+                        {!(costFor?.id === e.id) && rowActions(`evento:${e.id}`, 'Excluir o evento e recalcular tudo?', null, () => api.repo.deleteEvent(e.id))}
                       </td>
                     </tr>
                   )
@@ -137,7 +137,7 @@ export function Notas() {
           )}
         </div>
         {panel?.t === 'nota' && <NoteForm key={panel.editing?.id ?? panel.mode} mode={panel.mode} editing={panel.editing} initial={panel.initial} onSave={saveBuilt} onCancel={() => setPanel(null)} />}
-        {panel?.t === 'pdf' && <PdfImport db={db} notes={data.notes} onSave={b => saveBuilt(b, null, false)} onClose={() => setPanel(null)} />}
+        {panel?.t === 'pdf' && <PdfImport api={api} notes={data.notes} onSave={b => saveBuilt(b, null, false)} onClose={() => setPanel(null)} />}
         {panel?.t === 'evento' && <EventForm onSave={saveEv} onCancel={() => setPanel(null)} />}
       </div>
     </>

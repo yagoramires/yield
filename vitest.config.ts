@@ -4,5 +4,9 @@ import { defineConfig } from 'vitest/config'
 process.env.TZ = 'America/Sao_Paulo'
 
 export default defineConfig({
-  test: { environment: 'node', include: ['src/**/*.test.ts'], globals: true },
+  test: {
+    environment: 'node', include: ['src/**/*.test.ts'], globals: true,
+    // só para o createClient do supabase.ts não falhar ao ser importado; nenhum teste fala com o Supabase
+    env: { VITE_SUPABASE_URL: 'http://127.0.0.1:54321', VITE_SUPABASE_ANON_KEY: 'teste' },
+  },
 })

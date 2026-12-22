@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { deleteBem, saveBem } from '../db/bensRepo'
 import type { Possession, PossessionKind } from '../domain/records'
 import { costsOf, debtOf, installmentOf, irSituacao, isFinanced, KIND, lastInstallment, patrimonio, upcoming, valueOf } from '../domain/bens'
 import { monthOf } from '../domain/money'
@@ -18,7 +17,7 @@ const COLOR: Record<PossessionKind, string> = { apartamento: TINT.areia, casa: T
 const mmYYYY = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`
 
 export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
-  const { db, bens, gastos, derived } = useData()
+  const { api, bens, gastos, derived } = useData()
   const { brl } = useHideValues()
   const [form, setForm] = useState<{ f: BemForm; editing: Possession | null } | null>(null)
   const [del, setDel] = useState<Possession | null>(null)
@@ -35,7 +34,7 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
     try { await fn(); await bens.reload(); setError(null); return true } catch (e) { setError(`${what}: ${errText(e)}`); return false } finally { setBusy(false) }
   }
   const open = (p: Possession | null) => { setDel(null); setError(null); setForm({ f: p ? toBemForm(p) : newBemForm(), editing: p }) }
-  const salvar = (f: BemForm, editing: Possession | null) => void run('Não foi possível salvar o bem', () => saveBem(db, { ...validateBem(f, today, editing ?? undefined), id: editing?.id })).then(ok => ok && setForm(null))
+  const salvar = (f: BemForm, editing: Possession | null) => void run('Não foi possível salvar o bem', () => api.bensRepo.saveBem({ ...validateBem(f, today, editing ?? undefined), id: editing?.id })).then(ok => ok && setForm(null))
 
   return (
     <>
@@ -114,7 +113,7 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
                     Apagar "{p.name}"? Os lançamentos e as linhas do Orçamento continuam; só o bem some daqui e da Declaração IR.
                     <div className="btns" style={{ marginTop: 8 }}>
                       <button className="b" disabled={busy} onClick={() => setDel(null)}>Cancelar</button>
-                      <button className="b pri" disabled={busy} onClick={() => void run('Não foi possível apagar o bem', () => deleteBem(db, p.id)).then(ok => ok && setDel(null))}>Apagar</button>
+                      <button className="b pri" disabled={busy} onClick={() => void run('Não foi possível apagar o bem', () => api.bensRepo.deleteBem(p.id)).then(ok => ok && setDel(null))}>Apagar</button>
                     </div>
                   </div>
                 )}

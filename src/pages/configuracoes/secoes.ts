@@ -13,7 +13,6 @@ export const SECTIONS = [
   { id: 'ia', group: 'Recursos', label: 'Assistente (IA)', words: 'ia local modelo inteligência artificial chat insights' },
   { id: 'cotacoes', group: 'Recursos', label: 'Cotações', words: 'yahoo finance atualizar preços' },
   { id: 'celular', group: 'App', label: 'Acesso pelo celular', words: 'celular iphone android relay qr parear remoto' },
-  { id: 'backup', group: 'App', label: 'Backup', words: 'exportar importar restaurar senha .yield' },
   { id: 'atualizacoes', group: 'App', label: 'Atualizações', words: 'versão nova versão github' },
   { id: 'privacidade', group: 'App', label: 'Privacidade', words: 'dados internet serviços' },
 ] as const

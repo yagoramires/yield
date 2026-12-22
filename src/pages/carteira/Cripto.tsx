@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { setCryptoCost } from '../../db/rendaFixaRepo'
 import { formatCents, editCents } from '../../domain/money'
 import type { CryptoRow } from '../../domain/portfolio'
 import { useData } from '../../state/DataProvider'
@@ -13,7 +12,7 @@ const PARTIAL = 'Parte do histórico não tem custo em real conhecido (paga com 
 
 /** Saldos da Binance com o aportado calculado do histórico (só quando o dono pede) ou informado à mão, que sempre vale. */
 export function Cripto({ rows, onOpenSettings }: { rows: CryptoRow[]; onOpenSettings(at?: SectionId): void }) {
-  const { db, data, reload, binance, refreshQuotesNow } = useData()
+  const { api, data, reload, binance, refreshQuotesNow } = useData()
   const [editing, setEditing] = useState<{ asset: string; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fetchedAt = data.cryptoBalances[0]?.fetchedAt
@@ -24,7 +23,7 @@ export function Cripto({ rows, onOpenSettings }: { rows: CryptoRow[]; onOpenSett
   const saveCost = async () => {
     if (!editing) return
     try {
-      await setCryptoCost(db, editing.asset, editing.text.trim() ? parseMoney(editing.text, 'Aportado', false) : null)
+      await api.rendaFixaRepo.setCryptoCost(editing.asset, editing.text.trim() ? parseMoney(editing.text, 'Aportado', false) : null)
       setEditing(null); setError(null); await reload()
     } catch (e) { setError(errText(e)) }
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { loadOrcamento } from '../../db/orcamentoRepo'
 import type { IncomeSource } from '../../domain/records'
-import { createTestDb } from '../../db/testDb'
+import { createTestDb, testApi } from '../../db/testDb'
 import type { Dividend } from '../../domain/types'
 import { b3Summary, backupPasswordError, orcamentoImportSummary, parseItemId, planilhaReplacedByB3, refreshLine, typesToConfirm, typeMap, restoreBackup, saveSourceForm, validateSource, investmentLine, bankLine } from './build'
 
@@ -153,8 +153,8 @@ describe('saveSourceForm', () => {
     const failing = { ...db, execute: (sql: string, p?: unknown[]) => (sql.startsWith('UPDATE budget_lines') ? Promise.reject(new Error('falhou')) : db.execute(sql, p)) }
     const v = validateSource({ name: 'Freela', kind: 'fixo', gross: '', proLabore: '', irpj: '', inss: '', contabilidade: '', outros: '', net: '1000', dependents: '', das: '' })
     let editing: IncomeSource | null = null
-    await expect(saveSourceForm(failing, v, editing, '2026-10', s => { editing = s })).rejects.toThrow('falhou')
-    expect(await saveSourceForm(db, v, editing, '2026-10', s => { editing = s })).toBe(0)
+    await expect(saveSourceForm(testApi(failing).orcamentoRepo, v, editing, '2026-10', s => { editing = s })).rejects.toThrow('falhou')
+    expect(await saveSourceForm(testApi(db).orcamentoRepo, v, editing, '2026-10', s => { editing = s })).toBe(0)
     expect((await loadOrcamento(db)).sources).toHaveLength(1)
   })
 })

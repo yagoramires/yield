@@ -13,4 +13,11 @@ describe('codec', () => {
     expect('u' in r).toBe(true)
     expect(decode(encode(undefined))).toBeUndefined()
   })
+
+  it('__proto__ no JSON vira chave própria, sem trocar o protótipo', () => {
+    const r = decode<Record<string, unknown>>('{"__proto__":{"polu":1},"a":1}')
+    expect(Object.getPrototypeOf(r)).toBe(Object.prototype)
+    expect(Object.hasOwn(r, '__proto__')).toBe(true)
+    expect((r as { polu?: number }).polu).toBeUndefined()
+  })
 })

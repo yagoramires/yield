@@ -1,6 +1,5 @@
 import { Landmark, Pencil } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { saveBroker, saveIssuer } from '../../db/irRepo'
 import type { Broker, Issuer } from '../../domain/records'
 import { useData } from '../../state/DataProvider'
 import { classColor } from '../resumoInvestimentos/build'
@@ -14,7 +13,7 @@ export function Cadastro({ issuers, brokers, tickers, brokerCodes, pending, onCh
   issuers: Map<string, Issuer>; brokers: Map<string, Broker>; tickers: { ticker: string; cls: string }[]; brokerCodes: string[]
   pending: { tickers: string[]; brokers: string[] }; onChanged(): Promise<void>
 }) {
-  const { db } = useData()
+  const { api } = useData()
   const [edit, setEdit] = useState<Edit | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -23,8 +22,8 @@ export function Cadastro({ issuers, brokers, tickers, brokerCodes, pending, onCh
     if (!edit) return
     setBusy(true)
     try {
-      if (edit.kind === 'issuer') await saveIssuer(db, { ticker: edit.key, name: edit.name, cnpj: edit.cnpj })
-      else await saveBroker(db, { code: edit.key, name: edit.name, cnpj: edit.cnpj })
+      if (edit.kind === 'issuer') await api.irRepo.saveIssuer({ ticker: edit.key, name: edit.name, cnpj: edit.cnpj })
+      else await api.irRepo.saveBroker({ code: edit.key, name: edit.name, cnpj: edit.cnpj })
       await onChanged(); setEdit(null); setError(null)
     } catch (e) { setError(errText(e)) }
     setBusy(false)

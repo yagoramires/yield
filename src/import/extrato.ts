@@ -1,8 +1,8 @@
-import type { Db } from '../db/client'
-import { insertTxns, upsertAccount } from '../db/gastosRepo'
-import type { AccountKind } from '../domain/records'
-import { withFingerprints } from '../domain/gastos'
-import type { ParsedStatement } from './ofx'
+import type { Db } from '../db/db.ts'
+import { insertTxns, upsertAccount } from '../db/gastosRepo.ts'
+import type { AccountKind } from '../domain/records.ts'
+import { withFingerprints } from '../domain/gastos.ts'
+import type { ParsedStatement } from './ofx.ts'
 
 // "LOJA 03/10", "PARC 3/10", "3 DE 10"; sem dígito ou barra colados (03/10/2024, 2024/03/10) nem hora em seguida (data dd/mm)
 const INSTALLMENT = /(?<![\d/])(\d{1,2})(?:\s*\/\s*|\s+DE\s+)(\d{1,2})(?![\d/])(?!\s+\d{1,2}:\d{2})/gi

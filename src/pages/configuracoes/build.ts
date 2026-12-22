@@ -1,5 +1,5 @@
-import type { Db } from '../../db/client'
-import { applySource, DEFAULT_PJ, saveSource } from '../../db/orcamentoRepo'
+import type { Api } from '../../cloud/remote'
+import { DEFAULT_PJ } from '../../db/orcamentoRepo'
 import type { IncomeSource, SourceKind } from '../../domain/records'
 import { cltNet, pjNet, sourceNet } from '../../domain/orcamento'
 import type { AssetType, Dividend, Month, Trade } from '../../domain/types'
@@ -163,11 +163,11 @@ export function validateSource(f: SourceForm): Omit<IncomeSource, 'id' | 'source
 }
 
 /** Salva a fonte e recalcula as entradas a partir de `fromMonth`; devolve quantas mudaram. */
-export async function saveSourceForm(db: Db, v: ReturnType<typeof validateSource>, editing: IncomeSource | null, fromMonth: Month, onSaved: (s: IncomeSource) => void): Promise<number> {
+export async function saveSourceForm(orc: Api['orcamentoRepo'], v: ReturnType<typeof validateSource>, editing: IncomeSource | null, fromMonth: Month, onSaved: (s: IncomeSource) => void): Promise<number> {
   const sourceKey = editing?.sourceKey ?? null
-  const s = { ...v, id: await saveSource(db, { ...v, ...(editing ? { id: editing.id } : {}), sourceKey }), sourceKey }
+  const s = { ...v, id: await orc.saveSource({ ...v, ...(editing ? { id: editing.id } : {}), sourceKey }), sourceKey }
   onSaved(s) // antes do applySource: se ele falhar, o próximo Salvar edita esta fonte em vez de criar outra
-  return applySource(db, s.id, fromMonth, sourceNet(s, fromMonth))
+  return orc.applySource(s.id, fromMonth, sourceNet(s, fromMonth))
 }
 
 /** Senha do backup: mínimo de 8 caracteres e confirmação igual. */

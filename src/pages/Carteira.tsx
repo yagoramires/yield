@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { deleteManualAsset, deleteQuote, deleteSegment, saveManualAsset, saveSegment, upsertQuote } from '../db/repo'
 import type { ManualAsset } from '../domain/records'
 import { editCents, formatBRL, formatCents, monthOf } from '../domain/money'
 import type { Cents } from '../domain/types'
@@ -38,7 +37,7 @@ const BolsaHead = () => (
 )
 
 export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettings(at?: SectionId): void; initialClass?: string | null }) {
-  const { data, db, derived, reload, refreshing, refreshQuotesNow, binance } = useData()
+  const { data, api, derived, reload, refreshing, refreshQuotesNow, binance } = useData()
   const { portfolio: p } = derived
   const [wanted, setWanted] = useState<string | null>(initialClass)
   const [form, setForm] = useState<Form | null>(null)
@@ -84,7 +83,7 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
     if (!symbol && value === null) return setFormError('Informe o valor ou um símbolo de cotação com quantidade.')
     setFormError(null)
     await run(async () => {
-      await saveManualAsset(db, { id: form.id, name: form.name.trim(), assetClass: form.assetClass, currency: form.assetClass === 'exterior' || (form.assetClass === 'cripto' && symbol) ? 'USD' : 'BRL', costCents: form.assetClass === 'exterior' ? cost : null, quoteSymbol: symbol, quantity: qty, valueCents: value, updatedAt: today, sourceKey: form.sourceKey })
+      await api.repo.saveManualAsset({ id: form.id, name: form.name.trim(), assetClass: form.assetClass, currency: form.assetClass === 'exterior' || (form.assetClass === 'cripto' && symbol) ? 'USD' : 'BRL', costCents: form.assetClass === 'exterior' ? cost : null, quoteSymbol: symbol, quantity: qty, valueCents: value, updatedAt: today, sourceKey: form.sourceKey })
       setForm(null); setWanted(form.assetClass)
     })
   }
@@ -94,7 +93,7 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
     if (!segFor) return
     const { symbol, text } = segFor
     setSegFor(null)
-    return run(() => (text.trim() ? saveSegment(db, { symbol, segment: text.trim(), source: 'manual' }) : deleteSegment(db, symbol)))
+    return run(() => (text.trim() ? api.repo.saveSegment({ symbol, segment: text.trim(), source: 'manual' }) : api.repo.deleteSegment(symbol)))
   }
 
   const savePrice = async () => {
@@ -102,7 +101,7 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
     let cents: Cents
     try { cents = parseMoney(priceFor.text, 'Preço') } catch (e) { return setError(errText(e)) }
     await run(async () => {
-      await upsertQuote(db, { symbol: yahooSymbol(priceFor.ticker), priceCents: cents, fetchedAt: new Date().toISOString(), source: 'manual' })
+      await api.repo.upsertQuote({ symbol: yahooSymbol(priceFor.ticker), priceCents: cents, fetchedAt: new Date().toISOString(), source: 'manual' })
       setPriceFor(null)
     })
   }
@@ -133,7 +132,7 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
         gain={r.varCents === null ? '—' : signedCents(r.varCents)} gainSub={r.varPct !== null && pct(r.varPct)} gainTone={tone(r.varCents)}
         cost={`custo ${formatCents(r.costCents)}`}
         actions={confirm === `price:${symbol}` ? (
-          <span>Remover preço manual? <button className="link dn" onClick={() => run(async () => { await deleteQuote(db, symbol); setConfirm(null) })}>Remover</button> <button className="link" onClick={() => setConfirm(null)}>Cancelar</button></span>
+          <span>Remover preço manual? <button className="link dn" onClick={() => run(async () => { await api.repo.deleteQuote(symbol); setConfirm(null) })}>Remover</button> <button className="link" onClick={() => setConfirm(null)}>Cancelar</button></span>
         ) : priceFor?.ticker === r.ticker ? (
           <span><input className="in" style={{ width: 80 }} autoFocus placeholder="0,00" aria-label={`Preço de ${r.ticker}`} value={priceFor.text} onChange={e => setPriceFor({ ticker: r.ticker, text: e.target.value })} onKeyDown={e => e.key === 'Enter' && void savePrice()} />
             {' '}<button className="link" onClick={() => void savePrice()}>salvar</button> <button className="link" onClick={() => setPriceFor(null)}>cancelar</button></span>
@@ -155,7 +154,7 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
         gainSub={usdGain !== null ? pct(usdGain / m!.usdCostCents!) : gain !== null && m?.costCents ? pct(gain / m.costCents) : null} gainTone={tone(usdGain ?? gain)}
         cost={a.costCents !== null ? `aportado ${a.currency === 'USD' ? 'US$ ' : ''}${formatCents(a.costCents)}` : 'sem aportado'}
         actions={a.sourceKey?.startsWith('pluggy:') ? <span className="muted">do banco, pela Pluggy</span> : confirm === `asset:${a.id}` ? (
-          <span>Excluir {a.name}? <button className="link dn" onClick={() => run(async () => { await deleteManualAsset(db, a.id); setConfirm(null) })}>Excluir</button> <button className="link" onClick={() => setConfirm(null)}>Cancelar</button></span>
+          <span>Excluir {a.name}? <button className="link dn" onClick={() => run(async () => { await api.repo.deleteManualAsset(a.id); setConfirm(null) })}>Excluir</button> <button className="link" onClick={() => setConfirm(null)}>Cancelar</button></span>
         ) : <><button className="link" onClick={() => { setForm({ id: a.id, name: a.name, assetClass: a.assetClass, quoteSymbol: a.quoteSymbol ?? '', quantity: a.quantity === null ? '' : String(a.quantity).replace('.', ','), value: a.valueCents === null ? '' : editCents(a.valueCents), cost: a.costCents === null ? '' : editCents(a.costCents), sourceKey: a.sourceKey }); setFormError(null) }} aria-label={`Editar ${a.name}`}>editar</button>
           {' · '}<button className="link" aria-label={`Excluir ${a.name}`} onClick={() => setConfirm(`asset:${a.id}`)}>excluir</button></>} />
     )
