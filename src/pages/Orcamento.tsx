@@ -4,7 +4,7 @@ import { ChevronRight, Plus } from 'lucide-react'
 import type { BudgetLine, Grupo, IncomeSource, LineKind } from '../domain/records'
 import { addMonths, editCents, formatBRL, formatCents, monthOf } from '../domain/money'
 import { dismissedFor, MES_APAGADO } from '../state/autoPlan'
-import { averageByCategory, blocoOf, outrasEntradas, cltTabelaAno, copyLines, custos, goalsFor, investido, type InvGroup, missingSources, monthSummary, nextMonthLines, pjNet, sourceNet, withSources, type Bloco, type VarRow } from '../domain/orcamento'
+import { averageByCategory, blocoOf, outrasEntradas, cltTabelaAno, copyLines, custos, goalsFor, restanteVariaveis, investido, type InvGroup, missingSources, monthSummary, nextMonthLines, pjNet, sourceNet, withSources, type Bloco, type VarRow } from '../domain/orcamento'
 import { displayName } from '../domain/gastos'
 import { cleanDescription } from './lancamentos/build'
 import { reservaInvestments } from '../domain/bancoInvest'
@@ -506,7 +506,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings }: { onOpenGastos(): vo
                 <button className="b ghost sq" disabled={busy} aria-label={t === 'fixo' ? 'Novo custo fixo' : 'Novo gasto variável'} onClick={() => open(t)}><Plus size={14} aria-hidden /></button>
               </div>
               {t === 'variavel' && vars.goalCents !== null && (
-                <div style={{ marginBottom: 6 }}><div className="muted">limite dos variáveis: {formatCents(vars.realCents)} de {formatCents(vars.goalCents)}</div><Track real={vars.realCents} planned={vars.goalCents} /></div>
+                <div style={{ marginBottom: 6 }}><div className="muted">limite dos variáveis: {formatCents(vars.realCents)} de {formatCents(vars.goalCents)}</div><Track real={vars.realCents} planned={vars.goalCents} />{(() => { const r = restanteVariaveis(vars)!; return <div className={r < 0 ? 'dn' : 'muted'}>{r < 0 ? `passou ${formatCents(-r)}` : `restam ${formatCents(r)}`}</div> })()}</div>
               )}
               <table className="lt blk">
                 <tbody>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { personCard } from './pessoa'
-import { GOAL_VARIAVEIS } from './orcamento'
+import { goalsFor, GOAL_VARIAVEIS } from './orcamento'
 import type { Category, Txn } from './records'
 
 const mercado: Category = { id: 'mercado', name: 'Mercado', countsAsSpending: true, builtin: true, icon: null, color: null }
@@ -18,5 +18,10 @@ describe('personCard', () => {
 
   it('com limite total dos variáveis, a sobra é o limite menos o gasto (igual ao Orçamento)', () => {
     expect(personCard({ ...base, goals: new Map([[GOAL_VARIAVEIS, 150_000]]) }).sobraCents).toBe(30_000)
+  })
+
+  it('mês atual sem linha de orçamento: sem metas, sem sobra', () => {
+    const goals = goalsFor([{ month: '2026-02', key: 'cat:mercado', amountCents: 100_000 }], ['2026-02'], '2026-03', [mercado])
+    expect(personCard({ ...base, goals }).sobraCents).toBeNull()
   })
 })

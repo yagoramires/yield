@@ -3,8 +3,8 @@ import { useSession } from '../cloud/session'
 import { invokeData, supabase } from '../cloud/supabase'
 import { createApi } from '../cloud/remote'
 import { personCard } from '../domain/pessoa'
-import { defaultMonth, goalsFor } from '../domain/orcamento'
-import { formatBRL } from '../domain/money'
+import { goalsFor } from '../domain/orcamento'
+import { formatBRL, monthOf } from '../domain/money'
 import { categorizer, todayISO } from '../state/DataProvider'
 import { ago } from '../ui/SyncStatus'
 
@@ -15,7 +15,7 @@ async function loadPerson(id: string, name: string): Promise<Person> {
   try {
     const api = createApi(invokeData, id)
     const [g, o] = await Promise.all([api.gastosRepo.loadGastos(), api.orcamentoRepo.loadOrcamento()])
-    const month = defaultMonth(o.months, todayISO())
+    const month = monthOf(todayISO()) // o mês atual de verdade; sem linha de orçamento nele, goalsFor vem vazio (sem metas)
     const card = personCard({
       lines: o.lines, txns: g.txns, cat: categorizer(g).categorize, month, goals: goalsFor(o.goals, o.months, month, g.categories),
       fixed: new Set(o.fixedCategories),

@@ -1,4 +1,4 @@
-import { custos, defaultMonth, goalsFor, restanteVariaveis } from '../domain/orcamento'
+import { custos, GOAL_VARIAVEIS, goalsFor, restanteVariaveis } from '../domain/orcamento'
 import { budgetTone } from '../domain/inicio'
 import { nextCharges } from './categorias/build'
 import { cleanDescription } from './lancamentos/build'
@@ -6,6 +6,7 @@ import { NextCharges } from './assinaturas/NextCharges'
 import { CategoryIcon } from '../ui/CategoryIcon'
 import { EditedBy } from '../ui/EditedBy'
 import { useHideValues } from '../ui/HideValues'
+import { monthOf } from '../domain/money'
 import { todayISO, useData } from '../state/DataProvider'
 
 const TONE = { verde: 'var(--accent-mark)', amarelo: 'var(--warn)', vermelho: 'var(--negative)' }
@@ -17,7 +18,7 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
   const { data, categorize, subscriptions } = gastos
   const { data: o } = orcamento
   const today = todayISO()
-  const month = defaultMonth(o.months, today) // sempre o mês atual, mesmo que o Orçamento esteja em outro
+  const month = monthOf(today) // o mês atual de verdade, não o que o Orçamento está navegando
   const goals = goalsFor(o.goals, o.months, month, data.categories)
   const rows = custos(o.lines, data.txns, categorize, month, goals, new Set(o.fixedCategories))
   const sobraCents = restanteVariaveis(rows)
@@ -39,6 +40,7 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
           <>
             <div className="muted">{sobraCents < 0 ? 'Passou das metas deste mês' : 'Ainda dá para gastar este mês'}</div>
             <div className={`costs-big ${sobraCents < 0 ? 'dn' : ''}`} style={{ fontSize: 36 }}>{brl(Math.abs(sobraCents))}</div>
+            {goals.get(GOAL_VARIAVEIS) === undefined && <div className="muted" style={{ fontSize: 12 }}>soma das metas por categoria</div>}
           </>
         )}
       </div>
