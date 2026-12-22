@@ -1,5 +1,4 @@
-import { custos, goalsFor } from '../domain/orcamento'
-import { personCard } from '../domain/pessoa'
+import { custos, defaultMonth, goalsFor, restanteVariaveis } from '../domain/orcamento'
 import { budgetTone } from '../domain/inicio'
 import { nextCharges } from './categorias/build'
 import { cleanDescription } from './lancamentos/build'
@@ -16,11 +15,12 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
   const { gastos, orcamento } = useData()
   const { brl, cents } = useHideValues()
   const { data, categorize, subscriptions } = gastos
-  const { data: o, month } = orcamento
+  const { data: o } = orcamento
   const today = todayISO()
+  const month = defaultMonth(o.months, today) // sempre o mês atual, mesmo que o Orçamento esteja em outro
   const goals = goalsFor(o.goals, o.months, month, data.categories)
-  const { sobraCents } = personCard({ lines: o.lines, txns: data.txns, cat: categorize, goals, month, lastSync: null })
-  const rows = custos(o.lines, data.txns, categorize, month, goals, new Set())
+  const rows = custos(o.lines, data.txns, categorize, month, goals, new Set(o.fixedCategories))
+  const sobraCents = restanteVariaveis(rows)
   const bars = rows.variaveis.filter(r => r.goalCents !== null && r.categoryId !== null)
   const name = (id: string | null) => data.categories.find(c => c.id === id)?.name ?? 'Sem categoria'
   const last = [...rows.variaveis, ...rows.fixas].flatMap(r => r.txns).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10)
@@ -37,8 +37,8 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
           </>
         ) : (
           <>
-            <div className="muted">Ainda dá para gastar este mês</div>
-            <div className={`costs-big ${sobraCents < 0 ? 'dn' : ''}`} style={{ fontSize: 36 }}>{brl(sobraCents)}</div>
+            <div className="muted">{sobraCents < 0 ? 'Passou das metas deste mês' : 'Ainda dá para gastar este mês'}</div>
+            <div className={`costs-big ${sobraCents < 0 ? 'dn' : ''}`} style={{ fontSize: 36 }}>{brl(Math.abs(sobraCents))}</div>
           </>
         )}
       </div>
@@ -47,7 +47,7 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
         <div className="card" style={{ marginTop: 12 }}>
           {bars.map(r => {
             const tone = budgetTone(r.realCents, r.goalCents!)
-            const pct = r.goalCents! > 0 ? Math.min(100, Math.round((r.realCents / r.goalCents!) * 100)) : 100
+            const pct = r.goalCents! > 0 ? Math.min(100, Math.round((r.realCents / r.goalCents!) * 100)) : r.realCents > 0 ? 100 : 0
             return (
               <div key={r.categoryId} style={{ marginBottom: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>

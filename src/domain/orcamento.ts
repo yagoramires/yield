@@ -195,6 +195,13 @@ export function custos(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Catego
   }
 }
 
+/** Quanto ainda dá para gastar nos variáveis: limite total dos variáveis menos o gasto (como o Orçamento mostra); sem limite, a soma das metas por categoria menos o gasto nelas. Negativo: passou. */
+export function restanteVariaveis(v: Pick<ReturnType<typeof custos>, 'variaveis' | 'realCents' | 'goalCents'>): Cents | null {
+  if (v.goalCents !== null) return v.goalCents - v.realCents
+  const withGoal = v.variaveis.filter(r => r.goalCents !== null && r.categoryId !== null)
+  return withGoal.length ? withGoal.reduce((s, r) => s + r.goalCents! - r.realCents, 0) : null
+}
+
 export interface InvGroup { key: string; name: string; inCents: Cents; outCents: Cents /* resgates */; netCents: Cents; txns: Txn[] /* mais recentes primeiro */ }
 
 /**

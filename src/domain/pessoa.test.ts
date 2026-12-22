@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { personCard } from './pessoa'
+import { GOAL_VARIAVEIS } from './orcamento'
 import type { Category, Txn } from './records'
 
 const mercado: Category = { id: 'mercado', name: 'Mercado', countsAsSpending: true, builtin: true, icon: null, color: null }
@@ -13,5 +14,9 @@ describe('personCard', () => {
 
   it('sem metas, sem sobra', () => {
     expect(personCard({ ...base, goals: new Map(), lastSync: null })).toEqual({ sobraCents: null, estouradas: [], lastSync: null })
+  })
+
+  it('com limite total dos variáveis, a sobra é o limite menos o gasto (igual ao Orçamento)', () => {
+    expect(personCard({ ...base, goals: new Map([[GOAL_VARIAVEIS, 150_000]]) }).sobraCents).toBe(30_000)
   })
 })

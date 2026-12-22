@@ -18,6 +18,7 @@ async function loadPerson(id: string, name: string): Promise<Person> {
     const month = defaultMonth(o.months, todayISO())
     const card = personCard({
       lines: o.lines, txns: g.txns, cat: categorizer(g).categorize, month, goals: goalsFor(o.goals, o.months, month, g.categories),
+      fixed: new Set(o.fixedCategories),
       lastSync: g.accounts.map(a => a.lastSyncAt).filter((x): x is string => !!x).sort().at(-1) ?? null,
     })
     return { id, name, card: { ...card, estouradasNomes: card.estouradas.map(c => g.categories.find(x => x.id === c)?.name ?? c) } }
