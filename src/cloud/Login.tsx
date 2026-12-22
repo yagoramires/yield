@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { errText } from '../domain/text'
+import { authErrorText } from './session'
 import { supabase } from './supabase'
 
 // No Tauri só o código: o Google bloqueia OAuth em webview, e o link mágico abriria no navegador.
@@ -12,33 +12,33 @@ export function Login() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function run(what: string, f: () => Promise<{ error: { message: string } | null }>): Promise<boolean> {
+  async function run(f: () => Promise<{ error: { message: string; code?: string } | null }>): Promise<boolean> {
     setBusy(true); setError(null)
     try {
       const { error } = await f()
-      if (error) setError(`${what}: ${error.message}`)
+      if (error) setError(authErrorText(error))
       return !error
-    } catch (e) { setError(`${what}: ${errText(e)}`); return false } finally { setBusy(false) }
+    } catch (e) { setError(authErrorText(e as Error)); return false } finally { setBusy(false) }
   }
 
   async function sendCode(e: FormEvent) {
     e.preventDefault()
     const to = email.trim()
     // shouldCreateUser false: só entra quem já tem conta (convite)
-    if (await run('Não foi possível enviar o código', () => supabase.auth.signInWithOtp({ email: to, options: { shouldCreateUser: false } }))) { setSentTo(to); setToken('') }
+    if (await run(() => supabase.auth.signInWithOtp({ email: to, options: { shouldCreateUser: false } }))) { setSentTo(to); setToken('') }
   }
 
   // a sessão nova chega pelo useSession, que troca o Login pelo app
   const verify = (e: FormEvent) => {
     e.preventDefault()
-    void run('Não foi possível entrar', () => supabase.auth.verifyOtp({ email: sentTo!, token: token.trim(), type: 'email' }))
+    void run(() => supabase.auth.verifyOtp({ email: sentTo!, token: token.trim(), type: 'email' }))
   }
 
   return (
     <main className="profile-pick">
       <h1>Entrar no Yield</h1>
       {!IS_TAURI && (
-        <button type="button" className="b" disabled={busy} onClick={() => void run('Não foi possível entrar com o Google', () => supabase.auth.signInWithOAuth({ provider: 'google' }))}>
+        <button type="button" className="b" disabled={busy} onClick={() => void run(() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }))}>
           Entrar com Google
         </button>
       )}

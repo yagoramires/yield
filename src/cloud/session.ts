@@ -15,3 +15,11 @@ export function useSession(): { userId: string; name: string } | null {
   // a renovação do token troca a sessão a cada hora: o objeto só muda se mudar quem entrou
   return useMemo(() => (userId ? { userId, name } : null), [userId, name])
 }
+
+/** Erro do Supabase Auth (em inglês) para o texto do Login. */
+export function authErrorText(e: { message?: string; code?: string }): string {
+  const m = (e.message ?? '').toLowerCase()
+  if (e.code === 'otp_disabled' || e.code === 'user_not_found' || m.includes('signups not allowed') || m.includes('user not found')) return 'Este e-mail não tem convite.'
+  if (e.code === 'otp_expired' || m.includes('token has expired or is invalid')) return 'Código inválido ou expirado.'
+  return 'Não foi possível entrar. Tente de novo.'
+}

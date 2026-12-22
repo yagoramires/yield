@@ -12,10 +12,12 @@ export type Invoke = (body: { owner: string; fn: string; args: string }) => Prom
 const proxy = <T>(get: (k: string) => unknown) =>
   new Proxy({}, { get: (_, k) => (typeof k === 'string' && k !== 'then' ? get(k) : undefined) }) as T
 
+// corpo `{ error }` da função; fora isso, `message`/`msg` de outros JSON de erro (gateway, auth), senão o JSON inteiro
 const toError = (e: unknown) => {
   if (e instanceof Error) return e
-  const msg = (e as { error?: unknown } | null)?.error
-  return new Error(typeof msg === 'string' ? msg : String(e))
+  const o = (e ?? {}) as { error?: unknown; message?: unknown; msg?: unknown }
+  const msg = [o.error, o.message, o.msg].find(m => typeof m === 'string')
+  return new Error(typeof msg === 'string' ? msg : typeof e === 'object' ? JSON.stringify(e) : String(e))
 }
 
 /** `api.gastosRepo.loadGastos()` roda `loadGastos(db)` na Edge Function `data`, com o `db` do dono `owner`. */

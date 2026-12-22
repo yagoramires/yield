@@ -23,6 +23,13 @@ describe('createApi', () => {
     await expect(api.gastosRepo.loadGastos()).rejects.toEqual(new Error('sem acesso'))
   })
 
+  it('outro corpo de erro usa message ou msg; sem eles, o JSON inteiro', async () => {
+    const fail = (body: unknown) => createApi(() => Promise.reject(body), 'o1').gastosRepo.loadGastos()
+    await expect(fail({ message: 'Invalid JWT' })).rejects.toEqual(new Error('Invalid JWT'))
+    await expect(fail({ code: 401, msg: 'Missing authorization header' })).rejects.toEqual(new Error('Missing authorization header'))
+    await expect(fail({ code: 502 })).rejects.toEqual(new Error('{"code":502}'))
+  })
+
   it('não parece uma Promise', () => {
     const api = createApi(async () => '[]', 'o1') as unknown as Record<string, unknown>
     expect(api.then).toBeUndefined()

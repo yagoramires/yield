@@ -117,17 +117,22 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
   const syncBinance = useCallback(async () => { setBinance({ syncing: false, error: SOON, earnSkipped: false }) }, [])
   const fetchCryptoCost = useCallback(async () => { setCostState({ loading: false, note: SOON, progress: null }) }, [])
 
+  // a carteira que está na tela: a cotação monta a lista de símbolos dela, sem pedir tudo ao servidor de novo
+  const dataRef = useRef<Dataset | null>(null)
+  useEffect(() => { dataRef.current = data }, [data])
+
   // Falha de cotação nunca derruba a tela: só deixa as cotações antigas.
   const refreshQuotesNow = useCallback(async () => {
+    const ds = dataRef.current
+    if (!ds) return
     setRefreshing(true)
     try {
-      const ds = await api.repo.loadAll()
       const { positions } = replay(ds.trades, ds.events)
       const symbols = new Set([...positions.filter(p => p.qty > 0).map(p => yahooSymbol(p.ticker)), ...ds.manualAssets.flatMap(a => (a.quoteSymbol ? [a.quoteSymbol] : [])),
         // exterior é cotado em US$ e convertido pelo dólar do dia; cripto da Binance pela cotação em real
         ...(ds.manualAssets.some(a => a.currency === 'USD') || ds.cryptoBalances.some(c => c.qty > 0) ? ['BRL=X'] : []), ...ds.cryptoBalances.flatMap(c => (c.qty > 0 && c.asset !== 'BRL' ? [`${c.asset}-USD`] : []))])
       setLastRefresh({ at: new Date().toISOString(), ...(await api.ops.refreshQuotes([...symbols])) })
-      setData(await api.repo.loadAll())
+      setData(await api.repo.loadAll()) // o refresh grava cotações, proventos por cota e segmentos: recarrega o que mudou
     } catch { /* offline ou Yahoo fora do ar */ }
     setRefreshing(false)
   }, [api])
@@ -141,6 +146,7 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
         await api.yahoo.repairCryptoSymbols()
         const [ds, g, o, b] = await Promise.all([api.repo.loadAll(), api.gastosRepo.loadGastos(), api.orcamentoRepo.loadOrcamento(), api.bensRepo.loadBens()])
         if (cancelled) return
+        dataRef.current = ds // o efeito que sincroniza o ref só roda depois deste render
         setData(ds); setGastosData(g); setOrcData(o); setBens(b)
         void refreshQuotesNow()
         timer = setInterval(() => void refreshQuotesNow(), REFRESH_MS) // com o app aberto: cotações a cada 15 min

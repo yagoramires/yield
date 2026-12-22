@@ -2,6 +2,8 @@ import { ChevronLeft, Search } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
 import { useAiSettings } from '../ai/settings'
 import { useData } from '../state/DataProvider'
+import { useSession } from '../cloud/session'
+import { supabase } from '../cloud/supabase'
 import { refreshLine } from './configuracoes/build'
 import { AtualizacaoCard } from '../ui/Atualizacao'
 import { FontesRenda, ImportarOrcamento } from './configuracoes/OrcamentoConfig'
@@ -47,6 +49,18 @@ function Cotacoes() {
   )
 }
 
+// sair apaga a sessão guardada; o useSession do main.tsx volta para o Login
+function Conta() {
+  const session = useSession()
+  return (
+    <div className="card">
+      <b style={{ color: 'var(--strong)' }}>Conta</b>
+      <div className="muted" style={{ margin: '4px 0 10px' }}>{session ? `Conectado como ${session.name}` : 'Sua conta no Yield'}</div>
+      <button className="b" onClick={() => void supabase.auth.signOut()}>Sair</button>
+    </div>
+  )
+}
+
 const Privacidade = () => (
   <div className="card">
     <b style={{ color: 'var(--strong)' }}>Tudo fica neste computador</b>
@@ -56,6 +70,7 @@ const Privacidade = () => (
 
 const BODY: Record<SectionId, () => ReactNode> = {
   perfil: () => <Perfil />,
+  conta: () => <Conta />,
   aparencia: () => <Aparencia />,
   abas: () => <Modulos />,
   contas: () => <><OpenFinance /><Binance /><Contas /></>,
