@@ -29,6 +29,7 @@ import { autoPlan } from './autoPlan'
 import { bankAssets, reservaInvestments } from '../domain/bancoInvest'
 import { defaultMonth } from '../domain/orcamento'
 import { errText } from '../domain/text'
+import { useActingOwner } from '../cloud/actingOwner'
 
 export interface Gastos {
   data: GastosData
@@ -83,8 +84,28 @@ export const todayISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** `owner`: de quem são os dados; por enquanto, quem entrou. */
-export function DataProvider({ owner, children }: { owner: string; children: ReactNode }) {
+/** Categoria de cada lançamento como as telas mostram (pares entre contas, parcelas antecipadas, regras); a tela Pessoas usa o mesmo. */
+export function categorizer(g: GastosData) {
+  const accounts = new Map(g.accounts.map(a => [a.id, a]))
+  const transfers = pairTransfers(g.txns, g.accounts, g.overrides)
+  const ps = purchases(g.txns, todayISO())
+  const prepaid = prepaidTxnIds(ps, todayISO())
+  const of = (t: Txn) => {
+    const a = accounts.get(t.accountId)
+    return a ? categorize(t, a, g.rules, g.overrides, g.categories, { paired: transfers.has(t.id), prepaid: prepaid.has(t.id), ownerNames: g.ownerNames, companyNames: g.companyNames }) : null
+  }
+  const byId = new Map(g.txns.map(t => [t.id, of(t)]))
+  const cat = (t: Txn) => (byId.has(t.id) ? byId.get(t.id)! : of(t))
+  return { categorize: cat, transfers, prepaid, purchases: ps }
+}
+
+/** Os dados de quem está na tela (`useActingOwner`): trocar de dono remonta tudo, sem mostrar os dados do anterior enquanto carrega. */
+export function DataProvider({ children }: { children: ReactNode }) {
+  const { owner } = useActingOwner()
+  return <OwnerData key={owner} owner={owner}>{children}</OwnerData>
+}
+
+function OwnerData({ owner, children }: { owner: string; children: ReactNode }) {
   const api = useMemo(() => createApi(invokeData, owner), [owner])
   const [data, setData] = useState<Dataset | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -223,17 +244,8 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
   // Separado do derived de investimentos: trocar mês ou filtro não refaz o replay.
   const gastosDerived = useMemo(() => {
     if (!gastosData) return null
-    const accounts = new Map(gastosData.accounts.map(a => [a.id, a]))
-    const transfers = pairTransfers(gastosData.txns, gastosData.accounts, gastosData.overrides)
-    const ps = purchases(gastosData.txns, todayISO())
-    const prepaid = prepaidTxnIds(ps, todayISO())
-    const of = (t: Txn) => {
-      const a = accounts.get(t.accountId)
-      return a ? categorize(t, a, gastosData.rules, gastosData.overrides, gastosData.categories, { paired: transfers.has(t.id), prepaid: prepaid.has(t.id), ownerNames: gastosData.ownerNames, companyNames: gastosData.companyNames }) : null
-    }
-    const byId = new Map(gastosData.txns.map(t => [t.id, of(t)]))
-    const cat = (t: Txn) => (byId.has(t.id) ? byId.get(t.id)! : of(t))
-    return { categorize: cat, transfers, prepaid, subscriptions: detectSubscriptions(gastosData.txns, cat, gastosData.dismissed, todayISO(), gastosData.canceledSubs), purchases: ps }
+    const g = categorizer(gastosData)
+    return { ...g, subscriptions: detectSubscriptions(gastosData.txns, g.categorize, gastosData.dismissed, todayISO(), gastosData.canceledSubs) }
   }, [gastosData])
 
   // o plano se mantém sozinho a cada mudança nos dados; `streak` corta um laço se uma rodada sempre achar o que mudar

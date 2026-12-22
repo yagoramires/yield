@@ -1,12 +1,13 @@
-import { BriefcaseBusiness, CalendarRange, Car, ChartLine, Coins, FileCheck2, FileText, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Tags, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, CalendarRange, Car, ChartLine, Coins, FileCheck2, FileText, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Tags, Users, type LucideIcon } from 'lucide-react'
 
-export type Route = 'investimentos-resumo' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'orcamento' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'declaracao' | 'bens' | 'configuracoes'
+export type Route = 'investimentos-resumo' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'orcamento' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'declaracao' | 'bens' | 'pessoas' | 'configuracoes'
 // módulo que a pessoa pode desligar em Configurações; Sistema fica sempre
 export type Module = 'gastos' | 'orcamento' | 'investimentos' | 'bens'
 
 export const ROUTES: {
-  page: 'Últimos gastos' | 'Orçamento mensal' | 'Investimentos' | 'Bens' | 'Sistema'
+  page: 'Últimos gastos' | 'Orçamento mensal' | 'Investimentos' | 'Bens' | 'Acompanhamento' | 'Sistema'
   module: Module | null
+  gestor?: true // só aparece para quem tem conta de gestor
   items: { route: Route | null; label: string; disabled: boolean; icon: LucideIcon }[]
 }[] = [
   { page: 'Orçamento mensal', module: 'orcamento', items: [{ route: 'orcamento', label: 'Mês atual', disabled: false, icon: CalendarRange }] },
@@ -31,6 +32,7 @@ export const ROUTES: {
     ],
   },
   { page: 'Bens', module: 'bens', items: [{ route: 'bens', label: 'Meus bens', disabled: false, icon: Car }] },
+  { page: 'Acompanhamento', module: null, gestor: true, items: [{ route: 'pessoas', label: 'Pessoas', disabled: false, icon: Users }] },
   { page: 'Sistema', module: null, items: [{ route: 'configuracoes', label: 'Configurações', disabled: false, icon: Settings }] },
 ]
 
