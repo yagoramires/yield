@@ -4,7 +4,7 @@ import { useData } from '../state/DataProvider'
 import { useSession } from '../cloud/session'
 import { supabase } from '../cloud/supabase'
 import { refreshLine } from './configuracoes/build'
-import { AtualizacaoCard } from '../ui/Atualizacao'
+import { AtualizacaoCard, isDesktop } from '../ui/Atualizacao'
 import { FontesRenda, ImportarOrcamento } from './configuracoes/OrcamentoConfig'
 import { Contas, OpenFinance } from './configuracoes/OpenFinance'
 import { Binance } from './configuracoes/Binance'
@@ -61,8 +61,9 @@ function Conta() {
 
 const Privacidade = () => (
   <div className="card">
-    <b style={{ color: 'var(--strong)' }}>Tudo fica neste computador</b>
-    <div className="muted" style={{ marginTop: 4 }}>O app só fala com o Yahoo Finance (cotações), o Banco Central em api.bcb.gov.br (CDI), a Pluggy em api.pluggy.ai (leitura dos seus bancos), a Binance em api.binance.com (saldos de cripto) e o GitHub (atualizações do app).</div>
+    <b style={{ color: 'var(--strong)' }}>Seus dados ficam na sua conta</b>
+    <div className="muted" style={{ marginTop: 4 }}>Tudo é guardado na sua conta do Yield (Supabase, em São Paulo). A leitura dos bancos (Pluggy), da Binance e das cotações (Yahoo Finance, Banco Central) é feita pelo servidor, não por este aparelho.</div>
+    <div className="muted" style={{ marginTop: 8 }}>Se você tem um gestor, ele vê e edita os seus dados. Em Meus dados você baixa uma cópia de tudo ou apaga a conta.</div>
   </div>
 )
 
@@ -93,7 +94,7 @@ export function Configuracoes({ at }: { at?: SectionId }) {
   }
 
   const go = (id: SectionId) => { setSection(id); setOpen(true); saveSection(id) }
-  const shown = filterSections(query)
+  const shown = filterSections(query).filter(s => isDesktop || s.id !== 'atualizacoes') // na web o deploy já atualiza
   const current = SECTIONS.find(s => s.id === section)!
 
   return (

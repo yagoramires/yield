@@ -30,7 +30,7 @@ export function useModules() {
   }
 }
 
-// ordem das seções de cada tela (ids), por perfil; vazio = ordem de fábrica
+// ordem das seções de cada tela (ids), neste aparelho; vazio = ordem de fábrica
 const sections = store<Record<string, string[]>>('yield.ordemSecoes', {})
 
 export function useSectionOrder(page: string) {

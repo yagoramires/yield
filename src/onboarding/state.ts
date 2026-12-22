@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 const SETUP_KEY = 'yield.setup'
 const DONE = 'done'
 
-/** Setup inicial e tour do perfil aberto. `setup`: passo em que o wizard parou (null = não mostrar); `tour`: mostrar o tour agora. */
+/** Setup inicial e tour de quem entrou. `setup`: passo em que o wizard parou (null = não mostrar); `tour`: mostrar o tour agora. */
 export interface Onboarding { setup: number | null; tour: boolean }
 
 export const TOUR_KEY = 'yield.tour'
