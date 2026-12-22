@@ -1,7 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Invoke } from './remote'
 
-export const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY)
+const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY
+/** Build sem as VITE_SUPABASE_*: o main mostra o aviso em vez do app. */
+export const configMissing = !url || !key
+// sem a URL o createClient lança já no import e a tela fica em branco; o cliente inerte nunca é usado
+export const supabase = createClient(url || 'http://localhost', key || 'ausente')
 
 /** Chama a Edge Function `data` com o JWT da sessão. Erro HTTP rejeita com o `{ error }` do servidor. */
 export const invokeData: Invoke = async body => {

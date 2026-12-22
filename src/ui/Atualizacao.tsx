@@ -5,6 +5,9 @@ import { check, type Update } from '@tauri-apps/plugin-updater'
 import { useEffect, useRef, useState } from 'react'
 import { errText } from '../domain/text'
 
+/** Só o app de mesa se atualiza; na web o updater e o listener do menu nem existem. */
+export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+
 /** Procura versão nova nas Releases do GitHub (assinada; a chave pública está no tauri.conf.json). */
 export function useUpdate(auto: boolean) {
   const [version, setVersion] = useState<string | null>(null)
@@ -45,14 +48,18 @@ export function useUpdate(auto: boolean) {
 
 /** Faixa no topo quando há versão nova; some com "Depois" até o próximo início. Também responde ao menu "Procurar atualizações…". */
 export function UpdateBanner() {
+  return isDesktop ? <Banner /> : null
+}
+
+function Banner() {
   const { update, state, procurar, instalar } = useUpdate(true)
   const [later, setLater] = useState(false)
   const [asked, setAsked] = useState(false)
   const procurarRef = useRef(procurar)
   procurarRef.current = procurar
   useEffect(() => {
-    const off = listen('menu-check-updates', () => { setLater(false); setAsked(true); void procurarRef.current(true) })
-    return () => { void off.then(f => f()).catch(() => {}) }
+    const off = listen('menu-check-updates', () => { setLater(false); setAsked(true); void procurarRef.current(true) }).catch(() => null)
+    return () => { void off.then(f => f?.()) }
   }, [])
   useEffect(() => {
     if (!asked || !state.upToDate) return
@@ -81,6 +88,10 @@ export function UpdateBanner() {
 
 /** Cartão de Configurações: versão atual e busca manual. */
 export function AtualizacaoCard() {
+  return isDesktop ? <Card /> : null
+}
+
+function Card() {
   const { version, update, state, procurar, instalar } = useUpdate(false)
   const installing = state.progress !== undefined
   return (

@@ -4,20 +4,34 @@ import App from "./App";
 import { DataProvider } from "./state/DataProvider";
 import { Login } from "./cloud/Login";
 import { useSession } from "./cloud/session";
+import { configMissing } from "./cloud/supabase";
+import { UpdateBanner } from "./ui/Atualizacao";
 import { bindOnboarding } from "./onboarding/state";
 import { ActingOwnerProvider } from "./cloud/actingOwner";
 import "./ui/theme"; // aplica o tema antes da primeira tela
 import "./theme.css";
 
+// build sem as VITE_SUPABASE_*: aviso claro e a faixa do updater, para o app de mesa ainda receber a versão corrigida
+const ConfigAusente = () => (
+  <>
+    <UpdateBanner />
+    <main style={{ padding: 32 }}>
+      <h1>Configuração ausente</h1>
+      <p className="muted">Configuração ausente: VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY. Esta versão foi gerada sem o endereço do servidor.</p>
+    </main>
+  </>
+);
+
 function Root() {
   const session = useSession();
+  if (session === undefined) return null; // lendo a sessão guardada: nem Login nem app, sem piscar a tela de entrar
   if (session) bindOnboarding(session.userId); // antes do App montar: o wizard depende de quem entrou
   return session ? <ActingOwnerProvider key={session.userId} self={session.userId} selfName={session.name}><DataProvider><App /></DataProvider></ActingOwnerProvider> : <Login />;
 }
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <Root />
+    {configMissing ? <ConfigAusente /> : <Root />}
   </React.StrictMode>,
 );
 

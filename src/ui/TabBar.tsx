@@ -12,7 +12,7 @@ export function TabBar({ route, onNavigate, menuOpen, onMore }: { route: Route; 
   const { enabled } = useModules()
   const { isGestor } = useActingOwner()
   const mode = useViewMode()
-  const all = visibleRoutes(mode ?? 'avancado', isGestor === true).filter(g => enabled(g.module)).flatMap(g => g.items).filter(i => i.route && !i.disabled)
+  const all = visibleRoutes(mode ?? 'simples', isGestor === true).filter(g => enabled(g.module)).flatMap(g => g.items).filter(i => i.route && !i.disabled)
   const more = all.length > MAX
   const items = more ? all.slice(0, 4) : all
   const inMore = more && !items.some(i => i.route === route) // tela aberta mora no "Mais"
