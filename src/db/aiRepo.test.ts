@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, expect, test } from 'vitest'
 import { getInsights, saveInsights } from './aiRepo'
-import { createTestDb, type Db } from './testDb'
+import { createLegacySqliteDb, type Db } from './testDb'
 
 let db: Db
-beforeEach(() => { db = createTestDb() })
+beforeEach(() => { db = createLegacySqliteDb() })
 
 const salvo = (texto: string) => ({ month: '2026-10', factsHash: 'h1', model: 'qwen3-8b', insights: [{ factIds: ['gasto_mes'], titulo: 'Mês', texto }], createdAt: '2026-10-30T12:00:00Z' })
 

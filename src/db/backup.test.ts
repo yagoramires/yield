@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, test, vi } from 'vitest'
 import { BackupError, stageBackup, validateBackup } from './backup'
-import { createRawDb, createTestDb } from './testDb'
+import { createRawDb, createLegacySqliteDb } from './testDb'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 
@@ -40,7 +40,7 @@ describe('backup', () => {
     await expect(validateBackup(createRawDb())).rejects.toThrow('não é um backup do Yield')
   })
   test('versão de schema diferente é recusada', async () => {
-    const db = createTestDb()
+    const db = createLegacySqliteDb()
     await db.execute("UPDATE meta SET value = '99' WHERE key = 'schema_version'")
     await expect(validateBackup(db)).rejects.toThrow('Este backup é de outra versão do Yield (esquema 99) e não pode ser importado nesta versão.')
   })
@@ -48,22 +48,22 @@ describe('backup', () => {
 
 describe('backup schema 11', () => {
   test('banco novo é schema 11 e válido', async () => {
-    const db = createTestDb()
+    const db = createLegacySqliteDb()
     expect((await db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
     await validateBackup(db)
   })
   test('backup v7 é recusado', async () => {
-    const db = createTestDb()
+    const db = createLegacySqliteDb()
     await db.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
     await expect(validateBackup(db)).rejects.toThrow(new BackupError('Este backup é de outra versão do Yield (esquema 7) e não pode ser importado nesta versão.'))
   })
   test('backup schema 2 é recusado com a mensagem de versão', async () => {
-    const db = createTestDb()
+    const db = createLegacySqliteDb()
     await db.execute("UPDATE meta SET value = '2' WHERE key = 'schema_version'")
     await expect(validateBackup(db)).rejects.toThrow(new BackupError('Este backup é de outra versão do Yield (esquema 2) e não pode ser importado nesta versão.'))
   })
   test('backup schema 1 é recusado', async () => {
-    const db = createTestDb()
+    const db = createLegacySqliteDb()
     await db.execute("UPDATE meta SET value = '1' WHERE key = 'schema_version'")
     await expect(validateBackup(db)).rejects.toThrow(new BackupError('Este backup é de outra versão do Yield (esquema 1) e não pode ser importado nesta versão.'))
   })

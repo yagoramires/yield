@@ -14,7 +14,7 @@ const sub: Subscription = { merchantKey: 'xp|streaming', name: 'STREAMING', acco
 const aluguel: Omit<BudgetLine, 'id' | 'month'> = { kind: 'saida', name: 'Aluguel', amountCents: 200000, recurring: true, position: 0, categoryId: 'moradia', installmentCurrent: null, installmentTotal: null, sourceId: null, sourceKey: null, grupo: 'fixo' }
 
 test('mês novo nasce do anterior com o que foi detectado; rodar de novo não muda nada; o que a pessoa apagou não volta', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await createMonth(db, '2026-10', [aluguel])
   const run = async () => autoPlan(db, await loadOrcamento(db), g, () => null, [sub], [], '2026-11-03')
 
@@ -37,7 +37,7 @@ test('dispensa de "nunca mais" vale em qualquer mês', () => {
 })
 
 test('mês atual excluído pela pessoa não volta sozinho', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await createMonth(db, '2026-10', [aluguel])
   await deleteMonth(db, '2026-11')
   await dismissSuggestion(db, '2026-11', MES_APAGADO)
@@ -46,7 +46,7 @@ test('mês atual excluído pela pessoa não volta sozinho', async () => {
 })
 
 test('assinatura cancelada sai dos meses depois do cancelamento', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   const line = { ...aluguel, name: 'Streaming', amountCents: 3990 }
   await createMonth(db, '2026-11', [{ ...line, sourceKey: 'sub:xp|streaming@2026-11' }])
   await createMonth(db, '2026-12', [{ ...line, sourceKey: 'sub:xp|streaming@2026-12' }])
@@ -55,7 +55,7 @@ test('assinatura cancelada sai dos meses depois do cancelamento', async () => {
 })
 
 test('linha automática apagada sai também dos meses seguintes que já existiam (o próximo mês não a copia de volta)', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   const line = { ...aluguel, name: 'Streaming', amountCents: 3990 }
   await createMonth(db, '2026-11', [{ ...line, sourceKey: 'sub:xp|streaming@2026-11' }])
   await createMonth(db, '2026-12', [{ ...line, sourceKey: 'sub:xp|streaming@2026-12' }])
@@ -67,7 +67,7 @@ test('linha automática apagada sai também dos meses seguintes que já existiam
 })
 
 test('assinatura que já está escrita à mão no mês não entra de novo', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await createMonth(db, '2026-11', [{ ...aluguel, name: 'streaming premium', amountCents: 3990, categoryId: null }])
   await autoPlan(db, await loadOrcamento(db), { txns: [] } as unknown as GastosData, () => null, [sub], [], '2026-11-03')
   expect((await loadOrcamento(db)).lines.map(l => l.name)).toEqual(['streaming premium'])

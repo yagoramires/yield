@@ -34,7 +34,7 @@ test('erros em pt-BR com o número da linha', () => {
 })
 
 test('reimportar pula o que já existe e não duplica o que foi digitado no app', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   // os dois Mercado (variável) de fevereiro viram o limite dos variáveis do mês, não linhas de gasto
   expect(await importOrcamentoCsv(db, parseOrcamentoCsv(csv))).toEqual({ months: 2, lines: 3, goals: 1, skipped: 0 })
   expect((await loadOrcamento(db)).goals).toEqual([{ month: '2026-02', key: 'variaveis', amountCents: 100000 }])
@@ -52,7 +52,7 @@ test('números no nome contam: cartões e parcelas diferentes não se misturam',
     ['Cartão 1234', true, 'csv:2026-01:saida:cartao 1234'], ['Cartão 5678', false, 'csv:2026-01:saida:cartao 5678'], ['Parcela 1', false, 'csv:2026-01:saida:parcela 1'],
   ])
   expect(m[1].lines.find(l => l.name === 'Parcela 2')?.recurring).toBe(false)
-  const db = createTestDb()
+  const db = await createTestDb()
   await importOrcamentoCsv(db, m)
   expect(await importOrcamentoCsv(db, parseOrcamentoCsv('mes;tipo;nome;valor\n2026-02;fixa;Cartão 5678;200'))).toEqual({ months: 0, lines: 1, goals: 0, skipped: 0 })
 })

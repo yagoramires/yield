@@ -149,7 +149,7 @@ describe('orcamentoImportSummary', () => {
 
 describe('saveSourceForm', () => {
   it('se recalcular as entradas falhar, salvar de novo edita a mesma fonte em vez de criar outra', async () => {
-    const db = createTestDb()
+    const db = await createTestDb()
     const failing = { ...db, execute: (sql: string, p?: unknown[]) => (sql.startsWith('UPDATE budget_lines') ? Promise.reject(new Error('falhou')) : db.execute(sql, p)) }
     const v = validateSource({ name: 'Freela', kind: 'fixo', gross: '', proLabore: '', irpj: '', inss: '', contabilidade: '', outros: '', net: '1000', dependents: '', das: '' })
     let editing: IncomeSource | null = null

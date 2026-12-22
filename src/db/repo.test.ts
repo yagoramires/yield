@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest'
-import { createRawDb, createTestDb, tmpPath, type Db } from './testDb'
+import { createLegacySqliteDb, createRawDb, createTestDb, tmpPath, type Db } from './testDb'
 import { replay } from '../domain/ledger'
 import {
   deleteEvent, deleteManualAsset, deleteNote, deletePayment, deleteQuote, getAlias, loadAll, renormalizeBrokers, replaceNote,
@@ -8,7 +8,7 @@ import {
 } from './repo'
 
 let db: Db
-beforeEach(() => { db = createTestDb() })
+beforeEach(async () => { db = await createTestDb() })
 
 const nota = { number: '123', broker: 'CLEAR', tradeDate: '2024-01-05', settleDate: '2024-01-09', source: 'pdf' as const, sourceKey: null, label: null }
 const trades = [
@@ -234,16 +234,16 @@ describe('prejuízo inicial', () => {
 })
 
 describe('arquivo', () => {
-  test('createTestDb não reaplica a migração; createRawDb não tem tabelas', async () => {
+  test('createLegacySqliteDb não reaplica a migração; createRawDb não tem tabelas', async () => {
     const p = tmpPath('t.db')
-    await saveNote(createTestDb(p), nota, trades)
-    expect((await loadAll(createTestDb(p))).notes).toHaveLength(1)
+    await createLegacySqliteDb(p).execute("INSERT INTO meta (key, value) VALUES ('k', 'v')")
+    expect(await createLegacySqliteDb(p).select("SELECT value FROM meta WHERE key = 'k'")).toEqual([{ value: 'v' }])
     await expect(createRawDb().select('SELECT * FROM meta')).rejects.toThrow()
   })
 })
 
 test('proventos: reinvisto até a pessoa escolher sacar; a escolha fica gravada', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   expect((await loadAll(db)).proventos).toBe('reinvisto')
   await saveProventosMode(db, 'saco')
   expect((await loadAll(db)).proventos).toBe('saco')

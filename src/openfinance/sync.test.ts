@@ -34,7 +34,7 @@ function fake(over: (url: URL) => Response | null = () => null) {
   return { fn, calls }
 }
 async function setup() {
-  const db = createTestDb()
+  const db = await createTestDb()
   await savePluggyItem(db, ITEM, 'Banco Exemplo')
   return db
 }
@@ -223,11 +223,11 @@ function invFake(over: (url: URL) => Response | null = () => null, investments =
   })
 }
 async function broker() {
-  const db = createTestDb()
+  const db = await createTestDb()
   await savePluggyItem(db, ITEM, 'Corretora Azul')
   return db
 }
-const tradesOf = async (db: ReturnType<typeof createTestDb>) => {
+const tradesOf = async (db: Awaited<ReturnType<typeof createTestDb>>) => {
   const d = await loadAll(db)
   return d.trades.map(t => ({ ...t, note: d.notes.find(n => n.id === t.noteId)! }))
 }

@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { loadAll, replaceBankInvestments } from './repo'
-import { createTestDb, tmpPath, type Db } from './testDb'
+import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
 import {
   deleteAccount, deleteCategory, deletePluggyItem, deleteRule, dismissRuleSuggestion, dismissSubscription, insertTxns, loadGastos,
   replaceWindow, saveCategory, savePluggyItem, saveRule, setLastSync, setOverride, updateCategory, upsertAccount,
@@ -11,7 +11,7 @@ import {
 import { loadOrcamento, saveGoals, saveLine } from './orcamentoRepo'
 
 let db: Db
-beforeEach(() => { db = createTestDb() })
+beforeEach(async () => { db = await createTestDb() })
 
 const conta = { source: 'arquivo' as const, externalId: 'ext-1', institution: 'Banco X', name: 'Corrente', kind: 'conta' as const, number: '123', itemId: null, lastSyncAt: null }
 const tx = (key: string, date: string, extra = {}) => ({ date, description: `Loja ${key}`, amountCents: -1000, pending: false, installment: null, operationType: null, fingerprint: `fp-${key}`, sourceKey: key, ...extra })
@@ -163,12 +163,12 @@ describe('categorias, regras e demais tabelas', () => {
 })
 
 describe('migração', () => {
-  test('banco v1 recebe a 002 no createTestDb', async () => {
+  test('banco v1 recebe a 002 no createLegacySqliteDb', async () => {
     const path = tmpPath('v1.db')
     const d = new DatabaseSync(path)
     d.exec(readFileSync(new URL('../../src-tauri/migrations/001_init.sql', import.meta.url), 'utf8'))
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = createLegacySqliteDb(path)
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
     expect((await loadGastos(migrado)).categories).toHaveLength(17)
   })
@@ -194,7 +194,7 @@ test('migração 005: categoria da Pluggy é gravada e lida', async () => {
 })
 
 test('remover o banco leva os investimentos lidos dele junto', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await savePluggyItem(db, 'it1', 'Banco Exemplo')
   await replaceBankInvestments(db, 'it1', [{ id: 'i1', itemId: 'it1', name: 'RDB Exemplo', type: 'FIXED_INCOME', subtype: 'RDB', balanceCents: 100, costCents: null, fetchedAt: '2026-10-30T12:00:00Z' }])
   await deletePluggyItem(db, 'it1')

@@ -74,7 +74,7 @@ describe('buscar aportado na Binance', () => {
     return json({ code: -1121, msg: 'Invalid symbol.' }, 400)
   }) as typeof fetch
   const setup = async () => {
-    const db = createTestDb()
+    const db = await createTestDb()
     await saveCryptoBalances(db, [{ asset: 'BTC', qty: 1 }, { asset: 'ETH', qty: 2 }], '2024-03-20T00:00:00Z')
     await setCryptoCost(db, 'BTC', 1234)
     return db

@@ -14,10 +14,10 @@ const fake: typeof fetch = async (url) => {
 }
 
 let db: Db
-beforeEach(() => { db = createTestDb() })
+beforeEach(async () => { db = await createTestDb() })
 
 test('repairCryptoSymbols: cripto manual antiga em -BRL / .SA passa ao par em dólar, uma vez só', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   const base = { assetClass: 'cripto' as const, currency: 'BRL' as const, costCents: null, quantity: 0.5, valueCents: 12_345, updatedAt: '2026-01-01', sourceKey: null }
   await saveManualAsset(db, { ...base, id: 'a', name: 'Bitcoin', quoteSymbol: 'BTC-BRL' })
   await saveManualAsset(db, { ...base, id: 'b', name: 'Ether', quoteSymbol: 'eth.sa' })

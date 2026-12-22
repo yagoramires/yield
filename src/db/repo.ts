@@ -22,22 +22,22 @@ type NoteInput = Omit<Note, 'id'>
 
 export async function loadAll(db: Db): Promise<Dataset> {
   const [notes, trades, events, dividends, payments, quotes, quoteDividends, segments, manualAssets, rfMoves, rfPositions, cryptoBalances, opening, proventos, bankInvestments, targets] = await Promise.all([
-    db.select<Note>('SELECT id, number, broker, trade_date AS tradeDate, settle_date AS settleDate, source, source_key AS sourceKey, label FROM notes ORDER BY trade_date, number'),
-    db.select<Trade>(`SELECT t.id, t.note_id AS noteId, t.seq, n.broker, n.trade_date AS tradeDate, n.settle_date AS settleDate, t.side, t.asset_type AS assetType,
-        t.ticker, t.qty, t.price_cents AS priceCents, t.fees_cents AS feesCents, t.irrf_cents AS irrfCents
+    db.select<Note>('SELECT id, number, broker, trade_date AS "tradeDate", settle_date AS "settleDate", source, source_key AS "sourceKey", label FROM notes ORDER BY trade_date, number'),
+    db.select<Trade>(`SELECT t.id, t.note_id AS "noteId", t.seq, n.broker, n.trade_date AS "tradeDate", n.settle_date AS "settleDate", t.side, t.asset_type AS "assetType",
+        t.ticker, t.qty, t.price_cents AS "priceCents", t.fees_cents AS "feesCents", t.irrf_cents AS "irrfCents"
       FROM trades t JOIN notes n ON n.id = t.note_id ORDER BY n.trade_date, n.number, t.seq`),
     db.select<{ id: string; kind: CorporateEvent['kind']; ticker: string; newTicker: string | null; date: string; qtyDelta: number | null; unitCostCents: number | null }>(
-      'SELECT id, kind, ticker, new_ticker AS newTicker, date, qty_delta AS qtyDelta, unit_cost_cents AS unitCostCents FROM corporate_events ORDER BY date, id'),
-    db.select<Dividend>('SELECT id, ticker, kind, pay_date AS payDate, amount_cents AS amountCents, broker, source, source_key AS sourceKey FROM dividends ORDER BY pay_date, id'),
-    db.select<DarfPayment>('SELECT month, paid_at AS paidAt, principal_cents AS principalCents, total_paid_cents AS totalPaidCents FROM darf_payments ORDER BY month'),
-    db.select<Quote>('SELECT symbol, price_cents AS priceCents, fetched_at AS fetchedAt, source FROM quotes ORDER BY symbol'),
-    db.select<QuoteDividends>('SELECT symbol, sum_12m AS sum12m, last_amount AS lastAmount, last_date AS lastDate, fetched_at AS fetchedAt FROM quote_dividends ORDER BY symbol'),
+      'SELECT id, kind, ticker, new_ticker AS "newTicker", date, qty_delta AS "qtyDelta", unit_cost_cents AS "unitCostCents" FROM corporate_events ORDER BY date, id'),
+    db.select<Dividend>('SELECT id, ticker, kind, pay_date AS "payDate", amount_cents AS "amountCents", broker, source, source_key AS "sourceKey" FROM dividends ORDER BY pay_date, id'),
+    db.select<DarfPayment>('SELECT month, paid_at AS "paidAt", principal_cents AS "principalCents", total_paid_cents AS "totalPaidCents" FROM darf_payments ORDER BY month'),
+    db.select<Quote>('SELECT symbol, price_cents AS "priceCents", fetched_at AS "fetchedAt", source FROM quotes ORDER BY symbol'),
+    db.select<QuoteDividends>('SELECT symbol, sum_12m AS sum12m, last_amount AS "lastAmount", last_date AS "lastDate", fetched_at AS "fetchedAt" FROM quote_dividends ORDER BY symbol'),
     db.select<AssetSegment>('SELECT symbol, segment, source FROM asset_segments ORDER BY symbol'),
-    db.select<ManualAsset>('SELECT id, name, asset_class AS assetClass, currency, cost_cents AS costCents, quote_symbol AS quoteSymbol, quantity, value_cents AS valueCents, updated_at AS updatedAt, source_key AS sourceKey FROM manual_assets ORDER BY name'),
+    db.select<ManualAsset>('SELECT id, name, asset_class AS "assetClass", currency, cost_cents AS "costCents", quote_symbol AS "quoteSymbol", quantity, value_cents AS "valueCents", updated_at AS "updatedAt", source_key AS "sourceKey" FROM manual_assets ORDER BY name'),
     loadRfMoves(db), loadRfPositions(db), loadCryptoBalances(db),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [OPENING_LOSS_KEY]),
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'investimentos.proventos'"),
-    db.select<BankInvestmentRow>('SELECT id, item_id AS itemId, name, type, subtype, balance_cents AS balanceCents, cost_cents AS costCents, fetched_at AS fetchedAt FROM pluggy_investments ORDER BY name'),
+    db.select<BankInvestmentRow>('SELECT id, item_id AS "itemId", name, type, subtype, balance_cents AS "balanceCents", cost_cents AS "costCents", fetched_at AS "fetchedAt" FROM pluggy_investments ORDER BY name'),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [SEGMENT_TARGETS_KEY]),
   ])
   return {
@@ -102,8 +102,8 @@ export async function saveNote(db: Db, note: NoteInput, trades: TradeInput[]): P
 /** A nota tem as taxas certas: some a mesma operação (dia, ticker, lado, quantidade) vinda da Negociação da B3 ou da Pluggy, uma por uma. */
 async function dropAutoTrades(db: Db, date: ISODate, trades: TradeInput[]) {
   const auto = await db.select<{ id: string; noteId: string; ticker: string; side: string; qty: number }>(
-    `SELECT t.id, t.note_id AS noteId, t.ticker, t.side, t.qty FROM trades t JOIN notes n ON n.id = t.note_id
-      WHERE n.trade_date = ? AND n.source = 'sem_nota' AND (n.source_key LIKE 'b3neg:%' OR n.source_key LIKE 'pluggy:%') ORDER BY n.source_key, t.seq`, [date])
+    `SELECT t.id, t.note_id AS "noteId", t.ticker, t.side, t.qty FROM trades t JOIN notes n ON n.id = t.note_id
+      WHERE n.trade_date = ? AND n.source = 'sem_nota' AND (n.source_key ILIKE 'b3neg:%' OR n.source_key ILIKE 'pluggy:%') ORDER BY n.source_key, t.seq`, [date])
   const gone = trades.flatMap(t => {
     const i = auto.findIndex(a => a.ticker === normalizeTicker(t.ticker) && a.side === t.side && a.qty === t.qty)
     return i < 0 ? [] : auto.splice(i, 1)
@@ -152,10 +152,10 @@ export async function renormalizeBrokers(db: Db): Promise<{ conflicts: number }>
     const key = normalizeBroker(b)
     if (key === b) continue
     await db.execute('UPDATE dividends SET broker = ? WHERE broker = ?', [key, b])
-    // OR IGNORE: se o cadastro do IR já existe com a chave curta, fica o que já estava
-    await db.execute('UPDATE OR IGNORE brokers SET code = ? WHERE code = ?', [key, b])
+    // se o cadastro do IR já existe com a chave curta, fica o que já estava
+    await db.execute('UPDATE brokers SET code = ? WHERE code = ? AND NOT EXISTS (SELECT 1 FROM brokers WHERE code = ?)', [key, b, key])
   }
-  await db.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [BROKERS_KEY, BROKERS_VERSION])
+  await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [BROKERS_KEY, BROKERS_VERSION])
   return { conflicts }
 }
 
@@ -210,7 +210,7 @@ export async function upsertDividends(db: Db, list: Omit<Dividend, 'id'>[]): Pro
     if (d.sourceKey && (await db.select('SELECT 1 FROM dividends WHERE source_key = ?', [d.sourceKey])).length) { out.skipped++; continue }
     // O mesmo provento vem tanto na Movimentação (b3:) quanto em Proventos Recebidos (b3prov:): o segundo relatório é pulado.
     const prefix = d.sourceKey?.split(':')[0]
-    if (d.source === 'b3' && (await db.select("SELECT 1 FROM dividends WHERE source = 'b3' AND ticker = ? AND kind = ? AND pay_date = ? AND amount_cents = ? AND coalesce(broker, '') = ? AND source_key NOT LIKE ?", [ticker, d.kind, d.payDate, d.amountCents, d.broker ?? '', `${prefix}:%`])).length) { out.skipped++; continue }
+    if (d.source === 'b3' && (await db.select("SELECT 1 FROM dividends WHERE source = 'b3' AND ticker = ? AND kind = ? AND pay_date = ? AND amount_cents = ? AND coalesce(broker, '') = ? AND source_key NOT ILIKE ?", [ticker, d.kind, d.payDate, d.amountCents, d.broker ?? '', `${prefix}:%`])).length) { out.skipped++; continue }
     // O extrato da B3 é mais preciso que a grade manual: B3 substitui planilha do mesmo ticker/mês, nunca o contrário.
     if (d.source === 'planilha' && (await db.select("SELECT 1 FROM dividends WHERE source = 'b3' AND ticker = ? AND substr(pay_date, 1, 7) = ?", [ticker, month])).length) { out.skipped++; continue }
     if (d.source === 'b3') out.replaced += (await db.execute("DELETE FROM dividends WHERE source = 'planilha' AND ticker = ? AND substr(pay_date, 1, 7) = ?", [ticker, month])).rowsAffected
@@ -228,18 +228,20 @@ export async function deleteDividend(db: Db, id: string): Promise<void> {
 }
 
 export async function savePayment(db: Db, p: DarfPayment): Promise<void> {
-  await db.execute('INSERT OR REPLACE INTO darf_payments (month, paid_at, principal_cents, total_paid_cents) VALUES (?, ?, ?, ?)', [p.month, p.paidAt, p.principalCents, p.totalPaidCents])
+  await db.execute(`INSERT INTO darf_payments (month, paid_at, principal_cents, total_paid_cents) VALUES (?, ?, ?, ?)
+    ON CONFLICT (owner_id, month) DO UPDATE SET paid_at = excluded.paid_at, principal_cents = excluded.principal_cents, total_paid_cents = excluded.total_paid_cents`, [p.month, p.paidAt, p.principalCents, p.totalPaidCents])
 }
 
 /** Troca os investimentos de um item pelos da última leitura: o que sumiu na Pluggy (resgatado) some daqui também. */
 export async function replaceBankInvestments(db: Db, itemId: string, rows: BankInvestmentRow[]): Promise<void> {
   await db.execute('DELETE FROM pluggy_investments WHERE item_id = ?', [itemId])
-  for (const r of rows) await db.execute('INSERT OR REPLACE INTO pluggy_investments (id, item_id, name, type, subtype, balance_cents, cost_cents, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  for (const r of rows) await db.execute(`INSERT INTO pluggy_investments (id, item_id, name, type, subtype, balance_cents, cost_cents, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (owner_id, id) DO UPDATE SET item_id = excluded.item_id, name = excluded.name, type = excluded.type, subtype = excluded.subtype, balance_cents = excluded.balance_cents, cost_cents = excluded.cost_cents, fetched_at = excluded.fetched_at`,
     [r.id, r.itemId, r.name, r.type, r.subtype, r.balanceCents, r.costCents, r.fetchedAt])
 }
 
 export async function saveProventosMode(db: Db, mode: ProventosMode): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('investimentos.proventos', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [mode])
+  await db.execute("INSERT INTO meta (key, value) VALUES ('investimentos.proventos', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [mode])
 }
 
 const OPENING_LOSS_KEY = 'imposto.prejuizo_inicial'
@@ -247,13 +249,13 @@ const OPENING_LOSS_KEY = 'imposto.prejuizo_inicial'
 /** Prejuízo a compensar informado à mão (anos antes do relatório da B3); null apaga. */
 export async function saveOpeningLoss(db: Db, v: OpeningLoss | null): Promise<void> {
   if (!v) await db.execute('DELETE FROM meta WHERE key = ?', [OPENING_LOSS_KEY])
-  else await db.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [OPENING_LOSS_KEY, JSON.stringify(v)])
+  else await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [OPENING_LOSS_KEY, JSON.stringify(v)])
 }
 
 const SEGMENT_TARGETS_KEY = 'carteira.metas_segmento'
 
 export async function saveSegmentTargets(db: Db, t: SegmentTargets): Promise<void> {
-  await db.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [SEGMENT_TARGETS_KEY, JSON.stringify(t)])
+  await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [SEGMENT_TARGETS_KEY, JSON.stringify(t)])
 }
 
 export async function deletePayment(db: Db, month: Month): Promise<void> {
@@ -264,7 +266,7 @@ export async function upsertQuote(db: Db, q: Quote): Promise<void> {
   // A cotação manual nunca é sobrescrita por uma do Yahoo.
   await db.execute(
     `INSERT INTO quotes (symbol, price_cents, fetched_at, source) VALUES (?, ?, ?, ?)
-     ON CONFLICT (symbol) DO UPDATE SET price_cents = excluded.price_cents, fetched_at = excluded.fetched_at, source = excluded.source
+     ON CONFLICT (owner_id, symbol) DO UPDATE SET price_cents = excluded.price_cents, fetched_at = excluded.fetched_at, source = excluded.source
      WHERE excluded.source = 'manual' OR quotes.source <> 'manual'`,
     [q.symbol, q.priceCents, q.fetchedAt, q.source],
   )
@@ -273,7 +275,8 @@ export async function upsertQuote(db: Db, q: Quote): Promise<void> {
 /** Grava os proventos do ativo; null apaga (não pagou nada em 12 meses), para não ficar DY velho na tela. */
 export async function saveQuoteDividends(db: Db, symbol: string, d: Omit<QuoteDividends, 'symbol'> | null): Promise<void> {
   if (!d) return void await db.execute('DELETE FROM quote_dividends WHERE symbol = ?', [symbol])
-  await db.execute('INSERT OR REPLACE INTO quote_dividends (symbol, sum_12m, last_amount, last_date, fetched_at) VALUES (?, ?, ?, ?, ?)',
+  await db.execute(`INSERT INTO quote_dividends (symbol, sum_12m, last_amount, last_date, fetched_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (owner_id, symbol) DO UPDATE SET sum_12m = excluded.sum_12m, last_amount = excluded.last_amount, last_date = excluded.last_date, fetched_at = excluded.fetched_at`,
     [symbol, d.sum12m, d.lastAmount, d.lastDate, d.fetchedAt])
 }
 
@@ -281,7 +284,7 @@ export async function saveSegment(db: Db, s: AssetSegment): Promise<void> {
   // o segmento digitado à mão nunca é sobrescrito pelo do Yahoo
   await db.execute(
     `INSERT INTO asset_segments (symbol, segment, source) VALUES (?, ?, ?)
-     ON CONFLICT (symbol) DO UPDATE SET segment = excluded.segment, source = excluded.source
+     ON CONFLICT (owner_id, symbol) DO UPDATE SET segment = excluded.segment, source = excluded.source
      WHERE excluded.source = 'manual' OR asset_segments.source <> 'manual'`,
     [s.symbol, s.segment, s.source],
   )
@@ -299,7 +302,9 @@ export async function saveManualAsset(db: Db, a: Omit<ManualAsset, 'id'> & { id?
   if (!a.id && a.sourceKey && (await db.select('SELECT 1 FROM manual_assets WHERE source_key = ?', [a.sourceKey])).length) return { skipped: 'duplicada' }
   const id = a.id ?? crypto.randomUUID()
   await db.execute(
-    'INSERT OR REPLACE INTO manual_assets (id, name, asset_class, currency, cost_cents, quote_symbol, quantity, value_cents, updated_at, source_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    `INSERT INTO manual_assets (id, name, asset_class, currency, cost_cents, quote_symbol, quantity, value_cents, updated_at, source_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (owner_id, id) DO UPDATE SET name = excluded.name, asset_class = excluded.asset_class, currency = excluded.currency, cost_cents = excluded.cost_cents,
+       quote_symbol = excluded.quote_symbol, quantity = excluded.quantity, value_cents = excluded.value_cents, updated_at = excluded.updated_at, source_key = excluded.source_key`,
     [id, a.name, a.assetClass, a.currency, a.costCents, a.quoteSymbol, a.quantity, a.valueCents, a.updatedAt, a.sourceKey],
   )
   return id
@@ -314,5 +319,5 @@ export async function getAlias(db: Db, spec: string): Promise<string | null> {
 }
 
 export async function saveAlias(db: Db, spec: string, ticker: string): Promise<void> {
-  await db.execute('INSERT OR REPLACE INTO ticker_aliases (spec, ticker) VALUES (?, ?)', [spec, normalizeTicker(ticker)])
+  await db.execute('INSERT INTO ticker_aliases (spec, ticker) VALUES (?, ?) ON CONFLICT (owner_id, spec) DO UPDATE SET ticker = excluded.ticker', [spec, normalizeTicker(ticker)])
 }

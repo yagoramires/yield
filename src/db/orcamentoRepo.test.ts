@@ -5,7 +5,7 @@ import { createTestDb, tmpPath, type Db } from './testDb'
 import { DEFAULT_PJ, FIXAS_PADRAO, addLines, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource } from './orcamentoRepo'
 
 let db: Db
-beforeEach(() => { db = createTestDb() })
+beforeEach(async () => { db = await createTestDb() })
 
 const linha = (name: string, extra = {}) => ({ kind: 'saida' as const, name, amountCents: 1000, recurring: true, position: 0, categoryId: null, installmentCurrent: null, installmentTotal: null, sourceId: null, grupo: null, sourceKey: null, ...extra })
 const fonte = (name: string, extra = {}) => ({ name, kind: 'pj' as const, grossCents: 1_000_000, ...DEFAULT_PJ, netCents: null, dependents: 0, sourceKey: null, ...extra })
@@ -105,7 +105,7 @@ describe('migração', () => {
       INSERT INTO budget_months VALUES ('2026-01');
       INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, source_id) VALUES ('l1', '2026-01', 'entrada', 'Salário', 879200, 1, 0, 's1')`)
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = await createTestDb(path)
     const o = await loadOrcamento(migrado)
     expect(o.lines[0].sourceId).toBe('s1')
     expect(o.sources[0]).toEqual({ id: 's1', name: 'Empresa Exemplo', kind: 'pj', grossCents: 1000000, proLaborePct: 28, irpjPct: 6, inssPct: 11, contabilidadeCents: 30000, outrosCents: 0, dasCents: 0, netCents: null, sourceKey: 'k1', dependents: 0 })
@@ -121,7 +121,7 @@ describe('migração', () => {
       INSERT INTO budget_months VALUES ('2026-01');
       INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, source_id) VALUES ('l1', '2026-01', 'entrada', 'Salário', 900000, 1, 0, 's1')`)
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = await createTestDb(path)
     const o = await loadOrcamento(migrado)
     expect(o.lines[0].sourceId).toBe('s1')
     expect(o.sources[0]).toMatchObject({ id: 's1', kind: 'pj', grossCents: 1000000, dependents: 0 })
@@ -134,7 +134,7 @@ describe('migração', () => {
     for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
     d.exec("INSERT INTO meta (key, value) VALUES ('orcamento.pj', '{}'); INSERT INTO budget_months VALUES ('2026-01'); INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, pj_gross_cents) VALUES ('l', '2026-01', 'entrada', 'R', 99, 1, 0, 5)")
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = await createTestDb(path)
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
     expect(await migrado.select("SELECT 1 FROM meta WHERE key = 'orcamento.pj'")).toEqual([])
     expect((await loadOrcamento(migrado)).lines[0]).toMatchObject({ amountCents: 99, sourceId: null })
@@ -144,7 +144,7 @@ describe('migração', () => {
     const d = new DatabaseSync(path)
     for (const f of ['001_init.sql', '002_gastos.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = await createTestDb(path)
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
     expect((await loadOrcamento(migrado)).months).toEqual([])
   })
@@ -167,7 +167,7 @@ describe('migração', () => {
       ('t', '2026-01', 'saida', 'Fatura', 1, 1, 7, 'pagamento-de-fatura', NULL, NULL, NULL),
       ('f', '2026-01', 'saida', 'Avulso', 1, 1, 8, NULL, NULL, NULL, NULL)`)
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = await createTestDb(path)
     // a 015 leva o teto do mês com lançamento (v) e a meta (m) para budget_goals; sem lançamento (fevereiro) o teto vira custo à mão;
     // nos meses planejados depois, a meta que sumiu fica desligada em vez de voltar
     const o = await loadOrcamento(migrado)
