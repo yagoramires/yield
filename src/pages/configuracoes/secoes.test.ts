@@ -28,11 +28,10 @@ describe('savedSection', () => {
     return m
   }
 
-  it('lembra a última seção do perfil ativo', () => {
+  it('lembra a última seção aberta', () => {
     const m = stubStorage()
-    m.set('yield.perfilAtivo', 'abc')
     saveSection('atualizacoes')
-    expect(m.get('yield.configSecao@abc')).toBe('atualizacoes')
+    expect(m.get('yield.configSecao')).toBe('atualizacoes')
     expect(savedSection()).toBe('atualizacoes')
   })
   it('valor desconhecido ou sem storage cai em Perfil', () => {

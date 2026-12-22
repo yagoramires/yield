@@ -180,7 +180,7 @@ src/
   ai/            Assistente: fatos, ferramentas, insights, conferência dos valores e bateria de avaliação
   profiles/      perfis, PIN e a tela "Quem está usando?"
   onboarding/    setup inicial e tour
-  db/            SQLite (migrações em src-tauri/migrations)
+  db/            SQLite (migrações em scripts/import-local/legacy-sql)
   state/         DataProvider: carrega o banco e deriva tudo em memória
   pages/         telas (cada uma com um build.ts testado)
   ui/            navegação e gráficos em SVG feitos à mão

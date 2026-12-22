@@ -11,7 +11,6 @@ import { categoryStrip, cleanDescription, filterTxns, groupByDay, ruleFor, short
 import { NO_FILTER, type TxnFilter } from '../domain/gastos'
 import { CategoryPicker } from './lancamentos/CategoryPicker'
 import { GastosHeader, GastosVazio } from './lancamentos/GastosHeader'
-import { scoped } from '../profiles/active'
 import type { SectionId } from './configuracoes/secoes'
 import { errText } from '../domain/text'
 
@@ -20,7 +19,7 @@ const dayTitle = (iso: string) => {
   const s = new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
   return s[0].toUpperCase() + s.slice(1)
 }
-const HINT_KEY = scoped('yield.dicaEmpresaDispensada')
+const HINT_KEY = 'yield.dicaEmpresaDispensada'
 const KINDS: [TxnFilter['accountKind'], string][] = [['todas', 'Tudo'], ['conta', 'Contas'], ['cartao', 'Cartões']]
 
 export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId): void }) {

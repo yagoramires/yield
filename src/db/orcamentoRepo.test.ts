@@ -99,7 +99,7 @@ describe('migração', () => {
   test('banco v12 recebe a 013: fonte PJ igual, DAS zerado, vínculo das linhas mantido e MEI aceito', async () => {
     const path = tmpPath('v12.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.exec(`INSERT INTO income_sources (id, name, kind, gross_cents, pro_labore_pct, irpj_pct, inss_pct, contabilidade_cents, outros_cents, net_cents, source_key, dependents)
       VALUES ('s1', 'Empresa Exemplo', 'pj', 1000000, 28, 6, 11, 30000, 0, NULL, 'k1', 0);
       INSERT INTO budget_months VALUES ('2026-01');
@@ -115,7 +115,7 @@ describe('migração', () => {
   test('banco v6 recebe a 007: aceita CLT e as linhas continuam ligadas às fontes', async () => {
     const path = tmpPath('v6.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.exec(`INSERT INTO income_sources (id, name, kind, gross_cents, pro_labore_pct, irpj_pct, inss_pct, contabilidade_cents, outros_cents, net_cents, source_key)
       VALUES ('s1', 'Empresa Exemplo', 'pj', 1000000, 28, 6, 11, 0, 0, NULL, NULL);
       INSERT INTO budget_months VALUES ('2026-01');
@@ -131,7 +131,7 @@ describe('migração', () => {
   test('banco v3 recebe a 004 e leva a pj_gross_cents embora', async () => {
     const path = tmpPath('v3.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.exec("INSERT INTO meta (key, value) VALUES ('orcamento.pj', '{}'); INSERT INTO budget_months VALUES ('2026-01'); INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, pj_gross_cents) VALUES ('l', '2026-01', 'entrada', 'R', 99, 1, 0, 5)")
     d.close()
     const migrado = await createLegacySqliteDb(path)
@@ -142,7 +142,7 @@ describe('migração', () => {
   test('banco v2 recebe a 003 e a 004 no createTestDb', async () => {
     const path = tmpPath('v2.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.close()
     const migrado = await createLegacySqliteDb(path)
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
@@ -151,7 +151,7 @@ describe('migração', () => {
   test('014 e 015: saída antiga ganha bloco pelo palpite (um teto por categoria; fatura e moradia são fixo), teto e meta viram metas; entrada fica sem; grupo novo é gravado e lido', async () => {
     const path = tmpPath('v13.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql', '013_fonte_mei.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql', '013_fonte_mei.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.exec(`INSERT INTO budget_months VALUES ('2026-01'), ('2026-02'), ('2026-03');
       INSERT INTO accounts (id, source, external_id, institution, name, kind) VALUES ('c1', 'arquivo', 'x', 'Banco Laranja', 'Conta', 'conta');
       INSERT INTO transactions (id, account_id, date, description, amount_cents, pending, fingerprint, source_key) VALUES ('t1', 'c1', '2026-01-05', 'LOJA', -100, 0, 'fp', 'sk');

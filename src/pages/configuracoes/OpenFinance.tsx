@@ -6,7 +6,6 @@ import { useData } from '../../state/DataProvider'
 import { pluggyTest } from '../../cloud/functions'
 import { bankLine, investmentLine, parseItemId } from './build'
 import { ago } from '../../ui/SyncStatus'
-import { initial } from '../../profiles/profiles'
 import { PluggyGuia } from './PluggyGuia'
 import { errText, plural } from '../../domain/text'
 
@@ -107,7 +106,7 @@ export function OpenFinance() {
         const h = lastSyncResult?.items?.find(x => x.itemId === it.itemId)
         return (
           <div key={it.itemId} className="conn-row">
-            <span className="conn-logo" aria-hidden>{initial(it.label)}</span>
+            <span className="conn-logo" aria-hidden>{[...it.label.trim()][0]?.toLocaleUpperCase('pt-BR') ?? '?'}</span>
             <div className="grow"><b>{it.label}</b><div className={l.state === 'erro' ? 'conn-err' : 'muted'}>{l.text}{l.state !== 'erro' && h?.updatedAt ? ` · banco atualizado na Pluggy ${ago(h.updatedAt)}` : ''}</div>
               {h?.problem && l.state !== 'erro' && <div className="warn-text" style={{ fontSize: 11 }}>{h.problem}</div>}</div>
             {l.state === 'erro'

@@ -77,7 +77,7 @@ describe('migração 009', () => {
   test('banco v8 mantém os ativos manuais e ganha a moeda', async () => {
     const path = tmpPath('v8.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init', '002_gastos', '003_orcamento', '004_fontes_renda', '005_categoria_pluggy', '006_categoria_visual', '007_fonte_clt', '008_cadastro_ir']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}.sql`, import.meta.url), 'utf8'))
+    for (const f of ['001_init', '002_gastos', '003_orcamento', '004_fontes_renda', '005_categoria_pluggy', '006_categoria_visual', '007_fonte_clt', '008_cadastro_ir']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}.sql`, import.meta.url), 'utf8'))
     d.exec("INSERT INTO manual_assets (id, name, asset_class, quote_symbol, quantity, updated_at, source_key) VALUES ('m1', 'BTC à mão', 'cripto', 'BTC-BRL', 0.1, '2026-01-01', 'k1')")
     d.close()
     const migrado = await createLegacySqliteDb(path)
@@ -98,7 +98,7 @@ describe('migração 012', () => {
   test('aportado de cripto informado antes da migração vira à mão', async () => {
     const path = tmpPath('v11.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init', '002_gastos', '003_orcamento', '004_fontes_renda', '005_categoria_pluggy', '006_categoria_visual', '007_fonte_clt', '008_cadastro_ir', '009_renda_fixa_cripto', '010_aportado_manual', '011_etf_renda_fixa']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}.sql`, import.meta.url), 'utf8'))
+    for (const f of ['001_init', '002_gastos', '003_orcamento', '004_fontes_renda', '005_categoria_pluggy', '006_categoria_visual', '007_fonte_clt', '008_cadastro_ir', '009_renda_fixa_cripto', '010_aportado_manual', '011_etf_renda_fixa']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}.sql`, import.meta.url), 'utf8'))
     d.exec("INSERT INTO crypto_balances (asset, qty, cost_cents, fetched_at) VALUES ('BTC', 0.1, 5000, '2026-01-01'), ('ETH', 1, NULL, '2026-01-01')")
     d.close()
     const migrado = await createLegacySqliteDb(path)

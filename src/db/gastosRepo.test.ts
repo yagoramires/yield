@@ -171,7 +171,7 @@ describe('migração', () => {
   test('banco v1 recebe a 002 no createLegacySqliteDb', async () => {
     const path = tmpPath('v1.db')
     const d = new DatabaseSync(path)
-    d.exec(readFileSync(new URL('../../src-tauri/migrations/001_init.sql', import.meta.url), 'utf8'))
+    d.exec(readFileSync(new URL('../../scripts/import-local/legacy-sql/001_init.sql', import.meta.url), 'utf8'))
     d.close()
     const migrado = createLegacySqliteDb(path)
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
