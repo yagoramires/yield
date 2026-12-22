@@ -287,6 +287,16 @@
         "magic_link": {
           "subject": "Seu código do Yield",
           "content_path": "./supabase/templates/magic_link.html"
+        },
+        // convidado ainda sem e-mail confirmado: com "Confirm email" ligado, o pedido de código dele cai neste template
+        "confirmation": {
+          "subject": "Seu código do Yield",
+          "content_path": "./supabase/templates/magic_link.html"
+        },
+        // o convite não leva link nem código: quem foi convidado entra pelo código acima
+        "invite": {
+          "subject": "Convite para o Yield",
+          "content_path": "./supabase/templates/invite.html"
         }
       },
 

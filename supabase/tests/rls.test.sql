@@ -2,7 +2,7 @@
 -- "Servidor para U" = Edge Function: conecta como postgres e grava claims {"role":"service_role","sub":U}.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(48);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('11111111-1111-1111-1111-111111111111', 'gestor@yield.test', '{"name":"Gestor"}'),
@@ -48,7 +48,7 @@ select throws_ok(
   '42501', null, 'links_insert_only_service_role');
 select throws_ok(
   $$update profiles set is_gestor = true where id = '22222222-2222-2222-2222-222222222222'$$,
-  '42501', null, 'cannot_self_promote_gestor');
+  '42501', null, 'user_cannot_set_is_gestor');
 
 -- servidor para M
 reset role;
@@ -210,12 +210,15 @@ select throws_ok(
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+-- a tela de Acompanhamento mostra o nome do outro lado já no convite pendente
+select results_eq('select name from profiles order by name', $$values ('Gestor'), ('mae')$$, 'pending_link_gestor_sees_name');
 update links set status = 'active' where user_id = '22222222-2222-2222-2222-222222222222';
 select is((select status from links), 'pending', 'gestor_cannot_self_activate');
 
 select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
+select results_eq('select name from profiles order by name', $$values ('Gestor'), ('mae')$$, 'pending_link_user_sees_name');
 update links set status = 'active' where user_id = '22222222-2222-2222-2222-222222222222';
-select is((select status from links), 'active', 'person_accepts_own_link');
+select is((select status from links), 'active', 'user_accepts_own_link');
 
 delete from links where user_id = '22222222-2222-2222-2222-222222222222';
 reset role;

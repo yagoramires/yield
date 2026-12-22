@@ -7,7 +7,7 @@ vi.mock('@supabase/supabase-js', () => ({
   FunctionRegion: { SaEast1: 'sa-east-1' },
   createClient: () => ({ functions: { invoke }, rpc, auth: { getSession: async () => ({ data: { session: { access_token: 'jwt-1' } } }) } }),
 }))
-const { binanceSend, hasSecret, pluggySync, pluggyTest, proxyFetch, setSecret } = await import('./functions')
+const { binanceSend, hasSecret, invite, pluggySync, pluggyTest, proxyFetch, setSecret } = await import('./functions')
 
 afterEach(() => { vi.unstubAllGlobals(); invoke.mockReset(); rpc.mockReset() })
 
@@ -64,6 +64,16 @@ describe('pluggy-sync', () => {
     expect(invoke).toHaveBeenLastCalledWith('pluggy-sync', { body: { owner: 'o1', test: true }, region: 'sa-east-1' })
     invoke.mockResolvedValueOnce({ data: null, error: { message: 'x', context: new TypeError('fetch failed') } })
     await expect(pluggySync('o1', false)).rejects.toThrow('Sem conexão com o servidor')
+  })
+})
+
+describe('invite', () => {
+  it('manda e-mail e nome em sa-east-1; o 409 vira Error com o texto da função', async () => {
+    invoke.mockResolvedValueOnce({ data: { user_id: 'm1' }, error: null })
+    expect(await invite('mae@x.com', 'Mãe')).toEqual({ user_id: 'm1' })
+    expect(invoke).toHaveBeenCalledWith('invite', { body: { email: 'mae@x.com', name: 'Mãe' }, region: 'sa-east-1' })
+    invoke.mockResolvedValueOnce({ data: null, error: { message: 'x', context: new Response('{"error":"Essa pessoa já é acompanhada por alguém"}', { status: 409 }) } })
+    await expect(invite('mae@x.com', 'Mãe')).rejects.toThrow('Essa pessoa já é acompanhada por alguém')
   })
 })
 

@@ -28,18 +28,21 @@ export const binanceSend = (owner: string): BinanceSend => async url => {
   throw msg === 'rede' ? new BinanceError('Sem conexão com a Binance', 'rede') : new BinanceError(typeof msg === 'string' ? msg : error.message, 'chave')
 }
 
-/** Chama a Edge Function `pluggy-sync`; erro dela (sem acesso, credencial recusada) vira Error com a mensagem que ela mandou. */
-async function pluggyInvoke<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('pluggy-sync', { body, region: FunctionRegion.SaEast1 })
+/** Chama a Edge Function `fn`; erro dela (sem acesso, credencial recusada) vira Error com a mensagem que ela mandou. */
+async function invoke<T>(fn: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(fn, { body, region: FunctionRegion.SaEast1 })
   if (!error) return data as T
   const res: unknown = error.context
   const msg = res instanceof Response ? ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error : null
   throw new Error(typeof msg === 'string' ? msg : 'Sem conexão com o servidor')
 }
 /** Sync da Pluggy do `owner` no servidor; `refresh`: a Pluggy relê os bancos antes. */
-export const pluggySync = async (owner: string, refresh: boolean) => (await pluggyInvoke<SyncResult[]>({ owner, refresh }))[0]
+export const pluggySync = async (owner: string, refresh: boolean) => (await invoke<SyncResult[]>('pluggy-sync', { owner, refresh }))[0]
 /** Só o /auth com as credenciais salvas: lança com o motivo se a Pluggy recusar. */
-export const pluggyTest = (owner: string) => pluggyInvoke<{ ok: true }>({ owner, test: true })
+export const pluggyTest = (owner: string) => invoke<{ ok: true }>('pluggy-sync', { owner, test: true })
+
+/** Gestor convida a pessoa pelo e-mail: cria a conta dela (se não existe) e o vínculo pendente. */
+export const invite = (email: string, name: string) => invoke<{ user_id: string }>('invite', { email, name })
 
 export type SecretKind = 'pluggy' | 'binance'
 

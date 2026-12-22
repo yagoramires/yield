@@ -12,6 +12,7 @@ import { Proventos } from './configuracoes/Proventos'
 import { Modulos } from './configuracoes/Modulos'
 import { Aparencia } from './configuracoes/Aparencia'
 import { Perfil } from './configuracoes/Perfil'
+import { Acompanhamento } from './configuracoes/Acompanhamento'
 import { useB3Import } from './configuracoes/useB3Import'
 import { filterSections, savedSection, saveSection, SECTIONS, type SectionId } from './configuracoes/secoes'
 
@@ -67,6 +68,7 @@ const Privacidade = () => (
 const BODY: Record<SectionId, () => ReactNode> = {
   perfil: () => <Perfil />,
   conta: () => <Conta />,
+  acompanhamento: () => <Acompanhamento />,
   aparencia: () => <Aparencia />,
   abas: () => <Modulos />,
   contas: () => <><OpenFinance /><Binance /><Contas /></>,

@@ -4,6 +4,7 @@ import { fold } from '../../domain/gastos'
 export const SECTIONS = [
   { id: 'perfil', group: 'Você', label: 'Primeiros passos', words: 'setup inicial tour refazer rever' },
   { id: 'conta', group: 'Você', label: 'Conta', words: 'sair logout e-mail entrar sessão' },
+  { id: 'acompanhamento', group: 'Você', label: 'Acompanhamento', words: 'gestor convite convidar acompanhado aceitar desvincular vínculo' },
   { id: 'aparencia', group: 'Você', label: 'Aparência', words: 'tema claro escuro cores' },
   { id: 'abas', group: 'Você', label: 'Abas do menu', words: 'módulos telas sidebar gastos orçamento investimentos bens ligar desligar' },
   { id: 'contas', group: 'Dados', label: 'Contas conectadas', words: 'open finance pluggy meu pluggy bancos binance cripto contas cartões transferências seu nome empresa cnpj sincronizar' },
