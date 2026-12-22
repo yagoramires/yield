@@ -27,7 +27,7 @@ export async function repairCryptoSymbols(db: Db): Promise<number> {
     await db.execute("UPDATE manual_assets SET quote_symbol = ?, currency = 'USD' WHERE id = ?", [symbol, r.id])
     changed++
   }
-  await db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", [CRYPTO_REPAIR_KEY])
+  await db.execute("INSERT INTO meta (key, value) VALUES (?, '1') ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [CRYPTO_REPAIR_KEY])
   return changed
 }
 

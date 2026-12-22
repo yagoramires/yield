@@ -201,7 +201,7 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
     for (const group of same.values()) {
       const t = group[0]
       // Já lançada por nota (PDF, à mão ou Pluggy) no mesmo dia: a nota tem as taxas e vale até a quantidade dela; a sobra entra numa operação só, a preço médio.
-      const [{ have }] = await db.select<{ have: number }>("SELECT coalesce(sum(t.qty), 0) AS have FROM trades t JOIN notes n ON n.id = t.note_id WHERE n.trade_date = ? AND t.ticker = ? AND t.side = ? AND coalesce(n.source_key, '') NOT LIKE 'b3neg:%'", [t.date, t.ticker, t.side])
+      const [{ have }] = await db.select<{ have: number }>("SELECT coalesce(sum(t.qty), 0) AS have FROM trades t JOIN notes n ON n.id = t.note_id WHERE n.trade_date = ? AND t.ticker = ? AND t.side = ? AND coalesce(n.source_key, '') NOT ILIKE 'b3neg:%'", [t.date, t.ticker, t.side])
       const qty = group.reduce((a, x) => a + x.qty, 0)
       if (have >= qty - 1e-9) tradesSkipped += group.length
       else if (have === 0) fresh.push(...group)
@@ -213,7 +213,7 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
     // o resto da nota pode ter sido editado à mão e não volta
     const [day] = await db.select<{ id: string }>('SELECT id FROM notes WHERE source_key = ?', [`b3neg:${date}:${broker}`])
     if (day) {
-      const pool = await db.select<{ ticker: string; side: string; qty: number; priceCents: number; seq: number }>('SELECT ticker, side, qty, price_cents AS priceCents, seq FROM trades WHERE note_id = ?', [day.id])
+      const pool = await db.select<{ ticker: string; side: string; qty: number; priceCents: number; seq: number }>('SELECT ticker, side, qty, price_cents AS "priceCents", seq FROM trades WHERE note_id = ?', [day.id])
       const maxSeq = Math.max(0, ...pool.map(h => h.seq))
       const missing = fresh.filter(t => t.assetType).filter(t => {
         const i = pool.findIndex(h => h.ticker === t.ticker && h.side === t.side && h.qty === t.qty && h.priceCents === t.priceCents)
@@ -252,7 +252,7 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
     const have = await positionAt(a.date, a.ticker)
     if (have <= 1e-9) { review.push({ date: a.date, movimentacao: a.kind, produto: a.produto, nota: 'o Yield não tem essa posição' }); continue }
     const qty = Math.min(a.qty, have)
-    const [known] = await db.select<{ assetType: AssetType }>('SELECT asset_type AS assetType FROM trades WHERE ticker = ? LIMIT 1', [a.ticker])
+    const [known] = await db.select<{ assetType: AssetType }>('SELECT asset_type AS "assetType" FROM trades WHERE ticker = ? LIMIT 1', [a.ticker])
     await saveNote(db, { number: `Leilão ${a.date}`, broker: a.broker, tradeDate: a.date, settleDate: a.date, source: 'sem_nota', sourceKey, label: 'Leilão de fração da B3' },
       [{ seq: 1, side: 'V', assetType: known?.assetType ?? types.get(a.ticker) ?? assetTypeOf(a.ticker), ticker: a.ticker, qty, priceCents: Math.round(a.valueCents / a.qty), feesCents: 0, irrfCents: 0 }])
     ds = null

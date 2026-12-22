@@ -159,8 +159,8 @@ async function mergeTrades(db: Db, broker: string, trades: PluggyTrade[]) {
   // uma leitura só: as operações dos tickers que a Pluggy trouxe, em qualquer data
   const tickers = [...new Set(trades.map(t => t.ticker))]
   const known = tickers.length ? await db.select<{ id: string; date: ISODate; ticker: string; side: string; assetType: AssetType; source: string; sourceKey: string | null; qty: number; feesCents: number; irrfCents: number }>(
-    `SELECT t.id, n.trade_date AS date, t.ticker, t.side, t.asset_type AS assetType, n.source, n.source_key AS sourceKey, t.qty, t.fees_cents AS feesCents, t.irrf_cents AS irrfCents
-      FROM trades t JOIN notes n ON n.id = t.note_id WHERE t.ticker IN (${tickers.map(() => '?').join(', ')}) ORDER BY t.rowid`, tickers) : []
+    `SELECT t.id, n.trade_date AS date, t.ticker, t.side, t.asset_type AS "assetType", n.source, n.source_key AS "sourceKey", t.qty, t.fees_cents AS "feesCents", t.irrf_cents AS "irrfCents"
+      FROM trades t JOIN notes n ON n.id = t.note_id WHERE t.ticker IN (${tickers.map(() => '?').join(', ')}) ORDER BY t.row_seq`, tickers) : []
   const typeOf = new Map<string, AssetType>()
   for (const k of known) if (!typeOf.has(k.ticker)) typeOf.set(k.ticker, k.assetType)
   for (const list of groups.values()) {
