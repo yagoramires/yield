@@ -33,12 +33,25 @@ export function pluggySyncHandler(sql: postgres.Sql, fetchFn: typeof fetch) {
     })
   }
 
+  /** Uma sync por dono de cada vez: cron e botão juntos intercalam o delete/insert da janela e perdem linhas. null: outra está rodando. */
+  async function locked<T>(owner: string, fn: () => Promise<T>): Promise<T | null> {
+    const conn = await sql.reserve() // trava de sessão: presa a uma conexão só, não ao pool
+    const key = `pluggy-sync:${owner}`
+    try {
+      const [{ ok }] = await conn`select pg_try_advisory_lock(hashtextextended(${key}, 0)) as ok`
+      if (!ok) return null
+      try { return await fn() } finally { await conn`select pg_advisory_unlock(hashtextextended(${key}, 0))` }
+    } finally { conn.release() }
+  }
+  const BUSY = 'Já existe uma sincronização em andamento.'
+
   return guard(async req => {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS })
     if (req.method !== 'POST') return fail(405, 'só POST')
 
     let body: { owner?: unknown; all?: unknown; refresh?: unknown; test?: unknown }
     try { body = await req.json() } catch { return fail(400, 'corpo inválido') }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) return fail(400, 'corpo inválido')
     const jwt = bearer(req)
 
     if (body.all === true) {
@@ -46,11 +59,13 @@ export function pluggySyncHandler(sql: postgres.Sql, fetchFn: typeof fetch) {
       const owners = await sql<{ owner: string }[]>`select substr(name, 8) as owner from vault.secrets where name like 'pluggy:%' order by name`
       // shortcut: um dono por vez numa chamada só; a Edge Function do plano Free para em ~150 s, então com muitos donos
       // (ou bancos lentos) os últimos ficam sem sync naquele dia; upgrade: o cron chamar a função por dono (ou em lotes).
-      const out: (SyncResult & { owner: string })[] = []
+      const out: (SyncResult & { owner: string; skipped?: true })[] = []
       for (const { owner } of owners) {
         if (!UUID.test(owner)) continue
         try {
-          out.push({ owner, ...await syncPluggy(pgDb(sql, owner, null), pluggyAuth(owner), fetchFn, today()) })
+          const r = await locked(owner, () => syncPluggy(pgDb(sql, owner, null), pluggyAuth(owner), fetchFn, today()))
+          // o dono já está sincronizando pelo botão: pula hoje
+          out.push(r ? { owner, ...r } : { owner, skipped: true, accounts: 0, inserted: 0, removed: 0, investments: [], errors: [{ itemId: '', label: 'Open Finance', message: BUSY }] })
         } catch (e) {
           // erro de um dono não para os outros
           out.push({ owner, accounts: 0, inserted: 0, removed: 0, investments: [], errors: [{ itemId: '', label: 'Open Finance', message: e instanceof Error ? e.message : String(e) }] })
@@ -82,7 +97,7 @@ export function pluggySyncHandler(sql: postgres.Sql, fetchFn: typeof fetch) {
     }
 
     // shortcut: com refresh a Pluggy pode levar até 90 s relendo os bancos, perto do limite de ~150 s da função no Free; upgrade se estourar.
-    const r = await syncPluggy(pgDb(sql, owner, user.id), pluggyAuth(owner), fetchFn, today(), undefined, { refresh: body.refresh === true })
-    return reply(200, JSON.stringify([r]))
+    const r = await locked(owner, () => syncPluggy(pgDb(sql, owner, user.id), pluggyAuth(owner), fetchFn, today(), undefined, { refresh: body.refresh === true }))
+    return r ? reply(200, JSON.stringify([r])) : fail(409, BUSY)
   })
 }

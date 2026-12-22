@@ -14,7 +14,7 @@ Deno.env.set('SUPABASE_URL', env.API_URL)
 Deno.env.set('SUPABASE_ANON_KEY', env.ANON_KEY)
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', env.SERVICE_ROLE_KEY)
 const admin = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth: { persistSession: false } })
-const sql = postgres(env.DB_URL, { prepare: false, max: 2 })
+const sql = postgres(env.DB_URL, { prepare: false, max: 4 })
 
 async function user() {
   const email = `${crypto.randomUUID()}@teste.local`
@@ -104,6 +104,45 @@ Deno.test('{ owner, test }: só o /auth; credencial recusada vira 400 com a mens
   assertEquals([denied.status, await denied.json()], [400, { error: 'Client ID ou Client Secret inválidos' }])
   const none = await pluggySyncHandler(sql, p.fn)(post({ owner: X.id, test: true }, X.jwt))
   assertEquals([none.status, (await none.json()).error], [400, 'Sem credenciais da Pluggy: configure em Configurações › Contas conectadas.'])
+})
+
+Deno.test('duas syncs do mesmo dono ao mesmo tempo: uma roda, a outra recebe 409', async () => {
+  const p = fakePluggy()
+  // Pluggy lenta: a primeira ainda está com a trava quando a segunda chega
+  const slow = (async (input: RequestInfo | URL, init?: RequestInit) => { await new Promise(r => setTimeout(r, 300)); return p.fn(input, init) }) as typeof fetch
+  const h = pluggySyncHandler(sql, slow)
+  const rs = await Promise.all([h(post({ owner: M.id }, M.jwt)), h(post({ owner: M.id }, M.jwt))])
+  const busy = rs.find(r => r.status === 409)
+  assertEquals(rs.map(r => r.status).sort(), [200, 409])
+  assertEquals(await busy!.json(), { error: 'Já existe uma sincronização em andamento.' })
+  await rs.find(r => r.status === 200)!.body?.cancel()
+  // a trava saiu: a próxima roda
+  const again = await h(post({ owner: M.id }, M.jwt))
+  assertEquals(again.status, 200)
+  await again.body?.cancel()
+})
+
+Deno.test('{ all } pula o dono que já está sincronizando e segue com os outros', async () => {
+  const held = await sql.reserve()
+  try {
+    await held`select pg_advisory_lock(hashtextextended(${`pluggy-sync:${M.id}`}, 0))`
+    const r = await pluggySyncHandler(sql, fakePluggy().fn)(post({ all: true }, env.SERVICE_ROLE_KEY))
+    assertEquals(r.status, 200)
+    const mine = (await r.json() as { owner: string; skipped?: true; errors: { message: string }[] }[]).find(o => o.owner === M.id)
+    assertEquals([mine?.skipped, mine?.errors[0].message], [true, 'Já existe uma sincronização em andamento.'])
+  } finally {
+    await held`select pg_advisory_unlock(hashtextextended(${`pluggy-sync:${M.id}`}, 0))`
+    held.release()
+  }
+})
+
+Deno.test('corpo JSON que não é objeto: 400', async () => {
+  const h = pluggySyncHandler(sql, fakePluggy().fn)
+  for (const b of ['null', '[]', '1', '"x"']) {
+    const r = await h(new Request('http://f/pluggy-sync', { method: 'POST', headers: { Authorization: `Bearer ${M.jwt}` }, body: b }))
+    assertEquals(r.status, 400, b)
+    await r.body?.cancel()
+  }
 })
 
 // --- a função servida ---
