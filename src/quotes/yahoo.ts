@@ -4,9 +4,11 @@ import type { Cents } from '../domain/types.ts'
 import { parseBRL } from '../import/parse.ts'
 
 export const REFRESH_MS = 15 * 60 * 1000
+/** Hosts que o navegador alcança pelo proxy `quotes` (cotações, histórico e CDI). */
+export const QUOTE_HOSTS = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com', 'api.bcb.gov.br']
 
 // Sem o User-Agent de navegador o Yahoo às vezes responde 429.
-const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
+export const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
 
 // o Yahoo não tem mais os pares em real (BTC-BRL dá 404): cripto é cotada em dólar; .SA e -BRL vêm de ativos antigos
 export function cryptoSymbol(coinOrSymbol: string): string {

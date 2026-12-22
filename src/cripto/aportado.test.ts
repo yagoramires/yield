@@ -1,5 +1,5 @@
 import { loadAll } from '../db/repo'
-import { saveCryptoBalances, setCryptoCost } from '../db/rendaFixaRepo'
+import { loadCryptoBalances, saveComputedCryptoCosts, saveCryptoBalances, setCryptoCost } from '../db/rendaFixaRepo'
 import { createTestDb } from '../db/testDb'
 import { averageCosts, syncCryptoCosts, type Swap } from './aportado'
 
@@ -79,11 +79,13 @@ describe('buscar aportado na Binance', () => {
     await setCryptoCost(db, 'BTC', 1234)
     return db
   }
+  // o store do app é o api.rendaFixaRepo; aqui, os mesmos repos sobre o banco de teste
+  const store = (db: Awaited<ReturnType<typeof setup>>) => ({ loadCryptoBalances: () => loadCryptoBalances(db), saveComputedCryptoCosts: (l: Parameters<typeof saveComputedCryptoCosts>[1]) => saveComputedCryptoCosts(db, l) })
   const byAsset = async (db: Awaited<ReturnType<typeof setup>>) => new Map((await loadAll(db)).cryptoBalances.map(c => [c.asset, c]))
 
   test('grava o calculado (USDT pelo dólar do mês) e não toca no informado à mão', async () => {
     const db = await setup()
-    const r = await syncCryptoCosts(db, fetchFn(true), fetchFn(true), () => NOW, async () => {})
+    const r = await syncCryptoCosts(store(db), fetchFn(true), fetchFn(true), () => NOW, async () => {})
     expect(r.failed).toEqual([])
     expect(r.computed).toEqual(['ETH'])
     expect(Object.values(r.found).reduce((s, n) => s + n, 0)).toBeGreaterThan(0)
@@ -94,7 +96,7 @@ describe('buscar aportado na Binance', () => {
 
   test('fonte que falhou deixa o calculado como parcial e é devolvida', async () => {
     const db = await setup()
-    const { failed } = await syncCryptoCosts(db, fetchFn(false), fetchFn(false), () => NOW, async () => {})
+    const { failed } = await syncCryptoCosts(store(db), fetchFn(false), fetchFn(false), () => NOW, async () => {})
     expect(failed.map(f => f.source)).toEqual(['Convert'])
     expect((await byAsset(db)).get('ETH')).toMatchObject({ costCents: 20_000, costPartial: 1 })
   })

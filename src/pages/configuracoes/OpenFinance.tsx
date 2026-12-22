@@ -1,11 +1,8 @@
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { useEffect, useState } from 'react'
 import type { Account } from '../../domain/records'
 import { validCompanyNames, validOwnerNames } from '../../domain/transferencias'
-import { createPluggyClient, PluggyError } from '../../openfinance/pluggy'
-import { clearPluggyCredentials, getPluggyAuth, setPluggyCredentials } from '../../openfinance/secrets'
-import { vaultStatus } from '../../secrets/vault'
-import { useData } from '../../state/DataProvider'
+import { clearPluggyCredentials, hasPluggyCredentials, setPluggyCredentials } from '../../openfinance/secrets'
+import { SOON, useData } from '../../state/DataProvider'
 import { bankLine, investmentLine, parseItemId } from './build'
 import { ago } from '../../ui/SyncStatus'
 import { initial } from '../../profiles/profiles'
@@ -15,7 +12,7 @@ import { errText, plural } from '../../domain/text'
 type Status = { ok: boolean; text: string }
 
 export function OpenFinance() {
-  const { api, reload, gastos: { data, syncNow, syncing, lastSyncResult } } = useData()
+  const { api, owner, reload, gastos: { data, syncNow, syncing, lastSyncResult } } = useData()
   const [saved, setSaved] = useState<boolean | null>(null) // só presença: o secret nunca entra no estado
   const [editing, setEditing] = useState(false)
   const [clientId, setClientId] = useState('')
@@ -23,16 +20,14 @@ export function OpenFinance() {
   const [confirm, setConfirm] = useState<'apagar-creds' | { itemId: string; label: string } | null>(null)
   const [name, setName] = useState('')
   const [itemText, setItemText] = useState('')
-  const [tests, setTests] = useState<Record<string, Status> | null>(null)
-  const [testing, setTesting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [guide, setGuide] = useState(false)
   const [showCreds, setShowCreds] = useState(false) // credenciais salvas ficam atrás de um link: quase nunca mudam
 
   useEffect(() => {
-    vaultStatus().then(s => setSaved(s.pluggy), () => setSaved(false))
-  }, [])
+    hasPluggyCredentials(owner).then(setSaved, () => setSaved(false))
+  }, [owner])
 
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(true)
@@ -41,11 +36,11 @@ export function OpenFinance() {
   }
 
   const saveCreds = () => run('Não foi possível salvar', async () => {
-    await setPluggyCredentials(clientId, clientSecret)
+    await setPluggyCredentials(owner, clientId, clientSecret)
     setClientId(''); setClientSecret(''); setEditing(false); setSaved(true)
   })
   const clearCreds = () => run('Não foi possível apagar', async () => {
-    await clearPluggyCredentials()
+    await clearPluggyCredentials(owner)
     setSaved(false); setConfirm(null)
   })
   const addItem = () => run('Não foi possível adicionar', async () => {
@@ -61,21 +56,10 @@ export function OpenFinance() {
     setConfirm(null)
   })
 
-  const test = async () => {
-    setTesting(true); setError(null)
-    const auth = await getPluggyAuth().catch(() => null)
-    if (!auth) { setError('Salve o Client ID e o Client Secret primeiro'); setTesting(false); return }
-    const client = createPluggyClient(auth, tauriFetch as typeof fetch)
-    const out: Record<string, Status> = {}
-    for (const it of data.pluggyItems) {
-      try { out[it.itemId] = { ok: true, text: plural((await client.listAccounts(it.itemId)).length, 'conta', 'contas') } }
-      catch (e) { out[it.itemId] = { ok: false, text: e instanceof PluggyError ? e.message : errText(e) } }
-    }
-    setTests(out); setTesting(false)
-  }
+  // o teste fala com a Pluggy, que volta pelo servidor junto com a sync (Task 8)
+  const test = () => setError(SOON)
 
   const status = (itemId: string): Status | null => {
-    if (tests?.[itemId]) return tests[itemId]
     const err = lastSyncResult?.errors.find(e => e.itemId === itemId)
     return err ? { ok: false, text: err.message } : null
   }
@@ -97,7 +81,7 @@ export function OpenFinance() {
   ) : (
     <>
       <div className="row" style={{ alignItems: 'center' }}>
-        <span className="t2">Client ID e Client Secret salvos no cofre do sistema</span>
+        <span className="t2">Client ID e Client Secret salvos no cofre</span>
         <button className="b ghost" disabled={busy} onClick={() => setEditing(true)}>Trocar</button>
         <button className="b ghost" disabled={busy} style={{ color: 'var(--negative)' }} onClick={() => setConfirm('apagar-creds')}>Apagar</button>
       </div>
@@ -144,7 +128,7 @@ export function OpenFinance() {
       {error && <div className="note" style={{ marginTop: 8 }}>{error}</div>}
       {data.pluggyItems.length > 0 && <div style={{ marginTop: 8 }}>{banks}</div>}
       {data.pluggyItems.length > 0 && (
-        <button className="b" style={{ marginTop: 8 }} disabled={testing || busy} onClick={() => void test()}>{testing ? 'Testando…' : 'Testar conexão'}</button>
+        <button className="b" style={{ marginTop: 8 }} disabled={busy} onClick={test}>Testar conexão</button>
       )}
     </>
   )
@@ -181,7 +165,7 @@ export function OpenFinance() {
           )}
           <div className="btns" style={{ marginTop: 8 }}>
             <button className="b ghost" onClick={() => setGuide(true)}>+ Adicionar banco</button>
-            <button className="b" disabled={testing || busy} onClick={() => void test()}>{testing ? 'Testando…' : 'Testar conexão'}</button>
+            <button className="b" disabled={busy} onClick={test}>Testar conexão</button>
             <button className="b pri" disabled={syncing} onClick={() => void syncNow()}>{syncing ? 'Sincronizando…' : '↻ Sincronizar agora'}</button>
             <button className="b" disabled={syncing} onClick={() => void syncNow(true)} title="Pede à Pluggy que releia os bancos antes de sincronizar (a Pluggy limita a 1 vez por hora; pode levar até 90 s)">Pedir releitura aos bancos</button>
             {saved && <button className="b ghost" aria-expanded={showCreds} onClick={() => setShowCreds(v => !v)}>Credenciais da Pluggy…</button>}

@@ -1,18 +1,11 @@
 // Roda no servidor as funções dos repos que recebem `Db`. O navegador manda só o nome da função e os argumentos; nunca SQL.
 import postgres from 'npm:postgres@3'
-import { createClient } from 'npm:@supabase/supabase-js@2'
 import { decode, encode } from '../../../src/cloud/codec.ts'
 import { MODULES } from '../../../src/server/modules.ts'
+import { asUser as userClient, bearer, CORS, fail, reply, UUID } from '../_shared/http.ts'
 import { pgDb } from '../_shared/pgDb.ts'
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false })
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
-const reply = (status: number, body: string) => new Response(body, { status, headers: { ...CORS, 'content-type': 'application/json' } })
-const fail = (status: number, error: string) => reply(status, JSON.stringify({ error }))
 
 // Só propriedade própria e função: `constructor`, `__proto__` e `toString` não passam.
 function lookup(fn: string): ((...a: unknown[]) => unknown) | null {
@@ -27,12 +20,8 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS })
   if (req.method !== 'POST') return fail(405, 'só POST')
 
-  const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')
-  // Cliente com o JWT de quem chamou: getUser valida o token e a RPC roda como ele (PostgREST grava as claims dele).
-  const asUser = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
-    global: { headers: { Authorization: `Bearer ${jwt}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+  const jwt = bearer(req)
+  const asUser = userClient(jwt)
   const { data: { user } } = await asUser.auth.getUser(jwt)
   if (!user) return fail(401, 'sessão inválida')
 

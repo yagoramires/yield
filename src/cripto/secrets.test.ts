@@ -1,47 +1,36 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BINANCE_BASE } from './binance'
-import { clearBinanceCredentials, getBinanceSend, setBinanceCredentials } from './secrets'
 
-const status = { pluggy: false, binance: false }
-const invoke = vi.fn(async (cmd: string, _args?: unknown): Promise<unknown> => {
-  if (cmd === 'vault_status') return status
-  if (cmd === 'binance_get') return { status: 200, body: '{"balances":[]}', retryAfter: null }
-  return undefined
-})
-vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd: string, args?: unknown) => invoke(cmd, args) }))
+const invoke = vi.fn()
+const rpc = vi.fn()
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ functions: { invoke }, rpc }) }))
+const { clearBinanceCredentials, getBinanceSend, setBinanceCredentials } = await import('./secrets')
 
-beforeEach(() => { invoke.mockClear(); status.binance = false })
+beforeEach(() => { invoke.mockReset(); rpc.mockReset(); rpc.mockResolvedValue({ data: null, error: null }) })
 
 describe('chave da Binance', () => {
-  it('grava com trim no Rust; vazio lança sem chamar o cofre', async () => {
-    await setBinanceCredentials(' k ', ' s\n')
-    expect(invoke).toHaveBeenCalledWith('vault_set_binance', { apiKey: 'k', secret: 's' })
-    invoke.mockClear()
-    await expect(setBinanceCredentials('', 's')).rejects.toThrow('Preencha')
-    expect(invoke).not.toHaveBeenCalled()
+  it('grava no Vault do dono com trim, em JSON; vazio lança sem chamar o banco', async () => {
+    await setBinanceCredentials('o1', ' k ', ' s\n')
+    expect(rpc).toHaveBeenCalledWith('yield_set_secret', { owner: 'o1', kind: 'binance', value: '{"apiKey":"k","secret":"s"}' })
+    rpc.mockClear()
+    await expect(setBinanceCredentials('o1', '', 's')).rejects.toThrow('Preencha')
+    expect(rpc).not.toHaveBeenCalled()
   })
 
-  it('o GET vai para o Rust só com caminho e consulta; a assinatura é feita lá', async () => {
-    expect(await getBinanceSend()).toBeNull()
-    status.binance = true
-    const send = (await getBinanceSend())!
+  it('sem chave não há send; com ela o GET vai para a função só com dono, caminho e consulta', async () => {
+    rpc.mockResolvedValueOnce({ data: false, error: null })
+    expect(await getBinanceSend('o1')).toBeNull()
+    expect(rpc).toHaveBeenLastCalledWith('yield_has_secret', { owner: 'o1', kind: 'binance' })
+    rpc.mockResolvedValueOnce({ data: true, error: null })
+    const send = (await getBinanceSend('o1'))!
+    invoke.mockResolvedValueOnce({ data: { status: 200, body: '{"balances":[]}', retryAfter: null }, error: null })
     const res = await send(`${BINANCE_BASE}/api/v3/account?timestamp=1&recvWindow=10000`)
     expect(await res.json()).toEqual({ balances: [] })
-    expect(invoke).toHaveBeenLastCalledWith('binance_get', { path: '/api/v3/account', query: 'timestamp=1&recvWindow=10000' })
+    expect(invoke).toHaveBeenLastCalledWith('binance', { body: { owner: 'o1', path: '/api/v3/account?timestamp=1&recvWindow=10000' } })
   })
 
-  it('erro do Rust: rede vira "Sem conexão"; o resto chega com a mensagem real', async () => {
-    status.binance = true
-    const send = (await getBinanceSend())!
-    const url = `${BINANCE_BASE}/api/v3/account?timestamp=1`
-    invoke.mockRejectedValueOnce('rede')
-    await expect(send(url)).rejects.toMatchObject({ kind: 'rede', message: 'Sem conexão com a Binance' })
-    invoke.mockRejectedValueOnce('Chamada não permitida: o Yield só lê dados da Binance')
-    await expect(send(url)).rejects.toMatchObject({ kind: 'chave', message: /não permitida/ })
-  })
-
-  it('apagar tira só a parte da Binance', async () => {
-    await clearBinanceCredentials()
-    expect(invoke).toHaveBeenCalledWith('vault_clear', { part: 'binance' })
+  it('apagar tira só a chave da Binance do dono', async () => {
+    await clearBinanceCredentials('o1')
+    expect(rpc).toHaveBeenCalledWith('yield_clear_secret', { owner: 'o1', kind: 'binance' })
   })
 })

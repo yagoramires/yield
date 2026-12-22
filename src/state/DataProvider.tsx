@@ -1,6 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createApi, type Api } from '../cloud/remote'
 import { invokeData } from '../cloud/supabase'
+import { proxyFetch } from '../cloud/functions'
+import { fetchBinanceBalances } from '../cripto/binance'
+import { getBinanceSend } from '../cripto/secrets'
+import { syncCryptoCosts } from '../cripto/aportado'
+import { binanceErrorText, costSummaryText } from '../cripto/mensagens'
 import type { Dataset } from '../db/repo'
 import type { Category, ManualAsset, Possession, Txn } from '../domain/records'
 import { computeDarfs, type DarfResult } from '../domain/darf'
@@ -53,6 +58,7 @@ export interface AppData {
   data: Dataset
   derived: { replay: ReplayResult; tax: TaxMonth[]; darfs: DarfResult; portfolio: Portfolio; bank: ManualAsset[] /* investimentos do banco na Carteira, só leitura */ }
   api: Api // os repos rodam no servidor: `api.gastosRepo.loadGastos()`
+  owner: string // de quem são os dados (os segredos da Pluggy e da Binance são dele)
   reload(): Promise<void>
   refreshing: boolean
   refreshQuotesNow(): Promise<void>
@@ -77,8 +83,8 @@ export const todayISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// Pluggy (Task 8) e Binance (Task 7) ainda precisam de um banco no aparelho, que não existe mais.
-const SOON = 'Disponível em breve na versão online.'
+// A sync da Pluggy ainda precisa de um banco no aparelho, que não existe mais; volta pelo servidor na Task 8.
+export const SOON = 'Disponível em breve na versão online.'
 
 /** `owner`: de quem são os dados; por enquanto, quem entrou. */
 export function DataProvider({ owner, children }: { owner: string; children: ReactNode }) {
@@ -113,13 +119,38 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
     setLastSyncResult({ accounts: 0, inserted: 0, removed: 0, errors: [{ itemId: '', label: 'Open Finance', message: SOON }], investments: [] })
   }, [])
 
-  // Saldos e aportado da Binance: o erro fica no aviso do card Cripto.
-  const syncBinance = useCallback(async () => { setBinance({ syncing: false, error: SOON, earnSkipped: false }) }, [])
-  const fetchCryptoCost = useCallback(async () => { setCostState({ loading: false, note: SOON, progress: null }) }, [])
-
   // a carteira que está na tela: a cotação monta a lista de símbolos dela, sem pedir tudo ao servidor de novo
   const dataRef = useRef<Dataset | null>(null)
   useEffect(() => { dataRef.current = data }, [data])
+  const setDataset = useCallback((ds: Dataset) => { dataRef.current = ds; setData(ds) }, [])
+
+  // Saldos da Binance: só leitura; erro fica no aviso do card Cripto e os últimos saldos continuam guardados.
+  // A Binance é lida aqui, chamada a chamada pela função `binance` (o histórico leva minutos, mais que uma Edge Function aguenta); gravar vai pelo api.
+  const binanceFailed = useRef(false) // falhou (sem chave, erro): o ciclo automático para até a pessoa sincronizar à mão
+  const syncBinance = useCallback(async () => {
+    setBinance(b => ({ ...b, syncing: true }))
+    try {
+      const send = await getBinanceSend(owner)
+      if (!send) { binanceFailed.current = true; return setBinance({ syncing: false, error: 'Sem chave da Binance: configure em Configurações › Contas conectadas.', earnSkipped: false }) }
+      const r = await fetchBinanceBalances(send)
+      await api.rendaFixaRepo.saveCryptoBalances(r.balances, new Date().toISOString())
+      setDataset(await api.repo.loadAll())
+      binanceFailed.current = false
+      setBinance({ syncing: false, error: null, earnSkipped: r.earnSkipped })
+    } catch (e) { binanceFailed.current = true; setBinance({ syncing: false, error: binanceErrorText(e), earnSkipped: false }) }
+  }, [api, owner, setDataset])
+
+  // Histórico inteiro da Binance (centenas de chamadas): fonte que falha vira aviso e o resto é gravado.
+  const fetchCryptoCost = useCallback(async () => {
+    setCostState({ loading: true, note: null, progress: null })
+    try {
+      const send = await getBinanceSend(owner)
+      if (!send) return setCostState({ loading: false, note: 'Sem chave da Binance: configure em Configurações › Contas conectadas.', progress: null })
+      const r = await syncCryptoCosts(api.rendaFixaRepo, send, proxyFetch, undefined, undefined, progress => setCostState(s => ({ ...s, progress })))
+      setDataset(await api.repo.loadAll())
+      setCostState({ loading: false, note: costSummaryText(r), progress: null })
+    } catch (e) { setCostState({ loading: false, note: binanceErrorText(e), progress: null }) }
+  }, [api, owner, setDataset])
 
   // Falha de cotação nunca derruba a tela: só deixa as cotações antigas.
   const refreshQuotesNow = useCallback(async () => {
@@ -132,10 +163,10 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
         // exterior é cotado em US$ e convertido pelo dólar do dia; cripto da Binance pela cotação em real
         ...(ds.manualAssets.some(a => a.currency === 'USD') || ds.cryptoBalances.some(c => c.qty > 0) ? ['BRL=X'] : []), ...ds.cryptoBalances.flatMap(c => (c.qty > 0 && c.asset !== 'BRL' ? [`${c.asset}-USD`] : []))])
       setLastRefresh({ at: new Date().toISOString(), ...(await api.ops.refreshQuotes([...symbols])) })
-      setData(await api.repo.loadAll()) // o refresh grava cotações, proventos por cota e segmentos: recarrega o que mudou
+      setDataset(await api.repo.loadAll()) // o refresh grava cotações, proventos por cota e segmentos: recarrega o que mudou
     } catch { /* offline ou Yahoo fora do ar */ }
     setRefreshing(false)
-  }, [api])
+  }, [api, setDataset])
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined
@@ -148,14 +179,16 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
         if (cancelled) return
         dataRef.current = ds // o efeito que sincroniza o ref só roda depois deste render
         setData(ds); setGastosData(g); setOrcData(o); setBens(b)
-        void refreshQuotesNow()
-        timer = setInterval(() => void refreshQuotesNow(), REFRESH_MS) // com o app aberto: cotações a cada 15 min
+        // a Binance só é lida na abertura de quem já salvou saldos; com o app aberto, cotações (e a Binance, de quem usa) a cada 15 min
+        const tick = () => void (!binanceFailed.current && dataRef.current?.cryptoBalances.some(c => c.qty > 0) ? syncBinance().then(refreshQuotesNow) : refreshQuotesNow())
+        tick()
+        timer = setInterval(tick, REFRESH_MS)
       } catch (e) {
         if (!cancelled) setError(`Não foi possível abrir os dados: ${errText(e)}`)
       }
     })()
     return () => { cancelled = true; if (timer) clearInterval(timer) }
-  }, [api, refreshQuotesNow])
+  }, [api, refreshQuotesNow, syncBinance])
 
   // replay, imposto e DARF só dependem da carteira: editar o orçamento não refaz essas contas
   const core = useMemo(() => {
@@ -214,13 +247,13 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
   const value = useMemo<AppData | null>(() => {
     if (!data || !derived || !gastosData || !gastosDerived || !orcData || !bens) return null
     return {
-      data, api, reload, refreshing, refreshQuotesNow, lastRefresh, derived,
+      data, api, owner, reload, refreshing, refreshQuotesNow, lastRefresh, derived,
       gastos: { data: gastosData, ...gastosDerived, syncing: false, lastSyncResult, syncNow, month, setMonth, filter, setFilter },
       orcamento: { data: orcData, autoRemoved, month: orcMonth ?? defaultMonth(orcData.months, todayISO()), setMonth: setOrcMonth, reload: reloadOrcamento },
       bens: { list: bens, reload: reloadBens },
       binance: { ...binance, syncNow: syncBinance, reset: () => { setBinance({ syncing: false, error: null, earnSkipped: false }); setCostState({ loading: false, note: null, progress: null }) }, cost: costState, fetchCost: fetchCryptoCost },
     }
-  }, [api, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, lastSyncResult, syncNow, month, filter, orcData, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
+  }, [api, owner, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, lastSyncResult, syncNow, month, filter, orcData, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
 
   if (error) return <main className="main"><h1>Yield</h1><div className="note" style={{ marginTop: 10 }}>{error}</div></main>
   if (!value) return <main className="main"><div className="muted">Abrindo dados…</div></main>

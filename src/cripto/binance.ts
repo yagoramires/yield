@@ -1,5 +1,3 @@
-import type { Swap } from './aportado'
-
 export const BINANCE_BASE = 'https://api.binance.com'
 const ACCOUNT = '/api/v3/account'
 const EARN = ['/sapi/v1/simple-earn/flexible/position', '/sapi/v1/simple-earn/locked/position']
@@ -7,6 +5,9 @@ const FIAT = '/sapi/v1/fiat/payments'
 const CONVERT = '/sapi/v1/convert/tradeFlow'
 const TRADES = '/api/v3/myTrades'
 const ALLOWED = new Set([ACCOUNT, ...EARN, FIAT, CONVERT, TRADES].map(p => `GET ${p}`))
+
+/** Uma troca do histórico: recebeu `getQty` de `get` pagando `payQty` de `pay` (comprar BTC com real: get BTC, pay BRL). */
+export interface Swap { time: number; get: string; getQty: number; pay: string; payQty: number }
 
 export class BinanceError extends Error {
   constructor(message: string, public kind: 'chave' | 'rede' | 'resposta') { super(message); this.name = 'BinanceError' }
