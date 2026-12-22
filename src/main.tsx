@@ -18,3 +18,8 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <Root />
   </React.StrictMode>,
 );
+
+// PWA: só em produção e fora do Tauri (o app de mesa já tem tudo local)
+if ("serviceWorker" in navigator && import.meta.env.PROD && !("__TAURI_INTERNALS__" in window)) {
+  navigator.serviceWorker.register("/sw.js").catch(() => { /* sem service worker o app só não instala offline */ });
+}

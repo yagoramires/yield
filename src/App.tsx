@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Sidebar } from './ui/Sidebar'
+import { TabBar } from './ui/TabBar'
 import { Carteira } from './pages/Carteira'
 import { Notas } from './pages/Notas'
 import { Imposto } from './pages/Imposto'
@@ -81,6 +82,7 @@ export default function App() {
           </>
         )}
       </main>
+      <TabBar route={route} onNavigate={navigate} menuOpen={menuOpen} onMore={() => setMenuOpen(!menuOpen)} />
     </div>
   )
 }
