@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 /** Paradas do tour: o que existe na tela deste perfil (seletores que não acham nada, ou acham algo escondido, saem). */
 export const STOPS = [
   { sel: '[data-tour="abas"]', title: 'Suas abas', text: 'As telas que você escolheu no setup. Dá para ligar e desligar outras em Configurações › Abas do menu.' },
-  { sel: '.sidebar .prof-btn', title: 'Seu perfil', text: 'Troque de perfil, crie outro ou bloqueie o app por aqui. Cada perfil tem os próprios dados.' },
   { sel: '.sidebar .sync-status', title: 'Sincronização', text: 'Quando os bancos, a Binance e as cotações foram lidos pela última vez. O botão ao lado lê tudo agora.' },
   { sel: '.sidebar .logo-row [aria-pressed]', title: 'Ocultar valores', text: 'Esconde os valores da tela, para abrir o app perto de outras pessoas.' },
   { sel: '[data-tour="config"]', title: 'Configurações', text: 'Contas conectadas, importações, PIN, backup e tudo o que você escolheu no setup.' },

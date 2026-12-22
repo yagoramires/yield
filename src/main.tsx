@@ -4,12 +4,14 @@ import App from "./App";
 import { DataProvider } from "./state/DataProvider";
 import { Login } from "./cloud/Login";
 import { useSession } from "./cloud/session";
+import { bindOnboarding } from "./onboarding/state";
 import { ActingOwnerProvider } from "./cloud/actingOwner";
 import "./ui/theme"; // aplica o tema antes da primeira tela
 import "./theme.css";
 
 function Root() {
   const session = useSession();
+  if (session) bindOnboarding(session.userId); // antes do App montar: o wizard depende de quem entrou
   return session ? <ActingOwnerProvider key={session.userId} self={session.userId} selfName={session.name}><DataProvider><App /></DataProvider></ActingOwnerProvider> : <Login />;
 }
 
