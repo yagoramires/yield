@@ -1,3 +1,4 @@
+// @ts-types="https://cdn.sheetjs.com/xlsx-0.20.3/package/types/index.d.ts"
 import { utils, type WorkBook } from 'xlsx'
 import type { Issuer, RfMoveKind, RfPosition } from '../domain/records.ts'
 import { formatCnpj } from '../domain/declaracao.ts'

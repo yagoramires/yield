@@ -1,6 +1,6 @@
 # Changelog
 
-O que mudou em cada versão do yield. O app avisa e se atualiza sozinho quando sai uma versão nova.
+O que mudou em cada versão do yield. O app de desktop avisa e se atualiza sozinho quando sai uma versão nova; na web, basta recarregar.
 
 ## 1.0.0
 
@@ -13,6 +13,7 @@ O yield foi para a nuvem. A última versão 100% local (0.10.x) continua nas rel
 - **Conta de gestor e Pessoas**: o gestor convida pessoas e abre os dados de quem tem vínculo ativo, com selo de quem editou;
 - **Open Finance, Binance e cotações no servidor**: as chaves não ficam mais no aparelho e a Pluggy sincroniza também por agendamento;
 - **Importação** dos dados da versão local com `scripts/import-local/import.ts`;
+- **Baixar meus dados (JSON)**: uma cópia de tudo em Configurações › Meus dados;
 - **Excluir conta** apaga a conta e todos os dados.
 
 ### Mudanças

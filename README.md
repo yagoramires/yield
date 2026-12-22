@@ -36,8 +36,6 @@ Dos serviços externos, saem do servidor apenas as **cotações** (Yahoo Finance
 
 ## O que ele faz
 
-## O que ele faz
-
 ### 💸 Últimos gastos
 
 | | |
@@ -141,25 +139,29 @@ O Supabase local entrega os e-mails de login no Mailpit (porta 54324). Para o ap
 ```bash
 pnpm test                             # vitest (não precisa do Supabase)
 npx -y supabase test db               # RLS e SQL (supabase/tests), com o Supabase local no ar
-deno test -A supabase/functions       # Edge Functions, com `supabase start` e `functions serve` rodando
+cd supabase/functions && npx -y deno test -A   # todas as Edge Functions, com `supabase start` e `functions serve` rodando
 ```
 
 ## Deploy (produção)
 
 Checklist, na ordem:
 
-1. Criar o projeto no Supabase (plano Free, Postgres 17).
+1. Criar o projeto no Supabase na região **São Paulo (sa-east-1)**, Postgres 17 (plano Free).
 2. `npx -y supabase link --project-ref <ref>`, `npx -y supabase db push` e `npx -y supabase functions deploy data quotes binance pluggy-sync invite delete-account`.
-3. Em Authentication, **desligar o cadastro público** ("Allow new users to sign up").
-4. Ativar o **Google OAuth** e cadastrar as redirect URLs, incluindo o domínio da Vercel.
-5. Nos templates de e-mail **Magic Link**, **Invite user** e **Confirm signup**, incluir `{{ .Token }}` (o código de 6 dígitos); ou desligar o "Confirm email".
-6. No Vault, criar os segredos `project_url` e `service_role_key` (a chave **service_role legada**, em JWT, e não a `sb_secret_`), usados pelo cron do `pluggy-sync`.
-7. `SUPABASE_DB_URL` das funções deve ser a conexão **direta ou em modo sessão** (os advisory locks não funcionam no pooler de transação, porta 6543).
-8. Marcar `profiles.is_gestor = true` para a conta do gestor.
-9. Na Vercel, definir `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` e publicar.
-10. Antes do merge, criar a tag `v0.10.0-local` (última versão local).
-11. Importar os dados antigos com `scripts/import-local/import.ts`.
-12. Depois de 8 dias, conferir se o projeto Free não foi pausado por inatividade.
+3. Configurar **SMTP próprio** (ex.: Resend) em Authentication › Emails. O SMTP embutido só entrega para membros do time do Supabase, com limite baixo por hora: convites e códigos não chegariam à família.
+4. Nos templates de e-mail **Magic Link**, **Invite user** e **Confirm signup**, incluir `{{ .Token }}` (o código de 6 dígitos) e usar os de `supabase/templates`; ou desligar o "Confirm email".
+5. Criar a **conta do gestor** em Authentication › Users › **Add user** (com o seu e-mail), **antes** de desligar o cadastro. Depois, marcar `profiles.is_gestor = true` para ela.
+6. Em Authentication, **desligar o cadastro público** ("Allow new users to sign up").
+7. Em Authentication › URL Configuration: **Site URL** = o domínio da Vercel (ex.: `https://yield.vercel.app`) e o mesmo domínio em **Redirect URLs** (o link do convite e o Google voltam para ele).
+8. Ativar o **Google OAuth** (Authentication › Providers), com a callback do Supabase cadastrada no Google Cloud.
+9. No Vault, criar os segredos `project_url` e `service_role_key` (a chave **service_role legada**, em JWT, e não a `sb_secret_`), usados pelo cron do `pluggy-sync`.
+10. `SUPABASE_DB_URL` das funções deve ser a conexão **direta ou em modo sessão** (os advisory locks não funcionam no pooler de transação, porta 6543).
+11. Na Vercel, definir `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` e publicar.
+12. No GitHub (Settings › Secrets and variables › Actions › **Variables**), criar as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`: o build do app de mesa (Release) as embute. Sem elas o app abre só com o aviso "Configuração ausente".
+13. Antes do merge, criar a tag `v0.10.0-local` (última versão local).
+14. Importar os dados antigos com `scripts/import-local/import.ts`, **antes de conectar a Pluggy**: o script recusa um dono que já tem transações (a sincronização cria as dela). O `OWNER_ID` é o **User UID** da conta em Authentication › Users.
+15. Depois do deploy, testar o **Google com um convidado que ainda não confirmou** o e-mail, com o cadastro desligado: o login tem que cair na conta convidada (vinculação de identidade pelo mesmo e-mail), não em "cadastro fechado".
+16. Depois de 8 dias, conferir se o projeto Free não foi pausado por inatividade.
 
 ## Roadmap
 

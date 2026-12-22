@@ -1,3 +1,4 @@
+// @ts-types="https://cdn.sheetjs.com/xlsx-0.20.3/package/types/index.d.ts"
 import { read, utils } from 'xlsx'
 import type { Db } from '../db/db.ts'
 import { addIssuers } from '../db/irRepo.ts'
