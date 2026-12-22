@@ -2,6 +2,27 @@
 
 O que mudou em cada versão do yield. O app avisa e se atualiza sozinho quando sai uma versão nova.
 
+## 1.0.0
+
+O yield foi para a nuvem. A última versão 100% local (0.10.x) continua nas releases.
+
+### Novidades
+- **Conta e login**: entrada por código de 6 dígitos no e-mail ou por Google, com cadastro fechado (só quem foi convidado entra);
+- **Seus dados em qualquer lugar**: o mesmo app no navegador, no celular (PWA instalável, com o shell offline) e no desktop, sobre um Supabase (Postgres com RLS) e uma Edge Function `data`;
+- **Modo simples e avançado**: o simples mostra só o essencial; o avançado libera todas as telas. No celular, uma barra de abas fixa no rodapé;
+- **Conta de gestor e Pessoas**: o gestor convida pessoas e abre os dados de quem tem vínculo ativo, com selo de quem editou;
+- **Open Finance, Binance e cotações no servidor**: as chaves não ficam mais no aparelho e a Pluggy sincroniza também por agendamento;
+- **Importação** dos dados da versão local com `scripts/import-local/import.ts`;
+- **Excluir conta** apaga a conta e todos os dados.
+
+### Mudanças
+- O banco não é mais um arquivo no computador: os dados ficam no Supabase e são lidos por quem está logado;
+- Cada conta tem o próprio setup inicial e tour, mesmo em aparelhos compartilhados;
+- O service worker só guarda arquivos do próprio app e não confunde mais uma resposta HTML com um arquivo que sumiu.
+
+### Removido
+- Assistente com IA local, perfis e PIN, criptografia local do banco (SQLCipher) e o acesso pelo celular via relay, trocados pela conta na nuvem.
+
 ## 0.10.0
 
 ### Novidades
