@@ -12,9 +12,10 @@ export function TabBar({ route, onNavigate, menuOpen, onMore }: { route: Route; 
   const { enabled } = useModules()
   const { isGestor } = useActingOwner()
   const mode = useViewMode()
-  const all = visibleRoutes(mode ?? 'simples', isGestor === true).filter(g => enabled(g.module)).flatMap(g => g.items).filter(i => i.route && !i.disabled)
+  const all = visibleRoutes(mode ?? 'avancado', isGestor === true).filter(g => enabled(g.module)).flatMap(g => g.items).filter(i => i.route && !i.disabled)
   const more = all.length > MAX
   const items = more ? all.slice(0, 4) : all
+  const inMore = more && !items.some(i => i.route === route) // tela aberta mora no "Mais"
   return (
     <nav className="tabbar" aria-label="Abas">
       {items.map(({ route: r, label, icon: Icon }) => (
@@ -23,7 +24,7 @@ export function TabBar({ route, onNavigate, menuOpen, onMore }: { route: Route; 
         </button>
       ))}
       {more && (
-        <button className={menuOpen ? 'tab on' : 'tab'} aria-controls="app-navigation" aria-expanded={menuOpen} onClick={onMore}>
+        <button className={menuOpen || inMore ? 'tab on' : 'tab'} aria-current={inMore ? 'page' : undefined} aria-controls="app-navigation" aria-expanded={menuOpen} onClick={onMore}>
           <Ellipsis size={18} aria-hidden /><span>Mais</span>
         </button>
       )}
