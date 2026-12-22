@@ -24,13 +24,18 @@ Deno.serve(guard(async req => {
   if (!/^[^\s@]+@[^\s@]+$/.test(email) || !name) return fail(400, 'Informe o nome e o e-mail')
 
   // quem já tem conta não passa pelo convite do Auth (ele recusa e-mail existente): ganha só o vínculo, que aparece no app
-  const [found] = await sql`select id from auth.users where email = ${email}`
+  const [found] = await sql`select id, email_confirmed_at from auth.users where email = ${email}`
   let id: string = found?.id
   if (id === user.id) return fail(400, 'Você não pode se convidar')
   if (!id) {
     const inv = await admin.auth.admin.inviteUserByEmail(email, { data: { name } })
     if (inv.error) return fail(inv.error.status ?? 500, 'Não foi possível enviar o convite. Tente de novo.')
     id = inv.data.user.id
+  }
+  // cadastro fechado: o Auth trata conta sem e-mail confirmado como cadastro novo e recusa o código e o Google; o convite vale como confirmação
+  if (!found?.email_confirmed_at) {
+    const c = await admin.auth.admin.updateUserById(id, { email_confirm: true })
+    if (c.error) return fail(500, 'Não foi possível enviar o convite. Tente de novo.')
   }
 
   try {
