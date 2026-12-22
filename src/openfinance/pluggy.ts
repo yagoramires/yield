@@ -1,6 +1,7 @@
-import type { AccountKind } from '../domain/records'
-import { normalizeTicker } from '../domain/ledger'
-import type { AssetType, Cents, ISODate, Side } from '../domain/types'
+import type { AccountKind } from '../domain/records.ts'
+import { BRT_OFFSET_MIN } from '../domain/calendar.ts'
+import { normalizeTicker } from '../domain/ledger.ts'
+import type { AssetType, Cents, ISODate, Side } from '../domain/types.ts'
 
 export const PLUGGY_BASE = 'https://api.pluggy.ai'
 const KEY_TTL_MS = 110 * 60 * 1000
@@ -168,8 +169,8 @@ export function toTradeRow(t: PluggyInvestmentTxn): { date: ISODate; side: Side;
   }
 }
 
-/** `offsetMin`: minutos a leste do UTC (Brasília: −180); por padrão, o fuso da máquina naquele instante. */
-export function pluggyDate(iso: string, offsetMin = -new Date(iso).getTimezoneOffset()): ISODate {
+/** `offsetMin`: minutos a leste do UTC; por padrão, Brasília (o servidor roda em UTC). */
+export function pluggyDate(iso: string, offsetMin = BRT_OFFSET_MIN): ISODate {
   const d = new Date(iso)
   // Meia-noite UTC (Z ou +00:00) é data sem hora: o próprio dia.
   if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0) return d.toISOString().slice(0, 10)

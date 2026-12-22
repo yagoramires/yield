@@ -7,7 +7,7 @@ vi.mock('@supabase/supabase-js', () => ({
   FunctionRegion: { SaEast1: 'sa-east-1' },
   createClient: () => ({ functions: { invoke }, rpc, auth: { getSession: async () => ({ data: { session: { access_token: 'jwt-1' } } }) } }),
 }))
-const { binanceSend, hasSecret, proxyFetch, setSecret } = await import('./functions')
+const { binanceSend, hasSecret, pluggySync, pluggyTest, proxyFetch, setSecret } = await import('./functions')
 
 afterEach(() => { vi.unstubAllGlobals(); invoke.mockReset(); rpc.mockReset() })
 
@@ -50,6 +50,20 @@ describe('binanceSend', () => {
     await expect(send('https://api.binance.com/api/v3/account')).rejects.toMatchObject({ kind: 'rede' })
     invoke.mockResolvedValueOnce(err(403, 'sem acesso'))
     await expect(send('https://api.binance.com/api/v3/account')).rejects.toEqual(new BinanceError('sem acesso', 'chave'))
+  })
+})
+
+describe('pluggy-sync', () => {
+  it('sync do dono em sa-east-1 com o refresh; erro da função vira Error com a mensagem dela', async () => {
+    const res = { accounts: 1, inserted: 2, removed: 0, errors: [], investments: [] }
+    invoke.mockResolvedValueOnce({ data: [res], error: null })
+    expect(await pluggySync('o1', true)).toEqual(res)
+    expect(invoke).toHaveBeenCalledWith('pluggy-sync', { body: { owner: 'o1', refresh: true }, region: 'sa-east-1' })
+    invoke.mockResolvedValueOnce({ data: null, error: { message: 'x', context: new Response('{"error":"Client ID ou Client Secret inválidos"}', { status: 400 }) } })
+    await expect(pluggyTest('o1')).rejects.toThrow('Client ID ou Client Secret inválidos')
+    expect(invoke).toHaveBeenLastCalledWith('pluggy-sync', { body: { owner: 'o1', test: true }, region: 'sa-east-1' })
+    invoke.mockResolvedValueOnce({ data: null, error: { message: 'x', context: new TypeError('fetch failed') } })
+    await expect(pluggySync('o1', false)).rejects.toThrow('Sem conexão com o servidor')
   })
 })
 

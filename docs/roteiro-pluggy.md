@@ -17,7 +17,7 @@ Tenha à mão o app de cada banco, para autorizar o compartilhamento.
    - cole o Client ID e o Client Secret e clique em **Salvar no cofre** (ficam no cofre do sistema, o Yield nunca os mostra de volta);
    - para cada banco, escreva um nome e cole o itemId, então **Adicionar**.
 7. Clique em **Testar conexão**: cada banco deve mostrar "n contas". Se aparecer erro, veja a seção "Se algo estiver estranho".
-8. Clique em **↻ Sincronizar agora**. O Yield também sincroniza sozinho ao abrir (se passaram mais de 6 h). Os bancos atualizam no Meu Pluggy uma vez por dia, então o dado não é em tempo real.
+8. Clique em **↻ Sincronizar agora**. O Yield também sincroniza sozinho todo dia às 6 h (horário de Brasília). Os bancos atualizam no Meu Pluggy uma vez por dia, então o dado não é em tempo real.
 
 ## O que conferir depois da primeira sincronização
 

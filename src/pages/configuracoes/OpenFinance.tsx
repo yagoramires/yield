@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { Account } from '../../domain/records'
 import { validCompanyNames, validOwnerNames } from '../../domain/transferencias'
 import { clearPluggyCredentials, hasPluggyCredentials, setPluggyCredentials } from '../../openfinance/secrets'
-import { SOON, useData } from '../../state/DataProvider'
+import { useData } from '../../state/DataProvider'
+import { pluggyTest } from '../../cloud/functions'
 import { bankLine, investmentLine, parseItemId } from './build'
 import { ago } from '../../ui/SyncStatus'
 import { initial } from '../../profiles/profiles'
@@ -22,6 +23,7 @@ export function OpenFinance() {
   const [itemText, setItemText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [tested, setTested] = useState(false)
   const [guide, setGuide] = useState(false)
   const [showCreds, setShowCreds] = useState(false) // credenciais salvas ficam atrás de um link: quase nunca mudam
 
@@ -30,7 +32,7 @@ export function OpenFinance() {
   }, [owner])
 
   const run = async (what: string, fn: () => Promise<void>) => {
-    setBusy(true)
+    setBusy(true); setTested(false)
     try { await fn(); setError(null) } catch (e) { setError(`${what}: ${errText(e)}`) }
     setBusy(false)
   }
@@ -56,8 +58,8 @@ export function OpenFinance() {
     setConfirm(null)
   })
 
-  // o teste fala com a Pluggy, que volta pelo servidor junto com a sync (Task 8)
-  const test = () => setError(SOON)
+  // só o /auth no servidor, com as credenciais do cofre
+  const test = () => run('Teste falhou', async () => { await pluggyTest(owner); setTested(true) })
 
   const status = (itemId: string): Status | null => {
     const err = lastSyncResult?.errors.find(e => e.itemId === itemId)
@@ -126,9 +128,10 @@ export function OpenFinance() {
         <button className="b pri" disabled={busy} onClick={() => void addItem()}>Adicionar</button>
       </div>
       {error && <div className="note" style={{ marginTop: 8 }}>{error}</div>}
+      {tested && !error && <div className="info" style={{ marginTop: 8 }}>A Pluggy aceitou o Client ID e o Client Secret.</div>}
       {data.pluggyItems.length > 0 && <div style={{ marginTop: 8 }}>{banks}</div>}
       {data.pluggyItems.length > 0 && (
-        <button className="b" style={{ marginTop: 8 }} disabled={busy} onClick={test}>Testar conexão</button>
+        <button className="b" style={{ marginTop: 8 }} disabled={busy} onClick={() => void test()}>Testar conexão</button>
       )}
     </>
   )
@@ -165,19 +168,20 @@ export function OpenFinance() {
           )}
           <div className="btns" style={{ marginTop: 8 }}>
             <button className="b ghost" onClick={() => setGuide(true)}>+ Adicionar banco</button>
-            <button className="b" disabled={busy} onClick={test}>Testar conexão</button>
+            <button className="b" disabled={busy} onClick={() => void test()}>Testar conexão</button>
             <button className="b pri" disabled={syncing} onClick={() => void syncNow()}>{syncing ? 'Sincronizando…' : '↻ Sincronizar agora'}</button>
             <button className="b" disabled={syncing} onClick={() => void syncNow(true)} title="Pede à Pluggy que releia os bancos antes de sincronizar (a Pluggy limita a 1 vez por hora; pode levar até 90 s)">Pedir releitura aos bancos</button>
             {saved && <button className="b ghost" aria-expanded={showCreds} onClick={() => setShowCreds(v => !v)}>Credenciais da Pluggy…</button>}
           </div>
           {(showCreds || saved === false) && <div style={{ marginTop: 10 }}>{credentials}</div>}
           {!guide && error && <div className="note" style={{ marginTop: 8 }}>{error}</div>}
+          {!guide && tested && !error && <div className="info" style={{ marginTop: 8 }}>A Pluggy aceitou o Client ID e o Client Secret.</div>}
           {generalErrors.map(e => <div key={e.message} className="note" style={{ marginTop: 8 }}>{e.message}</div>)}
           {lastSyncResult && !syncing && lastSyncResult.errors.length === 0 && (
             <div className="info" style={{ marginTop: 8 }}>Sincronizado: {plural(lastSyncResult.accounts, 'conta', 'contas')}, {plural(lastSyncResult.inserted, 'lançamento novo', 'lançamentos novos')}.</div>
           )}
           {lastSyncResult && !syncing && lastSyncResult.investments.map(c => <div key={c.itemId} className="muted" style={{ marginTop: 4 }}>{investmentLine(c)}</div>)}
-          <div className="muted" style={{ marginTop: 8 }}>Sincroniza sozinho ao abrir o Yield (se passaram mais de 6 h). Os bancos atualizam no Meu Pluggy uma vez por dia.</div>
+          <div className="muted" style={{ marginTop: 8 }}>Sincroniza sozinho todo dia às 6 h (horário de Brasília). Os bancos atualizam no Meu Pluggy uma vez por dia.</div>
           <div className="muted" style={{ marginTop: 4 }}>As compras e vendas de ações, FIIs, ETFs e BDRs da corretora também vêm da Pluggy, com as taxas. A importação da B3 continua valendo: a mesma operação não entra duas vezes, e a nota em PDF, quando chega, fica no lugar.</div>
         </div>
       )}

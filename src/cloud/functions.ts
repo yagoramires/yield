@@ -1,5 +1,6 @@
 import { FunctionRegion } from '@supabase/supabase-js'
 import { BinanceError, type BinanceSend } from '../cripto/binance'
+import type { SyncResult } from '../openfinance/sync'
 import { QUOTE_HOSTS } from '../quotes/yahoo'
 import { toResponse, type HttpReply } from '../secrets/vault'
 import { supabase } from './supabase'
@@ -26,6 +27,19 @@ export const binanceSend = (owner: string): BinanceSend => async url => {
   const msg = ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error
   throw msg === 'rede' ? new BinanceError('Sem conexão com a Binance', 'rede') : new BinanceError(typeof msg === 'string' ? msg : error.message, 'chave')
 }
+
+/** Chama a Edge Function `pluggy-sync`; erro dela (sem acesso, credencial recusada) vira Error com a mensagem que ela mandou. */
+async function pluggyInvoke<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('pluggy-sync', { body, region: FunctionRegion.SaEast1 })
+  if (!error) return data as T
+  const res: unknown = error.context
+  const msg = res instanceof Response ? ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error : null
+  throw new Error(typeof msg === 'string' ? msg : 'Sem conexão com o servidor')
+}
+/** Sync da Pluggy do `owner` no servidor; `refresh`: a Pluggy relê os bancos antes. */
+export const pluggySync = async (owner: string, refresh: boolean) => (await pluggyInvoke<SyncResult[]>({ owner, refresh }))[0]
+/** Só o /auth com as credenciais salvas: lança com o motivo se a Pluggy recusar. */
+export const pluggyTest = (owner: string) => pluggyInvoke<{ ok: true }>({ owner, test: true })
 
 export type SecretKind = 'pluggy' | 'binance'
 

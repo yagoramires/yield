@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createApi, type Api } from '../cloud/remote'
 import { invokeData } from '../cloud/supabase'
-import { proxyFetch } from '../cloud/functions'
+import { pluggySync, proxyFetch } from '../cloud/functions'
 import { fetchBinanceBalances } from '../cripto/binance'
 import { getBinanceSend } from '../cripto/secrets'
 import { syncCryptoCosts } from '../cripto/aportado'
@@ -83,9 +83,6 @@ export const todayISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// A sync da Pluggy ainda precisa de um banco no aparelho, que não existe mais; volta pelo servidor na Task 8.
-export const SOON = 'Disponível em breve na versão online.'
-
 /** `owner`: de quem são os dados; por enquanto, quem entrou. */
 export function DataProvider({ owner, children }: { owner: string; children: ReactNode }) {
   const api = useMemo(() => createApi(invokeData, owner), [owner])
@@ -94,6 +91,7 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
   const [refreshing, setRefreshing] = useState(false)
   const [lastRefresh, setLastRefresh] = useState<AppData['lastRefresh']>(null)
   const [gastosData, setGastosData] = useState<GastosData | null>(null)
+  const [syncing, setSyncing] = useState(false)
   const [lastSyncResult, setLastSyncResult] = useState<SyncResult | null>(null)
   const [binance, setBinance] = useState<{ syncing: boolean; error: string | null; earnSkipped: boolean }>({ syncing: false, error: null, earnSkipped: false })
   const [costState, setCostState] = useState<{ loading: boolean; note: string | null; progress: string | null }>({ loading: false, note: null, progress: null })
@@ -114,10 +112,20 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
 
   const reloadBens = useCallback(async () => { setBens(await api.bensRepo.loadBens()) }, [api])
 
-  // Erros vão para lastSyncResult.errors e aparecem na linha de avisos.
-  const syncNow = useCallback(async (_refresh = false) => {
-    setLastSyncResult({ accounts: 0, inserted: 0, removed: 0, errors: [{ itemId: '', label: 'Open Finance', message: SOON }], investments: [] })
-  }, [])
+  // Roda no servidor (o cron diário também); erros (inclusive credencial ausente) vão para lastSyncResult.errors e aparecem na linha de avisos.
+  const syncingRef = useRef(false)
+  const syncNow = useCallback(async (refresh = false) => {
+    if (syncingRef.current) return
+    syncingRef.current = true; setSyncing(true)
+    const fail = (message: string): SyncResult => ({ accounts: 0, inserted: 0, removed: 0, errors: [{ itemId: '', label: 'Open Finance', message }], investments: [] })
+    try {
+      if (!(await api.gastosRepo.loadGastos()).pluggyItems.length) setLastSyncResult(fail('Nenhum banco cadastrado em Configurações › Contas conectadas.'))
+      else setLastSyncResult(await pluggySync(owner, refresh))
+      const [ds, g] = await Promise.all([api.repo.loadAll(), api.gastosRepo.loadGastos()]) // compras e vendas da Pluggy mudam a carteira
+      setData(ds); setGastosData(g)
+    } catch (e) { setLastSyncResult(fail(`Não foi possível sincronizar: ${errText(e)}`)) }
+    syncingRef.current = false; setSyncing(false)
+  }, [api, owner])
 
   // a carteira que está na tela: a cotação monta a lista de símbolos dela, sem pedir tudo ao servidor de novo
   const dataRef = useRef<Dataset | null>(null)
@@ -248,12 +256,12 @@ export function DataProvider({ owner, children }: { owner: string; children: Rea
     if (!data || !derived || !gastosData || !gastosDerived || !orcData || !bens) return null
     return {
       data, api, owner, reload, refreshing, refreshQuotesNow, lastRefresh, derived,
-      gastos: { data: gastosData, ...gastosDerived, syncing: false, lastSyncResult, syncNow, month, setMonth, filter, setFilter },
+      gastos: { data: gastosData, ...gastosDerived, syncing, lastSyncResult, syncNow, month, setMonth, filter, setFilter },
       orcamento: { data: orcData, autoRemoved, month: orcMonth ?? defaultMonth(orcData.months, todayISO()), setMonth: setOrcMonth, reload: reloadOrcamento },
       bens: { list: bens, reload: reloadBens },
       binance: { ...binance, syncNow: syncBinance, reset: () => { setBinance({ syncing: false, error: null, earnSkipped: false }); setCostState({ loading: false, note: null, progress: null }) }, cost: costState, fetchCost: fetchCryptoCost },
     }
-  }, [api, owner, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, lastSyncResult, syncNow, month, filter, orcData, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
+  }, [api, owner, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, syncing, lastSyncResult, syncNow, month, filter, orcData, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
 
   if (error) return <main className="main"><h1>Yield</h1><div className="note" style={{ marginTop: 10 }}>{error}</div></main>
   if (!value) return <main className="main"><div className="muted">Abrindo dados…</div></main>

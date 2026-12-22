@@ -1,5 +1,5 @@
-import type { Account } from './records'
-import type { Month } from './types'
+import type { Account } from './records.ts'
+import type { Month } from './types.ts'
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 export const monthName = (m: Month) => MONTHS[Number(m.slice(5, 7)) - 1]

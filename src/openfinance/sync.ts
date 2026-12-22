@@ -1,17 +1,15 @@
-import type { Db } from '../db/client'
-import type { GastosData } from '../db/gastosRepo'
-import { loadGastos, replaceWindow, setLastSync, upsertAccount } from '../db/gastosRepo'
-import { replaceBankInvestments } from '../db/repo'
-import type { BankInvestmentRow } from '../domain/records'
-import { addTrades, saveNote } from '../db/repo'
-import { withFingerprints } from '../domain/gastos'
-import type { AssetType, ISODate } from '../domain/types'
-import { assetTypeOf, settleDate } from '../import/b3'
-import { normalizeBroker } from '../domain/ledger'
-import { createPluggyClient, PluggyError, rendaVariavel, toTradeRow, toTxnRow, type PluggyAuth, type PluggyItem } from './pluggy'
-import { brDate } from '../domain/text'
+import type { Db } from '../db/db.ts'
+import { loadGastos, replaceWindow, setLastSync, upsertAccount } from '../db/gastosRepo.ts'
+import { replaceBankInvestments } from '../db/repo.ts'
+import type { BankInvestmentRow } from '../domain/records.ts'
+import { addTrades, saveNote } from '../db/repo.ts'
+import { withFingerprints } from '../domain/gastos.ts'
+import type { AssetType, ISODate } from '../domain/types.ts'
+import { assetTypeOf, settleDate } from '../import/b3.ts'
+import { normalizeBroker } from '../domain/ledger.ts'
+import { createPluggyClient, PluggyError, rendaVariavel, toTradeRow, toTxnRow, type PluggyAuth, type PluggyItem } from './pluggy.ts'
+import { brDate } from '../domain/text.ts'
 
-export const SYNC_EVERY_MS = 6 * 60 * 60 * 1000
 /** `found`: investimentos de renda variável do item; `existing`: operações que já estavam no Yield e ficaram como estavam. */
 export interface InvestmentCounts { itemId: string; label: string; found: number; inserted: number; updated: number; existing: number }
 /** Situação de cada banco na Pluggy: quando ela atualizou e o que pede atenção (null: tudo certo). */
@@ -196,13 +194,4 @@ async function mergeTrades(db: Db, broker: string, trades: PluggyTrade[]) {
     inserted += list.length
   }
   return { inserted, updated, existing }
-}
-
-/** Sincroniza ao abrir: algum item salvo sem conta, ou conta da Pluggy nunca sincronizada ou mais velha que SYNC_EVERY_MS. */
-export function needsSync(g: GastosData, nowMs: number): boolean {
-  if (!g.pluggyItems.length) return false
-  // contas de item removido ficam no banco; não podem disparar sincronização
-  const pluggy = g.accounts.filter(a => a.source === 'pluggy' && g.pluggyItems.some(i => i.itemId === a.itemId))
-  return g.pluggyItems.some(i => !pluggy.some(a => a.itemId === i.itemId))
-    || pluggy.some(a => !a.lastSyncAt || nowMs - Date.parse(a.lastSyncAt) > SYNC_EVERY_MS)
 }
