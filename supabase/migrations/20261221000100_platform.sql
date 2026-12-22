@@ -1,6 +1,9 @@
 -- O que só existe no Supabase (o PGlite dos testes não aplica): Vault, pg_cron, pg_net e o trigger em auth.users.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
+-- shortcut: o pg_net do Supabase dá usage do schema net e insert na fila a PUBLIC (grant do supabase_admin, que o postgres
+-- não revoga), então qualquer SQL no banco pode fazer requisição; aceito porque o q só vem do servidor e net não é exposto
+-- pela REST; upgrade se o q voltar a vir do cliente ou se net entrar em db-schemas.
 
 -- Segredos da Pluggy e da Binance no Vault, um por dono: nome = kind || ':' || owner. O gestor também grava.
 -- Dentro do q das RPCs o yield_can_access é sempre falso, então as três recusam ali.
@@ -14,7 +17,7 @@ begin
 end $$;
 
 create function public.yield_set_secret(owner uuid, kind text, value text) returns void
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   n text := public.yield_secret_name(owner, kind);
   sid uuid;
@@ -31,7 +34,7 @@ begin
 end $$;
 
 create function public.yield_clear_secret(owner uuid, kind text) returns void
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare n text := public.yield_secret_name(owner, kind);
 begin
   if not public.yield_can_access(owner) then
@@ -41,7 +44,7 @@ begin
 end $$;
 
 create function public.yield_has_secret(owner uuid, kind text) returns boolean
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare n text := public.yield_secret_name(owner, kind);
 begin
   if not public.yield_can_access(owner) then
@@ -55,7 +58,7 @@ grant execute on function public.yield_set_secret, public.yield_clear_secret, pu
 
 -- Perfil e as 17 categorias padrão da migration 002 do SQLite, para cada conta nova.
 create function public.yield_new_profile() returns trigger
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   insert into public.profiles (id, name) values (new.id, coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)));
   perform public.yield_seed_categories(new.id);
