@@ -15,8 +15,7 @@ export async function loadGastos(db: Db): Promise<GastosData> {
   const [accounts, txns, categories, rules, overrides, dismissed, pluggyItems, owner, company, refused, canceled] = await Promise.all([
     db.select<Account>('SELECT id, source, external_id AS "externalId", institution, name, kind, number, item_id AS "itemId", last_sync_at AS "lastSyncAt", balance_cents AS "balanceCents", balance_at AS "balanceAt" FROM accounts ORDER BY institution, name'),
     db.select<Txn>(`SELECT ${TXN_COLS} FROM transactions ORDER BY date, id`),
-    // sem rowid no Postgres: a ordem de criação se perde, vale o nome
-    db.select<Category>('SELECT id, name, counts_as_spending AS "countsAsSpending", builtin, icon, color FROM categories ORDER BY builtin DESC, name'),
+    db.select<Category>('SELECT id, name, counts_as_spending AS "countsAsSpending", builtin, icon, color FROM categories ORDER BY builtin DESC, row_seq'),
     db.select<CategoryRule>('SELECT id, pattern, category_id AS "categoryId" FROM category_rules ORDER BY pattern'),
     db.select<{ fingerprint: string; categoryId: string }>('SELECT fingerprint, category_id AS "categoryId" FROM category_overrides'),
     db.select<{ merchantKey: string }>('SELECT merchant_key AS "merchantKey" FROM subscription_dismissals ORDER BY merchant_key'),

@@ -84,6 +84,12 @@ describe('notas', () => {
     await saveNote(db, { ...nota, number: '', source: 'sem_nota', sourceKey: null }, [t('CCCC3', 1)])
     expect((await loadAll(db)).trades.filter(x => x.ticker === 'CCCC3')).toHaveLength(4)
   })
+  test('quantidade fracionária (leilão de fração, bonificação) volta igual', async () => {
+    await saveNote(db, nota, [{ ...trades[0], side: 'V', qty: 0.9 }])
+    await saveEvent(db, { kind: 'bonificacao', ticker: 'ITSA4', date: '2024-02-01', qtyDelta: 0.9, unitCostCents: null })
+    const d = await loadAll(db)
+    expect([d.trades[0].qty, d.events[0]]).toMatchObject([0.9, { qtyDelta: 0.9 }])
+  })
   test('falha ao inserir trades apaga a nota', async () => {
     await expect(saveNote(db, nota, [{ ...trades[0], side: 'X' as never }])).rejects.toThrow()
     expect((await loadAll(db)).notes).toHaveLength(0)

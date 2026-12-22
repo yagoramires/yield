@@ -87,6 +87,11 @@ describe('categorias, regras e demais tabelas', () => {
     expect(categories.filter(c => !c.countsAsSpending).map(c => c.name).sort()).toEqual(['Investimento', 'Pagamento de fatura', 'Receita', 'Transferência'])
     expect(categories.every(c => c.builtin)).toBe(true)
   })
+  test('categorias saem na ordem de criação: padrão na ordem do seed, depois as do usuário', async () => {
+    await saveCategory(db, 'Zebra', true); await saveCategory(db, 'Abelha', true)
+    const names = (await loadGastos(db)).categories.map(c => c.name)
+    expect([names.slice(0, 3), names.slice(-2)]).toEqual([['Alimentação', 'Mercado', 'Transporte'], ['Zebra', 'Abelha']])
+  })
   test('deleteCategory de builtin lança; custom remove regras e ajustes', async () => {
     await expect(deleteCategory(db, 'lazer', null)).rejects.toThrow('Categoria padrão não pode ser apagada')
     const id = await saveCategory(db, 'Pets', true)
@@ -170,7 +175,7 @@ describe('migração', () => {
     d.close()
     const migrado = createLegacySqliteDb(path)
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
-    expect((await loadGastos(migrado)).categories).toHaveLength(17)
+    expect(await migrado.select('SELECT count(*) AS n FROM categories')).toEqual([{ n: 17 }])
   })
 })
 

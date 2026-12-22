@@ -107,12 +107,13 @@ create table public.trades (
   side text not null check (side in ('C', 'V')),
   asset_type text not null check (asset_type in ('Ação', 'FII', 'ETF', 'BDR', 'ETF RF')),
   ticker text not null,
-  qty bigint not null,
+  qty double precision not null, -- leilão de fração vende 0,9 cota
   price_cents bigint not null,
   fees_cents bigint not null,
   irrf_cents bigint not null,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
   updated_by uuid default public.yield_uid(),
+  row_seq bigint generated always as identity, -- ordem de criação, o rowid do SQLite (seq já é a ordem na nota)
   primary key (owner_id, id),
   foreign key (owner_id, note_id) references public.notes (owner_id, id) on delete cascade
 );
@@ -124,7 +125,7 @@ create table public.corporate_events (
   ticker text not null,
   new_ticker text,
   date text not null,
-  qty_delta bigint,
+  qty_delta double precision, -- bonificação credita fração
   unit_cost_cents bigint,
   source_key text,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
@@ -240,6 +241,7 @@ create table public.categories (
   color text,
   owner_id uuid not null default public.yield_owner() references auth.users on delete cascade,
   updated_by uuid default public.yield_uid(),
+  row_seq bigint generated always as identity, -- ordem de criação, o rowid do SQLite
   primary key (owner_id, id),
   unique (owner_id, name)
 );
