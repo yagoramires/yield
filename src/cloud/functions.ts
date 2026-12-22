@@ -55,3 +55,6 @@ async function rpc<T>(fn: string, args: Record<string, string>): Promise<T> {
 export const setSecret = (owner: string, kind: SecretKind, value: string) => rpc<void>('yield_set_secret', { owner, kind, value })
 export const clearSecret = (owner: string, kind: SecretKind) => rpc<void>('yield_clear_secret', { owner, kind })
 export const hasSecret = (owner: string, kind: SecretKind) => rpc<boolean>('yield_has_secret', { owner, kind })
+
+/** Apaga a conta de quem está logado (a função só olha o JWT); depois o chamador sai. */
+export const deleteAccount = () => invoke<Record<string, never>>('delete-account', {})

@@ -11,8 +11,9 @@ import { importStatement } from '../import/extrato.ts'
 import { importOrcamentoCsv } from '../import/orcamentoCsv.ts'
 import { repairCryptoSymbols } from '../quotes/yahoo.ts'
 import * as ops from './ops.ts'
+import { exportAll } from './exportAll.ts'
 
 export const MODULES = {
   repo, gastosRepo, orcamentoRepo, rendaFixaRepo, irRepo, bensRepo, b3, ops,
-  yahoo: { repairCryptoSymbols }, extrato: { importStatement }, orcamentoCsv: { importOrcamentoCsv },
+  exportData: { exportAll }, yahoo: { repairCryptoSymbols }, extrato: { importStatement }, orcamentoCsv: { importOrcamentoCsv },
 }

@@ -2,7 +2,7 @@
 -- "Servidor para U" = Edge Function: conecta como postgres e grava claims {"role":"service_role","sub":U}.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(48);
+select plan(51);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('11111111-1111-1111-1111-111111111111', 'gestor@yield.test', '{"name":"Gestor"}'),
@@ -241,6 +241,22 @@ insert into links (user_id, gestor_id, status) values
 select throws_ok(
   $$insert into links (user_id, gestor_id, status) values ('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', 'pending')$$,
   '23505', null, 'one_gestor_per_user');
+
+-- apagar a conta: auth.users(M) leva junto tudo de M (todas as tabelas com owner_id, perfil e vínculos)
+reset role;
+select ok(
+  (select count(*) from categories where owner_id = '22222222-2222-2222-2222-222222222222') > 0
+  and exists (select 1 from profiles where id = '22222222-2222-2222-2222-222222222222')
+  and exists (select 1 from links where user_id = '22222222-2222-2222-2222-222222222222'),
+  'delete_cascades_setup');
+delete from auth.users where id = '22222222-2222-2222-2222-222222222222';
+select is(
+  (select coalesce(sum((xpath('/row/c/text()', query_to_xml(format('select count(*) c from public.%I where owner_id = %L', table_name, '22222222-2222-2222-2222-222222222222'), false, true, '')))[1]::text::int), 0)
+     from (select distinct table_name from information_schema.columns where table_schema = 'public' and column_name = 'owner_id') t)
+  + (select count(*) from profiles where id = '22222222-2222-2222-2222-222222222222')
+  + (select count(*) from links where user_id = '22222222-2222-2222-2222-222222222222' or gestor_id = '22222222-2222-2222-2222-222222222222'),
+  0::bigint, 'delete_cascades');
+select is((select count(*) from profiles where id = '11111111-1111-1111-1111-111111111111'), 1::bigint, 'delete_keeps_others');
 
 select * from finish();
 rollback;
