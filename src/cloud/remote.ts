@@ -6,7 +6,7 @@ import { decode, encode } from './codec'
 export type Remote<M> = { [K in keyof M]: M[K] extends (db: Db, ...a: infer A) => infer R ? (...a: A) => Promise<Awaited<R>> : never }
 type Modules = typeof MODULES
 export type Api = { [mod in keyof Modules]: Remote<Modules[mod]> }
-export type Invoke = (body: { owner: string; fn: string; args: string }) => Promise<string>
+export type Invoke = (body: { owner: string; fn: string; args: string; system?: true }) => Promise<string>
 
 // `then` fica de fora: senão o api pareceria uma Promise para quem fizer `await` nele
 const proxy = <T>(get: (k: string) => unknown) =>
@@ -20,11 +20,14 @@ const toError = (e: unknown) => {
   return new Error(typeof msg === 'string' ? msg : typeof e === 'object' ? JSON.stringify(e) : String(e))
 }
 
-/** `api.gastosRepo.loadGastos()` roda `loadGastos(db)` na Edge Function `data`, com o `db` do dono `owner`. */
-export function createApi(invoke: Invoke, owner: string): Api {
+/**
+ * `api.gastosRepo.loadGastos()` roda `loadGastos(db)` na Edge Function `data`, com o `db` do dono `owner`.
+ * `system`: gravações automáticas (não de quem está na tela) saem sem "editado por".
+ */
+export function createApi(invoke: Invoke, owner: string, opts: { system?: boolean } = {}): Api {
   const call = async (fn: string, args: unknown[]) => {
     let r: string
-    try { r = await invoke({ owner, fn, args: encode(args) }) } catch (e) { throw toError(e) }
+    try { r = await invoke({ owner, fn, args: encode(args), ...(opts.system && { system: true as const }) }) } catch (e) { throw toError(e) }
     return decode(r)
   }
   return proxy(mod => proxy(name => (...args: unknown[]) => call(`${mod}.${name}`, args)))

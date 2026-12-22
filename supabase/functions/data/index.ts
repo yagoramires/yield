@@ -6,6 +6,7 @@ import { asUser as userClient, bearer, CORS, fail, reply, UUID } from '../_share
 import { pgDb } from '../_shared/pgDb.ts'
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false })
+const GENERIC = 'Não foi possível concluir. Tente de novo.'
 
 // Só propriedade própria e função: `constructor`, `__proto__` e `toString` não passam.
 function lookup(fn: string): ((...a: unknown[]) => unknown) | null {
@@ -25,13 +26,13 @@ Deno.serve(async req => {
   const { data: { user } } = await asUser.auth.getUser(jwt)
   if (!user) return fail(401, 'sessão inválida')
 
-  let body: { owner?: unknown; fn?: unknown; args?: unknown }
+  let body: { owner?: unknown; fn?: unknown; args?: unknown; system?: unknown }
   try { body = await req.json() } catch { return fail(400, 'corpo inválido') }
   const { owner, fn, args } = body
   if (typeof owner !== 'string' || !UUID.test(owner) || typeof fn !== 'string' || typeof args !== 'string') return fail(400, 'corpo inválido')
 
   const access = await asUser.rpc('yield_can_access', { o: owner })
-  if (access.error) return fail(500, access.error.message)
+  if (access.error) { console.error('yield_can_access:', access.error.message); return fail(500, GENERIC) }
   if (access.data !== true) return fail(403, 'sem acesso')
 
   const f = lookup(fn)
@@ -40,8 +41,10 @@ Deno.serve(async req => {
   try {
     const a = decode<unknown[]>(args)
     if (!Array.isArray(a)) return fail(400, 'args não é lista')
-    return reply(200, encode(await f(pgDb(sql, owner, user.id), ...a)))
+    // system: manutenção automática (plano, reparos, cotações) não leva o "editado por" de quem só está olhando; o acesso já foi checado acima
+    return reply(200, encode(await f(pgDb(sql, owner, body.system === true ? null : user.id), ...a)))
   } catch (e) {
-    return fail(500, e instanceof Error ? e.message : String(e))
+    console.error(fn, e) // a mensagem do Postgres fica no log; o app mostra o texto genérico
+    return fail(500, GENERIC)
   }
 })

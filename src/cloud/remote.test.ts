@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { encode } from './codec'
-import { createApi } from './remote'
+import { createApi, type Invoke } from './remote'
 
 describe('createApi', () => {
   it('manda dono, nome da função e argumentos codificados', async () => {
@@ -10,6 +10,14 @@ describe('createApi', () => {
     expect(invoke).toHaveBeenCalledWith({ owner: 'o1', fn: 'gastosRepo.loadGastos', args: encode([]) })
     await api.gastosRepo.saveCategory('Pets', true)
     expect(invoke).toHaveBeenLastCalledWith({ owner: 'o1', fn: 'gastosRepo.saveCategory', args: encode(['Pets', true]) })
+  })
+
+  it('api de sistema marca system: true; a normal não manda o campo', async () => {
+    const invoke = vi.fn(async (_: Parameters<Invoke>[0]) => encode(null))
+    await createApi(invoke, 'o1', { system: true }).orcamentoRepo.loadOrcamento()
+    expect(invoke).toHaveBeenLastCalledWith({ owner: 'o1', fn: 'orcamentoRepo.loadOrcamento', args: encode([]), system: true })
+    await createApi(invoke, 'o1').orcamentoRepo.loadOrcamento()
+    expect(invoke.mock.lastCall?.[0]).not.toHaveProperty('system')
   })
 
   it('resposta com Map volta como Map', async () => {

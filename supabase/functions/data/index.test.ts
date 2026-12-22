@@ -26,11 +26,11 @@ const [M, G, X] = [await user(), await user(), await user()]
   if (error) throw error
 }
 
-const call = (who: { jwt: string }, owner: string, fn: string, args: unknown[] = []) =>
+const call = (who: { jwt: string }, owner: string, fn: string, args: unknown[] = [], extra: Record<string, unknown> = {}) =>
   fetch(`${env.API_URL}/functions/v1/data`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${who.jwt}`, apikey: env.ANON_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ owner, fn, args: encode(args) }),
+    body: JSON.stringify({ owner, fn, args: encode(args), ...extra }),
   })
 
 Deno.test('M lê os próprios gastos com as categorias semeadas', async () => {
@@ -69,11 +69,28 @@ Deno.test('gestor grava no dono: owner_id = M e updated_by = G', async () => {
   assertEquals(data, { owner_id: M.id, updated_by: G.id })
 })
 
-Deno.test('erro do repo vira 500 com a mensagem', async () => {
+Deno.test('gestor com system: true grava sem "editado por"', async () => {
+  const r = await call(G, M.id, 'gastosRepo.saveCategory', ['Aquário', true], { system: true })
+  assertEquals(r.status, 200)
+  const id = decode<string>(await r.text())
+  const { data, error } = await admin.from('categories').select('owner_id, updated_by').eq('id', id).single()
+  if (error) throw error
+  assertEquals(data, { owner_id: M.id, updated_by: null })
+})
+
+Deno.test('estranho com system: true continua 403', async () => {
+  const r = await call(X, M.id, 'gastosRepo.saveCategory', ['Invasão', true], { system: true })
+  assertEquals(r.status, 403)
+  await r.body?.cancel()
+  const { data } = await admin.from('categories').select('id').eq('owner_id', M.id).eq('name', 'Invasão')
+  assertEquals(data, [])
+})
+
+Deno.test('erro do repo vira 500 com texto genérico, sem a mensagem do Postgres', async () => {
   // objeto como parâmetro: o inlineParams recusa
   const e = await call(M, M.id, 'gastosRepo.saveCategory', [{ objeto: 1 }, true])
   assertEquals(e.status, 500)
-  assert(typeof (await e.json()).error === 'string')
+  assertEquals((await e.json()).error, 'Não foi possível concluir. Tente de novo.')
 })
 
 Deno.test('pgDb com uid vazio não vira acesso de serviço', async () => {

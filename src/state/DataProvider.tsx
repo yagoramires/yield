@@ -107,6 +107,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
 function OwnerData({ owner, children }: { owner: string; children: ReactNode }) {
   const api = useMemo(() => createApi(invokeData, owner), [owner])
+  const sys = useMemo(() => createApi(invokeData, owner, { system: true }), [owner]) // manutenção automática: sem "editado por"
   const [data, setData] = useState<Dataset | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -191,19 +192,18 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
       const symbols = new Set([...positions.filter(p => p.qty > 0).map(p => yahooSymbol(p.ticker)), ...ds.manualAssets.flatMap(a => (a.quoteSymbol ? [a.quoteSymbol] : [])),
         // exterior é cotado em US$ e convertido pelo dólar do dia; cripto da Binance pela cotação em real
         ...(ds.manualAssets.some(a => a.currency === 'USD') || ds.cryptoBalances.some(c => c.qty > 0) ? ['BRL=X'] : []), ...ds.cryptoBalances.flatMap(c => (c.qty > 0 && c.asset !== 'BRL' ? [`${c.asset}-USD`] : []))])
-      setLastRefresh({ at: new Date().toISOString(), ...(await api.ops.refreshQuotes([...symbols])) })
+      setLastRefresh({ at: new Date().toISOString(), ...(await sys.ops.refreshQuotes([...symbols])) })
       setDataset(await api.repo.loadAll()) // o refresh grava cotações, proventos por cota e segmentos: recarrega o que mudou
     } catch { /* offline ou Yahoo fora do ar */ }
     setRefreshing(false)
-  }, [api, setDataset])
+  }, [api, sys, setDataset])
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined
     let cancelled = false
     ;(async () => {
       try {
-        await api.repo.renormalizeBrokers()
-        await api.yahoo.repairCryptoSymbols()
+        await Promise.all([sys.repo.renormalizeBrokers(), sys.yahoo.repairCryptoSymbols()]) // reparos de uma vez só, antes de ler
         const [ds, g, o, b] = await Promise.all([api.repo.loadAll(), api.gastosRepo.loadGastos(), api.orcamentoRepo.loadOrcamento(), api.bensRepo.loadBens()])
         if (cancelled) return
         dataRef.current = ds // o efeito que sincroniza o ref só roda depois deste render
@@ -217,7 +217,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
       }
     })()
     return () => { cancelled = true; if (timer) clearInterval(timer) }
-  }, [api, refreshQuotesNow, syncBinance])
+  }, [api, sys, refreshQuotesNow, syncBinance])
 
   // replay, imposto e DARF só dependem da carteira: editar o orçamento não refaz essas contas
   const core = useMemo(() => {
@@ -254,7 +254,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
     if (!orcData || !gastosData || !gastosDerived || !bens || run.streak >= 3) return
     if (run.running) { run.again = true; return } // dados mudaram no meio da rodada: roda de novo no fim
     run.running = true
-    autoPlan(api.orcamentoRepo, orcData, gastosData, gastosDerived.categorize, gastosDerived.subscriptions, bens, todayISO(), gastosDerived.purchases)
+    autoPlan(sys.orcamentoRepo, orcData, gastosData, gastosDerived.categorize, gastosDerived.subscriptions, bens, todayISO(), gastosDerived.purchases)
       .then(async r => {
         if (r.removed.length) setAutoRemoved(x => [...new Set([...x, ...r.removed])])
         run.streak = r.changed ? run.streak + 1 : 0
@@ -262,7 +262,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
       })
       .catch(() => { run.streak = 3 }) // falhou: o plano à mão continua funcionando, sem tentar de novo nesta sessão
       .finally(() => { run.running = false; if (run.again) { run.again = false; void reloadOrcamento() } })
-  }, [api, orcData, gastosData, gastosDerived, bens, reloadOrcamento])
+  }, [sys, orcData, gastosData, gastosDerived, bens, reloadOrcamento])
 
   const value = useMemo<AppData | null>(() => {
     if (!data || !derived || !gastosData || !gastosDerived || !orcData || !bens) return null
