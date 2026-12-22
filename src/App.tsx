@@ -14,8 +14,8 @@ import { Categorias } from './pages/Categorias'
 import { Orcamento } from './pages/Orcamento'
 import { Bens } from './pages/Bens'
 import { Pessoas } from './pages/Pessoas'
-import { useActingOwner } from './cloud/actingOwner'
-import { moduleOf, ROUTES, type Route } from './ui/routes'
+import { openOn, useActingOwner, ViewingAs } from './cloud/actingOwner'
+import { gestorOnly, moduleOf, ROUTES, type Route } from './ui/routes'
 import { useModules } from './ui/prefs'
 import { EyeToggle, useHideValues } from './ui/HideValues'
 import { ThemeToggle } from './ui/theme'
@@ -40,9 +40,11 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem('yield.route', route) } catch { /* sem storage, só não lembra */ } }, [route])
   // módulo desligado em Configurações: a tela dele sai do menu e o app vai para a primeira tela de um módulo ligado
   const { enabled } = useModules()
+  const { actAs, isGestor } = useActingOwner()
+  // Pessoas (guardada como última tela) some para quem não é gestor; null: ainda lendo, não manda embora quem é
   useEffect(() => {
-    if (!enabled(moduleOf(route))) setRoute(ROUTES.find(g => g.module && enabled(g.module))?.items[0].route ?? 'configuracoes')
-  }, [route, enabled])
+    if (!enabled(moduleOf(route)) || (gestorOnly(route) && isGestor === false)) setRoute(ROUTES.find(g => g.module && enabled(g.module))?.items[0].route ?? 'configuracoes')
+  }, [route, enabled, isGestor])
   const [provMonth, setProvMonth] = useState('') // mês clicado no Resumo, para Proventos abrir filtrado
   const [carteiraClass, setCarteiraClass] = useState<string | null>(null) // classe clicada no Resumo, para a Carteira abrir nela
   const [settingsAt, setSettingsAt] = useState<SectionId>() // seção pedida por um link "Configurações" de outra tela
@@ -50,9 +52,6 @@ export default function App() {
   useHideValues() // o olhinho vale para o app todo: ligar ou desligar redesenha as telas com os valores ocultos ou não
   const openSettings = (at?: SectionId) => { setSettingsAt(at); setRoute('configuracoes') }
   const navigate = (next: Route) => { setSettingsAt(undefined); setProvMonth(''); setCarteiraClass(null); setRoute(next); setMenuOpen(false) }
-  // trocar de dono remonta o app (o DataProvider recarrega tudo): a tela seguinte vai pelo storage, que é de onde a rota abre
-  const { isSelf, ownerName, actAs, back } = useActingOwner()
-  const switchOwner = (next: Route, f: () => void) => { try { localStorage.setItem('yield.route', next) } catch { /* sem storage, abre a de sempre */ } f() }
   const ob = useOnboarding()
   const endTour = useCallback(() => setOnboarding({ tour: false }), [])
   // setup inicial no lugar do app
@@ -69,14 +68,9 @@ export default function App() {
       <Sidebar route={route} onNavigate={navigate} open={menuOpen} />
       {ob.tour && <Tour onDone={endTour} />}
       <main className="main">
-        {!isSelf && (
-          <div className="info update-banner" role="status">
-            <b>Vendo como {ownerName}</b>
-            <span className="btns"><button className="b" onClick={() => switchOwner('pessoas', back)}>Voltar para mim</button></span>
-          </div>
-        )}
+        <ViewingAs />
         <UpdateBanner />
-        {route === 'investimentos-resumo' ? <ResumoInvestimentos onOpenProventos={m => { setProvMonth(m); setRoute('proventos') }} onOpenCarteira={(cls?: string) => { setCarteiraClass(cls ?? null); setRoute('carteira') }} onOpenImposto={() => setRoute('imposto')} onOpenNotas={() => setRoute('notas')} onOpenSettings={openSettings} /> : route === 'gastos-resumo' ? <ResumoGastos onOpenLancamentos={() => setRoute('lancamentos')} onOpenAssinaturas={() => setRoute('assinaturas')} onOpenSettings={openSettings} /> : route === 'lancamentos' ? <Lancamentos onOpenSettings={openSettings} /> : route === 'assinaturas' ? <Assinaturas onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'categorias' ? <Categorias onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'orcamento' ? <Orcamento onOpenGastos={() => setRoute('gastos-resumo')} onOpenSettings={openSettings} /> : route === 'carteira' ? <Carteira key={carteiraClass ?? ''} initialClass={carteiraClass} onOpenSettings={openSettings} /> : route === 'notas' ? <Notas /> : route === 'proventos' ? <Proventos key={provMonth} initialMonth={provMonth} /> : route === 'imposto' ? <Imposto /> : route === 'declaracao' ? <Declaracao /> : route === 'bens' ? <Bens onOpenCategorias={() => setRoute('categorias')} /> : route === 'pessoas' ? <Pessoas onOpen={(owner, name) => switchOwner('orcamento', () => actAs(owner, name))} /> : route === 'configuracoes' ? <Configuracoes key={settingsAt} at={settingsAt} /> : (
+        {route === 'investimentos-resumo' ? <ResumoInvestimentos onOpenProventos={m => { setProvMonth(m); setRoute('proventos') }} onOpenCarteira={(cls?: string) => { setCarteiraClass(cls ?? null); setRoute('carteira') }} onOpenImposto={() => setRoute('imposto')} onOpenNotas={() => setRoute('notas')} onOpenSettings={openSettings} /> : route === 'gastos-resumo' ? <ResumoGastos onOpenLancamentos={() => setRoute('lancamentos')} onOpenAssinaturas={() => setRoute('assinaturas')} onOpenSettings={openSettings} /> : route === 'lancamentos' ? <Lancamentos onOpenSettings={openSettings} /> : route === 'assinaturas' ? <Assinaturas onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'categorias' ? <Categorias onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'orcamento' ? <Orcamento onOpenGastos={() => setRoute('gastos-resumo')} onOpenSettings={openSettings} /> : route === 'carteira' ? <Carteira key={carteiraClass ?? ''} initialClass={carteiraClass} onOpenSettings={openSettings} /> : route === 'notas' ? <Notas /> : route === 'proventos' ? <Proventos key={provMonth} initialMonth={provMonth} /> : route === 'imposto' ? <Imposto /> : route === 'declaracao' ? <Declaracao /> : route === 'bens' ? <Bens onOpenCategorias={() => setRoute('categorias')} /> : route === 'pessoas' ? <Pessoas onOpen={(owner, name) => { openOn('orcamento'); actAs(owner, name) }} /> : route === 'configuracoes' ? <Configuracoes key={settingsAt} at={settingsAt} /> : (
           <>
             <h1>{TITLES[route]}</h1>
             <div className="muted">Em construção.</div>

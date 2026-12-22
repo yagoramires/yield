@@ -44,3 +44,5 @@ export const MODULES: { key: Module; label: string; hint: string }[] = [
 ]
 
 export const moduleOf = (r: Route): Module | null => ROUTES.find(g => g.items.some(i => i.route === r))?.module ?? null
+
+export const gestorOnly = (r: Route): boolean => ROUTES.some(g => g.gestor && g.items.some(i => i.route === r))

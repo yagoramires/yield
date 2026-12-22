@@ -1,4 +1,4 @@
-import { moduleOf, ROUTES } from './routes'
+import { gestorOnly, moduleOf, ROUTES } from './routes'
 
 test('todas as subseções estão ativas, inclusive o Mês atual do orçamento', () => {
   const inv = ROUTES.find(p => p.page === 'Investimentos')!
@@ -17,4 +17,8 @@ test('todas as subseções estão ativas, inclusive o Mês atual do orçamento',
 
 test('cada tela pertence a um módulo; Configurações a nenhum (fica sempre)', () => {
   expect([moduleOf('lancamentos'), moduleOf('orcamento'), moduleOf('carteira'), moduleOf('configuracoes')]).toEqual(['gastos', 'orcamento', 'investimentos', null])
+})
+
+it('Pessoas é só do gestor', () => {
+  expect([gestorOnly('pessoas'), gestorOnly('configuracoes'), gestorOnly('orcamento')]).toEqual([true, false, false])
 })

@@ -29,7 +29,7 @@ import { autoPlan } from './autoPlan'
 import { bankAssets, reservaInvestments } from '../domain/bancoInvest'
 import { defaultMonth } from '../domain/orcamento'
 import { errText } from '../domain/text'
-import { useActingOwner } from '../cloud/actingOwner'
+import { useActingOwner, ViewingAs } from '../cloud/actingOwner'
 
 export interface Gastos {
   data: GastosData
@@ -275,7 +275,11 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
     }
   }, [api, owner, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, syncing, lastSyncResult, syncNow, month, filter, orcData, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
 
-  if (error) return <main className="main"><h1>Yield</h1><div className="note" style={{ marginTop: 10 }}>{error}</div></main>
-  if (!value) return <main className="main"><div className="muted">Abrindo dados…</div></main>
+  if (error || !value) return (
+    <main className="main">
+      <ViewingAs />
+      {error ? <><h1>Yield</h1><div className="note" style={{ marginTop: 10 }}>{error}</div></> : <div className="muted">Abrindo dados…</div>}
+    </main>
+  )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
