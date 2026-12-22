@@ -1,11 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { wrote } from '../phone/changes'
+import type { Db } from './db'
 
-export interface Db {
-  select<T>(sql: string, params?: unknown[]): Promise<T[]>
-  execute(sql: string, params?: unknown[]): Promise<{ rowsAffected: number }>
-  close(): Promise<void>
-}
+export type { Db }
 
 export const SCHEMA_VERSION = 22
 

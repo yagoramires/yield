@@ -1,10 +1,10 @@
-import { normalizeTicker } from '../domain/ledger'
-import type { OpeningLoss } from '../domain/tax'
-import type { Cents, CorporateEvent, DarfPayment, Dividend, ISODate, Month, NewCorporateEvent, Trade } from '../domain/types'
-import { normalizeBroker } from '../domain/ledger'
-import type { Db } from './client'
-import { loadCryptoBalances, loadRfMoves, loadRfPositions } from './rendaFixaRepo'
-import type { BankInvestmentRow, CryptoBalance, ManualAsset, Quote, RfMove, RfPosition } from '../domain/records'
+import { normalizeTicker } from '../domain/ledger.ts'
+import type { OpeningLoss } from '../domain/tax.ts'
+import type { Cents, CorporateEvent, DarfPayment, Dividend, ISODate, Month, NewCorporateEvent, Trade } from '../domain/types.ts'
+import { normalizeBroker } from '../domain/ledger.ts'
+import type { Db } from './db.ts'
+import { loadCryptoBalances, loadRfMoves, loadRfPositions } from './rendaFixaRepo.ts'
+import type { BankInvestmentRow, CryptoBalance, ManualAsset, Quote, RfMove, RfPosition } from '../domain/records.ts'
 
 export interface Note { id: string; number: string; broker: string; tradeDate: ISODate; settleDate: ISODate; source: 'manual' | 'pdf' | 'planilha' | 'sem_nota'; sourceKey: string | null; label: string | null }
 // proventos por cota dos últimos 12 meses segundo o Yahoo (reais, não centavos: FII paga frações de centavo); lastDate = data ex

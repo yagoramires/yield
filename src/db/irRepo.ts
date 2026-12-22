@@ -1,6 +1,6 @@
-import type { Db } from './client'
-import { formatCnpj } from '../domain/declaracao'
-import type { Broker, Issuer } from '../domain/records'
+import type { Db } from './db.ts'
+import { formatCnpj } from '../domain/declaracao.ts'
+import type { Broker, Issuer } from '../domain/records.ts'
 
 
 export async function loadCadastro(db: Db): Promise<{ issuers: Issuer[]; brokers: Broker[] }> {

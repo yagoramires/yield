@@ -1,5 +1,5 @@
-import { addMonths } from './money'
-import type { ISODate, Month } from './types'
+import { addMonths } from './money.ts'
+import type { ISODate, Month } from './types.ts'
 
 const iso = (t: number): ISODate => new Date(t).toISOString().slice(0, 10)
 const DAY = 86_400_000

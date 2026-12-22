@@ -1,6 +1,6 @@
-import type { Cents } from '../domain/types'
-import type { Db } from './client'
-import type { CryptoBalance, RfMove, RfPosition } from '../domain/records'
+import type { Cents } from '../domain/types.ts'
+import type { Db } from './db.ts'
+import type { CryptoBalance, RfMove, RfPosition } from '../domain/records.ts'
 
 
 export const loadRfMoves = (db: Db) =>

@@ -1,4 +1,4 @@
-import type { Cents, ISODate, Month } from './types'
+import type { Cents, ISODate, Month } from './types.ts'
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 

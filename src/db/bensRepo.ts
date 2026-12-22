@@ -1,5 +1,5 @@
-import type { Db } from './client'
-import type { Possession, Reminder } from '../domain/records'
+import type { Db } from './db.ts'
+import type { Possession, Reminder } from '../domain/records.ts'
 
 
 type Row = Omit<Possession, 'categoryIds' | 'reminders'> & { categoryIds: string; reminders: string }

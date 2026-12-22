@@ -1,4 +1,4 @@
-import type { Cents, ISODate, Month } from './types'
+import type { Cents, ISODate, Month } from './types.ts'
 
 // registros que o banco guarda e o domínio calcula; os repositórios (db/) só os leem e gravam
 export type AccountKind = 'conta' | 'cartao'

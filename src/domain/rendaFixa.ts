@@ -1,6 +1,6 @@
-import type { RfMove, RfPosition } from './records'
-import { addMonths, monthOf } from './money'
-import type { Cents, ISODate, Month } from './types'
+import type { RfMove, RfPosition } from './records.ts'
+import { addMonths, monthOf } from './money.ts'
+import type { Cents, ISODate, Month } from './types.ts'
 
 export interface RfHolding {
   key: string; name: string; issuer: string | null; indexer: string | null; maturity: ISODate | null; qty: number

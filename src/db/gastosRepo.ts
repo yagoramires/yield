@@ -1,6 +1,6 @@
-import type { ISODate } from '../domain/types'
-import type { Db } from './client'
-import type { Account, Category, CategoryRule, Txn } from '../domain/records'
+import type { ISODate } from '../domain/types.ts'
+import type { Db } from './db.ts'
+import type { Account, Category, CategoryRule, Txn } from '../domain/records.ts'
 
 export interface GastosData { accounts: Account[]; txns: Txn[]; categories: Category[]; rules: CategoryRule[]; overrides: Record<string, string> /* fingerprint → categoryId */; dismissed: string[] /* merchantKey */; pluggyItems: { itemId: string; label: string }[]; ownerNames: string[] /* variações do nome do titular, para Pix entre contas suas */; companyNames: string[] /* nome ou CNPJ da empresa do titular: o que ela paga é Receita */; ruleSuggestionsDismissed: string[] /* padrões que o usuário não quer virar regra */; canceledSubs: Record<string, ISODate> /* merchantKey → dia em que a pessoa marcou "cancelei" */ }
 

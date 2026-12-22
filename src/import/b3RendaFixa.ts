@@ -1,9 +1,9 @@
 import { utils, type WorkBook } from 'xlsx'
-import type { Issuer, RfMoveKind, RfPosition } from '../domain/records'
-import { formatCnpj } from '../domain/declaracao'
-import { normalizeTicker } from '../domain/ledger'
-import type { ISODate } from '../domain/types'
-import { parseBRDate, parseBRL } from './parse'
+import type { Issuer, RfMoveKind, RfPosition } from '../domain/records.ts'
+import { formatCnpj } from '../domain/declaracao.ts'
+import { normalizeTicker } from '../domain/ledger.ts'
+import type { ISODate } from '../domain/types.ts'
+import { parseBRDate, parseBRL } from './parse.ts'
 
 type Cell = string | number | boolean | null
 const text = (v: Cell | undefined) => (v == null ? '' : String(v).trim())

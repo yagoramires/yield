@@ -1,5 +1,5 @@
-import { monthOf, monthsBetween } from './money'
-import type { Cents, Month, Sale, Warning } from './types'
+import { monthOf, monthsBetween } from './money.ts'
+import type { Cents, Month, Sale, Warning } from './types.ts'
 
 export interface PotMonth {
   resultCents: Cents; exemptProfitCents: Cents; lossInCents: Cents /* ≤ 0, vindo do mês anterior */

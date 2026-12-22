@@ -1,7 +1,7 @@
-import type { Db } from '../db/client'
-import { saveQuoteDividends, saveSegment, upsertQuote, type QuoteDividends } from '../db/repo'
-import type { Cents } from '../domain/types'
-import { parseBRL } from '../import/parse'
+import type { Db } from '../db/db.ts'
+import { saveQuoteDividends, saveSegment, upsertQuote, type QuoteDividends } from '../db/repo.ts'
+import type { Cents } from '../domain/types.ts'
+import { parseBRL } from '../import/parse.ts'
 
 export const REFRESH_MS = 15 * 60 * 1000
 

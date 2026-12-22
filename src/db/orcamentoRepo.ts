@@ -1,6 +1,6 @@
-import type { Cents, Month } from '../domain/types'
-import type { Db } from './client'
-import type { BudgetLine, Goal, IncomeSource, PjConfig } from '../domain/records'
+import type { Cents, Month } from '../domain/types.ts'
+import type { Db } from './db.ts'
+import type { BudgetLine, Goal, IncomeSource, PjConfig } from '../domain/records.ts'
 
 export const DEFAULT_PJ: PjConfig = { proLaborePct: 28, irpjPct: 6, inssPct: 11, contabilidadeCents: 0, outrosCents: 0, dasCents: 0 }
 export interface OrcamentoData { months: Month[]; lines: BudgetLine[]; dismissed: { month: Month; key: string }[]; sources: IncomeSource[]; goals: Goal[]; fixedCategories: string[]; reservas: string[] /* destinos de investimento que são reserva (chave de investDest) */; reservaLinks: Record<string, string[]> /* reserva → investimentos da Pluggy ligados à mão */ }
