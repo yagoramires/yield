@@ -150,7 +150,7 @@ Checklist, na ordem:
 2. `npx -y supabase link --project-ref <ref>`, `npx -y supabase db push` e `npx -y supabase functions deploy data quotes binance pluggy-sync invite delete-account`.
 3. Configurar **SMTP próprio** (ex.: Resend) em Authentication › Emails. O SMTP embutido só entrega para membros do time do Supabase, com limite baixo por hora: convites e códigos não chegariam à família.
 4. Nos templates de e-mail **Magic Link**, **Invite user** e **Confirm signup**, incluir `{{ .Token }}` (o código de 6 dígitos) e usar os de `supabase/templates`; ou desligar o "Confirm email".
-5. Criar a **conta do gestor** em Authentication › Users › **Add user** (com o seu e-mail), **antes** de desligar o cadastro. Depois, marcar `profiles.is_gestor = true` para ela.
+5. Criar a **conta do gestor** em Authentication › Users › **Add user › Create new user** (com o seu e-mail e **Auto Confirm User** marcado; não use "Send invitation"), **antes** de desligar o cadastro. Depois, marcar `profiles.is_gestor = true` para ela.
 6. Em Authentication, **desligar o cadastro público** ("Allow new users to sign up").
 7. Em Authentication › URL Configuration: **Site URL** = o domínio da Vercel (ex.: `https://yield.vercel.app`) e o mesmo domínio em **Redirect URLs** (o link do convite e o Google voltam para ele).
 8. Ativar o **Google OAuth** (Authentication › Providers), com a callback do Supabase cadastrada no Google Cloud.
@@ -160,7 +160,7 @@ Checklist, na ordem:
 12. No GitHub (Settings › Secrets and variables › Actions › **Variables**), criar as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`: o build do app de mesa (Release) as embute. Sem elas o app abre só com o aviso "Configuração ausente".
 13. Antes do merge, criar a tag `v0.10.0-local` (última versão local).
 14. Importar os dados antigos com `scripts/import-local/import.ts`, **antes de conectar a Pluggy**: o script recusa um dono que já tem transações (a sincronização cria as dela). O `OWNER_ID` é o **User UID** da conta em Authentication › Users.
-15. Depois do deploy, testar o **Google com um convidado que ainda não confirmou** o e-mail, com o cadastro desligado: o login tem que cair na conta convidada (vinculação de identidade pelo mesmo e-mail), não em "cadastro fechado".
+15. Depois do deploy, testar o **Google com um convidado que ainda não entrou no app**, com o cadastro desligado: o login tem que cair na conta convidada (vinculação de identidade pelo mesmo e-mail), não em "cadastro fechado".
 16. Depois de 8 dias, conferir se o projeto Free não foi pausado por inatividade.
 
 ## Roadmap
