@@ -36,9 +36,16 @@ if (!force) {
 }
 
 const counts: Record<string, number> = {}
-for (const q of await buildImport(src)) {
-  const t = /^INSERT INTO public\.(\w+)/.exec(q)![1]
-  counts[t] = (counts[t] ?? 0) + Number(await rpc('yield_execute', q))
+try {
+  for (const q of await buildImport(src)) {
+    const t = /^INSERT INTO public\.(\w+)/.exec(q)![1]
+    counts[t] = (counts[t] ?? 0) + Number(await rpc('yield_execute', q))
+  }
+} catch (e) {
+  console.table(counts)
+  console.error(e)
+  console.error('Importação parcial: rode de novo com --force para continuar.')
+  process.exit(1)
 }
 console.table(counts)
 await src.close()

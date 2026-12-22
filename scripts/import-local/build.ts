@@ -26,7 +26,7 @@ export async function buildImport(src: Db): Promise<string[]> {
     const cols = Object.keys(rows[0])
     const conflict = UPSERT[t]
       ? ` ON CONFLICT (owner_id, ${UPSERT[t]}) DO UPDATE SET ${cols.filter(c => c !== UPSERT[t]).map(c => `${c} = excluded.${c}`).join(', ')}`
-      : ''
+      : ' ON CONFLICT DO NOTHING' // --force retoma um import parcial sem duplicar
     for (let i = 0; i < rows.length; i += BATCH) {
       const chunk = rows.slice(i, i + BATCH)
       const sql = `INSERT INTO public.${t} (${cols.join(', ')}) VALUES ${chunk.map(() => `(${cols.map(() => '?').join(', ')})`).join(', ')}${conflict}`
