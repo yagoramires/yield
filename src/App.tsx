@@ -33,7 +33,7 @@ const TITLES = Object.fromEntries(
 ) as Record<Route, string>
 
 export default function App() {
-  // abre na última tela usada; storage pode falhar (modo privado, dados limpos) e aí cai na Carteira
+  // abre na última tela usada; storage pode falhar (modo privado, dados limpos) e aí abre no Início
   const [route, setRoute] = useState<Route>(() => {
     try {
       const saved = localStorage.getItem('yield.route')

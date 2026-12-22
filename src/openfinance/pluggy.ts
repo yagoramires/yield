@@ -47,7 +47,7 @@ export function createPluggyClient(authFn: PluggyAuth, fetchFn: typeof fetch) {
     const signal = AbortSignal.timeout(30_000)
     try { return await call(signal) } catch (e) {
       if (e instanceof PluggyError) throw e
-      // o fetch da plugin-http rejeita com Error('Request cancelled') ou string do Rust: o sinal é a prova
+      // o fetch rejeita com TypeError (sem rede) ou AbortError/TimeoutError: o sinal é a prova
       const timedOut = signal.aborted || (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
       throw new PluggyError(timedOut ? 'A Pluggy não respondeu a tempo; tente de novo' : 'Sem conexão com a Pluggy', 'rede')
     }
