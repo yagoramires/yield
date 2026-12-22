@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
 import type { Route } from '../ui/routes'
+import { loadViewMode } from '../ui/mode'
 
 export interface ActingOwner {
   owner: string // de quem são os dados na tela: quem entrou ou a pessoa que o gestor abriu
@@ -28,6 +29,7 @@ export function ActingOwnerProvider({ self, selfName, children }: { self: string
   useEffect(() => {
     void supabase.from('profiles').select('id, name').then(({ data }) => setNames(new Map((data ?? []).map(p => [p.id as string, p.name as string]))))
   }, [self])
+  useEffect(() => { void loadViewMode(self) }, [self])
   useEffect(() => {
     void supabase.from('profiles').select('is_gestor').eq('id', self).maybeSingle().then(({ data, error }) => {
       if (error) console.error('Não foi possível ler se a conta é de gestor:', error.message) // sem a leitura, a tela Pessoas fica escondida

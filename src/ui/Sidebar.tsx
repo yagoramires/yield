@@ -1,15 +1,17 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { EyeToggle } from './HideValues'
 import { ThemeToggle } from './theme'
+import { ModeToggle, useViewMode } from './mode'
 import { useModules, useSidebarMini } from './prefs'
 import { SyncStatus } from './SyncStatus'
-import { ROUTES, type Route } from './routes'
+import { visibleRoutes, type Route } from './routes'
 import { useEffect, useRef } from 'react'
 import { useActingOwner } from '../cloud/actingOwner'
 
 export function Sidebar({ route, onNavigate, open = false }: { route: Route; onNavigate: (r: Route) => void; open?: boolean }) {
   const { enabled } = useModules()
   const { isGestor } = useActingOwner()
+  const mode = useViewMode()
   const { mini: saved, toggle } = useSidebarMini()
   const mini = saved && !open // o menu aberto no celular é sempre o completo
   // o botão muda de lugar ao recolher (é recriado): devolve o foco a ele para quem usa o teclado
@@ -22,8 +24,8 @@ export function Sidebar({ route, onNavigate, open = false }: { route: Route; onN
   return (
     <nav ref={nav} id="app-navigation" aria-label="Navegação principal" className={`sidebar${open ? ' is-open' : ''}${mini ? ' mini' : ''}`}>
       {/* aberto: yield. · tema · olho · recolher; recolhido (em coluna): y. · expandir · tema · olho — a ordem do Tab é a da tela */}
-      <div className="logo-row"><div className="logo">{mini ? 'y' : 'yield'}<b>.</b></div>{mini && collapse}<ThemeToggle /><EyeToggle />{!mini && collapse}</div>
-      {ROUTES.filter(g => enabled(g.module) && (!g.gestor || isGestor === true)).map(({ page, module, items }) => (
+      <div className="logo-row"><div className="logo">{mini ? 'y' : 'yield'}<b>.</b></div>{mini && collapse}<ThemeToggle /><ModeToggle /><EyeToggle />{!mini && collapse}</div>
+      {visibleRoutes(mode, isGestor === true).filter(g => enabled(g.module)).map(({ page, module, items }) => (
         <div key={page} style={{ display: 'contents' }}>
           <div className={items.some(i => i.route === route) ? 'group on' : 'group'} data-tour={module ? 'abas' : items[0]?.route === 'configuracoes' ? 'config' : undefined}>{page}</div>
           {items.map(({ route: r, label, disabled, icon: Icon }) => (

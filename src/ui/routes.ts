@@ -1,15 +1,16 @@
-import { BriefcaseBusiness, CalendarRange, Car, ChartLine, Coins, FileCheck2, FileText, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Tags, Users, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, House, CalendarRange, Car, ChartLine, Coins, FileCheck2, FileText, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Tags, Users, type LucideIcon } from 'lucide-react'
 
-export type Route = 'investimentos-resumo' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'orcamento' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'declaracao' | 'bens' | 'pessoas' | 'configuracoes'
+export type Route = 'inicio' | 'investimentos-resumo' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'orcamento' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'declaracao' | 'bens' | 'pessoas' | 'configuracoes'
 // módulo que a pessoa pode desligar em Configurações; Sistema fica sempre
 export type Module = 'gastos' | 'orcamento' | 'investimentos' | 'bens'
 
 export const ROUTES: {
-  page: 'Últimos gastos' | 'Orçamento mensal' | 'Investimentos' | 'Bens' | 'Acompanhamento' | 'Sistema'
+  page: 'Início' | 'Últimos gastos' | 'Orçamento mensal' | 'Investimentos' | 'Bens' | 'Acompanhamento' | 'Sistema'
   module: Module | null
   gestor?: true // só aparece para quem tem conta de gestor
   items: { route: Route | null; label: string; disabled: boolean; icon: LucideIcon }[]
 }[] = [
+  { page: 'Início', module: null, items: [{ route: 'inicio', label: 'Início', disabled: false, icon: House }] },
   { page: 'Orçamento mensal', module: 'orcamento', items: [{ route: 'orcamento', label: 'Mês atual', disabled: false, icon: CalendarRange }] },
   {
     page: 'Últimos gastos', module: 'gastos',
@@ -35,6 +36,15 @@ export const ROUTES: {
   { page: 'Acompanhamento', module: null, gestor: true, items: [{ route: 'pessoas', label: 'Pessoas', disabled: false, icon: Users }] },
   { page: 'Sistema', module: null, items: [{ route: 'configuracoes', label: 'Configurações', disabled: false, icon: Settings }] },
 ]
+
+export const SIMPLE_ROUTES: Route[] = ['inicio', 'lancamentos', 'orcamento', 'assinaturas', 'configuracoes']
+
+/** Menu do modo: o simples guarda só as telas de SIMPLE_ROUTES; Pessoas aparece para gestor nos dois (e só para ele). */
+export const visibleRoutes = (mode: 'simples' | 'avancado', isGestor: boolean): typeof ROUTES =>
+  ROUTES.flatMap(g => {
+    const items = g.items.filter(i => (i.route === 'pessoas' ? isGestor : mode === 'avancado' || (i.route !== null && SIMPLE_ROUTES.includes(i.route))))
+    return items.length ? [{ ...g, items }] : []
+  })
 
 export const MODULES: { key: Module; label: string; hint: string }[] = [
   { key: 'orcamento', label: 'Orçamento mensal', hint: 'ganhos, custos, metas e reserva' },

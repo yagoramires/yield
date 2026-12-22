@@ -1,4 +1,6 @@
-import { gestorOnly, moduleOf, ROUTES } from './routes'
+import { gestorOnly, moduleOf, ROUTES, SIMPLE_ROUTES, visibleRoutes } from './routes'
+
+const routesOf = (g: ReturnType<typeof visibleRoutes>) => g.flatMap(p => p.items.map(i => i.route))
 
 test('todas as subseções estão ativas, inclusive o Mês atual do orçamento', () => {
   const inv = ROUTES.find(p => p.page === 'Investimentos')!
@@ -21,4 +23,14 @@ test('cada tela pertence a um módulo; Configurações a nenhum (fica sempre)', 
 
 it('Pessoas é só do gestor', () => {
   expect([gestorOnly('pessoas'), gestorOnly('configuracoes'), gestorOnly('orcamento')]).toEqual([true, false, false])
+})
+
+test('modo simples mostra só os 5 itens; avançado não tem assistente; gestor vê Pessoas nos dois', () => {
+  expect(routesOf(visibleRoutes('simples', false)).sort()).toEqual([...SIMPLE_ROUTES].sort())
+  expect(SIMPLE_ROUTES).toEqual(['inicio', 'lancamentos', 'orcamento', 'assinaturas', 'configuracoes'])
+  expect(routesOf(visibleRoutes('avancado', false))).not.toContain('assistente')
+  expect(routesOf(visibleRoutes('avancado', false))).not.toContain('pessoas')
+  expect(routesOf(visibleRoutes('simples', true))).toContain('pessoas')
+  expect(routesOf(visibleRoutes('avancado', true))).toContain('pessoas')
+  expect(routesOf(ROUTES)[0]).toBe('inicio')
 })
