@@ -5,8 +5,11 @@ export function editedByLabel(updatedBy: string | null, owner: string, names: Ma
   return `editado por ${names.get(updatedBy) ?? 'gestor'}`
 }
 
-export function EditedBy({ updatedBy }: { updatedBy?: string | null }) {
+// `info` (mesmo vazio): modo linha .d2 do Orçamento, que só aparece se houver texto ou selo; sem ele, um trecho solto ("· selo") para a linha de Lançamentos
+export function EditedBy({ updatedBy, info }: { updatedBy?: string | null; info?: string }) {
   const { owner, names } = useActingOwner()
   const label = editedByLabel(updatedBy ?? null, owner, names)
-  return label ? <span className="muted">· {label}</span> : null
+  if (info === undefined) return label ? <span className="muted">· {label}</span> : null
+  const text = [info, label].filter(Boolean).join(' · ')
+  return text ? <div className="d2">{text}</div> : null
 }

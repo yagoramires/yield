@@ -244,7 +244,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings }: { onOpenGastos(): vo
   )
   const nameCell = (l: BudgetLine, sub: (string | null | false | undefined)[]) => {
     const info = sub.filter(Boolean).join(' · ')
-    return <td><div className="nm" title={l.name}><span>{shown(l)}</span>{actions(l)}</div><div className="d2">{info}<EditedBy updatedBy={l.updatedBy} /></div></td>
+    return <td><div className="nm" title={l.name}><span>{shown(l)}</span>{actions(l)}</div><EditedBy updatedBy={l.updatedBy} info={info} /></td>
   }
 
   const block = (at: At, title: string, ls: BudgetLine[], value: ReactNode, row: (l: BudgetLine) => ReactNode, opts: { empty: string; add?: () => void; hint?: ReactNode; extra?: ReactNode; after?: ReactNode /* depois das linhas */; goal?: { real: number; goal: number } }) => {

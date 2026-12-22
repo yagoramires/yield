@@ -97,7 +97,8 @@ export function pluggySyncHandler(sql: postgres.Sql, fetchFn: typeof fetch) {
     }
 
     // shortcut: com refresh a Pluggy pode levar até 90 s relendo os bancos, perto do limite de ~150 s da função no Free; upgrade se estourar.
-    const r = await locked(owner, () => syncPluggy(pgDb(sql, owner, user.id), pluggyAuth(owner), fetchFn, today(), undefined, { refresh: body.refresh === true }))
+    // escrita do sistema (uid null), como no cron: sincronizar não é editar, e com o uid do gestor o selo "editado por" marcaria todas as linhas sincronizadas
+    const r = await locked(owner, () => syncPluggy(pgDb(sql, owner, null), pluggyAuth(owner), fetchFn, today(), undefined, { refresh: body.refresh === true }))
     return r ? reply(200, JSON.stringify([r])) : fail(409, BUSY)
   })
 }

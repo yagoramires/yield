@@ -165,4 +165,17 @@ Deno.test('servida: dono sem bancos roda a sync (carrega sync.ts no edge-runtime
   assertEquals(await r.json(), [{ accounts: 0, inserted: 0, removed: 0, errors: [], investments: [], items: [] }])
 })
 
+Deno.test('gestor com vínculo ativo sincroniza: as linhas sincronizadas ficam com updated_by nulo (sync não é edição)', async () => {
+  const G = await user()
+  const l = await admin.from('links').insert({ user_id: M.id, gestor_id: G.id, status: 'active' })
+  if (l.error) throw l.error
+  const r = await pluggySyncHandler(sql, fakePluggy().fn)(post({ owner: M.id }, G.jwt))
+  assertEquals(r.status, 200)
+  await r.body?.cancel()
+  const { data, error } = await admin.from('transactions').select('updated_by').eq('owner_id', M.id)
+  if (error) throw error
+  assert(data.length > 0)
+  assertEquals(data.map(t => t.updated_by), data.map(() => null))
+})
+
 Deno.test({ name: 'fecha o pool', sanitizeResources: false, fn: () => sql.end() })
