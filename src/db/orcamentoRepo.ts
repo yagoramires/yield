@@ -15,7 +15,7 @@ export async function loadOrcamento(db: Db): Promise<OrcamentoData> {
   const [months, lines, dismissed, sources, goals, fixas, reservas, links] = await Promise.all([
     db.select<{ month: Month }>('SELECT month FROM budget_months ORDER BY month'),
     db.select<BudgetLine>(`SELECT id, month, kind, name, amount_cents AS "amountCents", recurring, position, category_id AS "categoryId",
-      installment_current AS "installmentCurrent", installment_total AS "installmentTotal", source_id AS "sourceId", source_key AS "sourceKey", grupo
+      installment_current AS "installmentCurrent", installment_total AS "installmentTotal", source_id AS "sourceId", source_key AS "sourceKey", grupo, updated_by AS "updatedBy"
       FROM budget_lines ORDER BY month, position`),
     db.select<{ month: Month; key: string }>('SELECT month, key FROM budget_dismissals ORDER BY month, key'),
     db.select<IncomeSource>(`SELECT id, name, kind, gross_cents AS "grossCents", pro_labore_pct AS "proLaborePct", irpj_pct AS "irpjPct", inss_pct AS "inssPct",

@@ -11,6 +11,7 @@ import { reservaInvestments } from '../domain/bancoInvest'
 import { ago } from '../ui/SyncStatus'
 import { suggestForMonth, type Suggestion } from '../domain/sugestoes'
 import type { Month } from '../domain/types'
+import { EditedBy } from '../ui/EditedBy'
 import { todayISO, useData } from '../state/DataProvider'
 import { monthProgress, pace, validateLine } from './orcamento/build'
 import { Metas } from './orcamento/Metas'
@@ -243,7 +244,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings }: { onOpenGastos(): vo
   )
   const nameCell = (l: BudgetLine, sub: (string | null | false | undefined)[]) => {
     const info = sub.filter(Boolean).join(' · ')
-    return <td><div className="nm" title={l.name}><span>{shown(l)}</span>{actions(l)}</div>{info && <div className="d2">{info}</div>}</td>
+    return <td><div className="nm" title={l.name}><span>{shown(l)}</span>{actions(l)}</div><div className="d2">{info}<EditedBy updatedBy={l.updatedBy} /></div></td>
   }
 
   const block = (at: At, title: string, ls: BudgetLine[], value: ReactNode, row: (l: BudgetLine) => ReactNode, opts: { empty: string; add?: () => void; hint?: ReactNode; extra?: ReactNode; after?: ReactNode /* depois das linhas */; goal?: { real: number; goal: number } }) => {

@@ -106,6 +106,7 @@ describe('migração', () => {
       INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, source_id) VALUES ('l1', '2026-01', 'entrada', 'Salário', 879200, 1, 0, 's1')`)
     d.close()
     const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
     const o = await loadOrcamento(migrado)
     expect(o.lines[0].sourceId).toBe('s1')
     expect(o.sources[0]).toEqual({ id: 's1', name: 'Empresa Exemplo', kind: 'pj', grossCents: 1000000, proLaborePct: 28, irpjPct: 6, inssPct: 11, contabilidadeCents: 30000, outrosCents: 0, dasCents: 0, netCents: null, sourceKey: 'k1', dependents: 0 })
@@ -122,6 +123,7 @@ describe('migração', () => {
       INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, source_id) VALUES ('l1', '2026-01', 'entrada', 'Salário', 900000, 1, 0, 's1')`)
     d.close()
     const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
     const o = await loadOrcamento(migrado)
     expect(o.lines[0].sourceId).toBe('s1')
     expect(o.sources[0]).toMatchObject({ id: 's1', kind: 'pj', grossCents: 1000000, dependents: 0 })
@@ -135,6 +137,7 @@ describe('migração', () => {
     d.exec("INSERT INTO meta (key, value) VALUES ('orcamento.pj', '{}'); INSERT INTO budget_months VALUES ('2026-01'); INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, pj_gross_cents) VALUES ('l', '2026-01', 'entrada', 'R', 99, 1, 0, 5)")
     d.close()
     const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
     expect(await migrado.select("SELECT 1 FROM meta WHERE key = 'orcamento.pj'")).toEqual([])
     expect((await loadOrcamento(migrado)).lines[0]).toMatchObject({ amountCents: 99, sourceId: null })
@@ -145,6 +148,7 @@ describe('migração', () => {
     for (const f of ['001_init.sql', '002_gastos.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.close()
     const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
     expect((await loadOrcamento(migrado)).months).toEqual([])
   })
@@ -168,6 +172,7 @@ describe('migração', () => {
       ('f', '2026-01', 'saida', 'Avulso', 1, 1, 8, NULL, NULL, NULL, NULL)`)
     d.close()
     const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
     // a 015 leva o teto do mês com lançamento (v) e a meta (m) para budget_goals; sem lançamento (fevereiro) o teto vira custo à mão;
     // nos meses planejados depois, a meta que sumiu fica desligada em vez de voltar
     const o = await loadOrcamento(migrado)

@@ -5,6 +5,7 @@ import { pluggyCategoryId } from '../domain/categoriasPluggy'
 import { monthTotals, normalizeDescription } from '../domain/gastos'
 import { companyCreditHints, ownerMention } from '../domain/transferencias'
 import { formatBRL, formatCents } from '../domain/money'
+import { EditedBy } from '../ui/EditedBy'
 import { useData } from '../state/DataProvider'
 import { CategoryIcon } from '../ui/CategoryIcon'
 import { categoryStrip, cleanDescription, filterTxns, groupByDay, ruleFor, shortAccountLabel, suggestRulePattern } from './lancamentos/build'
@@ -80,6 +81,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
           <div className="lsub">
             <button className={`catlink ${c ? '' : 'none'}`} aria-expanded={picking === t.id} aria-label={`Categoria de ${name}: ${c?.name ?? 'sem categoria'}`} onClick={() => open(picking === t.id ? null : t.id)}>{c?.name ?? 'Escolher categoria'}</button>
             {meta.filter(Boolean).map((m, i) => <span key={i}>· {m}</span>)}
+            <EditedBy updatedBy={t.updatedBy} />
           </div>
         </div>
         <div className={`lval ${t.amountCents > 0 ? 'up' : ''}`}>{signed(t.amountCents)}</div>

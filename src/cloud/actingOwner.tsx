@@ -6,6 +6,7 @@ export interface ActingOwner {
   owner: string // de quem são os dados na tela: quem entrou ou a pessoa que o gestor abriu
   ownerName: string
   isSelf: boolean
+  names: Map<string, string> // id → nome dos perfis que posso ler (o gestor, para o selo "editado por")
   isGestor: boolean | null // quem entrou tem conta de gestor (mostra a tela Pessoas); null: ainda lendo
   actAs(owner: string, name: string): void
   back(): void
@@ -23,6 +24,10 @@ export function useActingOwner(): ActingOwner {
 export function ActingOwnerProvider({ self, selfName, children }: { self: string; selfName: string; children: ReactNode }) {
   const [other, setOther] = useState<{ owner: string; name: string } | null>(null)
   const [isGestor, setIsGestor] = useState<boolean | null>(null)
+  const [names, setNames] = useState(() => new Map<string, string>())
+  useEffect(() => {
+    void supabase.from('profiles').select('id, name').then(({ data }) => setNames(new Map((data ?? []).map(p => [p.id as string, p.name as string]))))
+  }, [self])
   useEffect(() => {
     void supabase.from('profiles').select('is_gestor').eq('id', self).maybeSingle().then(({ data, error }) => {
       if (error) console.error('Não foi possível ler se a conta é de gestor:', error.message) // sem a leitura, a tela Pessoas fica escondida
@@ -30,10 +35,10 @@ export function ActingOwnerProvider({ self, selfName, children }: { self: string
     })
   }, [self])
   const value = useMemo<ActingOwner>(() => ({
-    owner: other?.owner ?? self, ownerName: other?.name ?? selfName, isSelf: !other, isGestor,
+    owner: other?.owner ?? self, ownerName: other?.name ?? selfName, isSelf: !other, isGestor, names,
     actAs: (owner, name) => setOther(owner === self ? null : { owner, name }),
     back: () => setOther(null),
-  }), [other, self, selfName, isGestor])
+  }), [other, self, selfName, isGestor, names])
   return <ActingOwnerContext.Provider value={value}>{children}</ActingOwnerContext.Provider>
 }
 
