@@ -15,7 +15,7 @@ import { Orcamento } from './pages/Orcamento'
 import { Bens } from './pages/Bens'
 import { Pessoas } from './pages/Pessoas'
 import { openOn, useActingOwner, ViewingAs } from './cloud/actingOwner'
-import { gestorOnly, moduleOf, ROUTES, visibleRoutes, type Route } from './ui/routes'
+import { ROUTES, routeAfterLoad, type Route } from './ui/routes'
 import { useModules } from './ui/prefs'
 import { EyeToggle, useHideValues } from './ui/HideValues'
 import { ThemeToggle } from './ui/theme'
@@ -35,23 +35,18 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => {
     try {
       const saved = localStorage.getItem('yield.route')
-      return ROUTES.some(g => g.items.some(i => i.route === saved && !i.disabled)) ? (saved as Route) : 'carteira'
-    } catch { return 'carteira' }
+      return ROUTES.some(g => g.items.some(i => i.route === saved && !i.disabled)) ? (saved as Route) : 'inicio'
+    } catch { return 'inicio' }
   })
   useEffect(() => { try { localStorage.setItem('yield.route', route) } catch { /* sem storage, só não lembra */ } }, [route])
-  // módulo desligado em Configurações: a tela dele sai do menu e o app vai para a primeira tela de um módulo ligado
-  const { enabled } = useModules()
   const { actAs, isGestor } = useActingOwner()
   const mode = useViewMode()
-  // Pessoas (guardada como última tela) some para quem não é gestor; null: ainda lendo, não manda embora quem é
+  // tela que o menu não tem (módulo desligado, modo simples, Pessoas sem ser gestor): vai para a primeira do menu; sem saber modo/gestor, fica
+  const { enabled } = useModules()
   useEffect(() => {
-    if (!enabled(moduleOf(route)) || (gestorOnly(route) && isGestor === false)) setRoute(ROUTES.find(g => g.module && enabled(g.module))?.items[0].route ?? 'configuracoes')
-  }, [route, enabled, isGestor])
-  // trocou para o modo simples numa tela que ele não tem: vai para a primeira do menu
-  useEffect(() => {
-    const items = visibleRoutes(mode, isGestor === true).filter(g => enabled(g.module)).flatMap(g => g.items)
-    if (items.length && !items.some(i => i.route === route)) setRoute(items[0].route ?? 'configuracoes')
-  }, [mode, route, enabled, isGestor])
+    const to = routeAfterLoad(route, mode, isGestor, enabled)
+    if (to) setRoute(to)
+  }, [route, mode, enabled, isGestor])
   const [provMonth, setProvMonth] = useState('') // mês clicado no Resumo, para Proventos abrir filtrado
   const [carteiraClass, setCarteiraClass] = useState<string | null>(null) // classe clicada no Resumo, para a Carteira abrir nela
   const [settingsAt, setSettingsAt] = useState<SectionId>() // seção pedida por um link "Configurações" de outra tela

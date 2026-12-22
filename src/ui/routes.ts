@@ -56,3 +56,11 @@ export const MODULES: { key: Module; label: string; hint: string }[] = [
 export const moduleOf = (r: Route): Module | null => ROUTES.find(g => g.items.some(i => i.route === r))?.module ?? null
 
 export const gestorOnly = (r: Route): boolean => ROUTES.some(g => g.gestor && g.items.some(i => i.route === r))
+
+/** Para onde mandar quem está numa tela que o menu não tem (módulo desligado, modo, gestor). null: fica. Modo ou gestor ainda desconhecidos não tiram ninguém da tela. */
+export function routeAfterLoad(route: Route, mode: 'simples' | 'avancado' | null, isGestor: boolean | null, enabled: (m: Module | null) => boolean): Route | null {
+  const menu = visibleRoutes(mode ?? 'avancado', isGestor === true).filter(g => enabled(g.module)).flatMap(g => g.items)
+  const pending = gestorOnly(route) && isGestor === null // ainda lendo se é gestor: não manda embora
+  if (pending ? enabled(moduleOf(route)) : menu.some(i => i.route === route)) return null
+  return menu[0]?.route ?? 'configuracoes'
+}

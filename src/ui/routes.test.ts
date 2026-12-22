@@ -1,4 +1,4 @@
-import { gestorOnly, moduleOf, ROUTES, SIMPLE_ROUTES, visibleRoutes } from './routes'
+import { gestorOnly, moduleOf, ROUTES, SIMPLE_ROUTES, routeAfterLoad, visibleRoutes } from './routes'
 
 const routesOf = (g: ReturnType<typeof visibleRoutes>) => g.flatMap(p => p.items.map(i => i.route))
 
@@ -33,4 +33,16 @@ test('modo simples mostra só os 5 itens; avançado não tem assistente; gestor 
   expect(routesOf(visibleRoutes('simples', true))).toContain('pessoas')
   expect(routesOf(visibleRoutes('avancado', true))).toContain('pessoas')
   expect(routesOf(ROUTES)[0]).toBe('inicio')
+})
+
+test('redirecionamento só depois de saber modo e gestor', () => {
+  const on = () => true
+  expect(routeAfterLoad('bens', null, true, on)).toBeNull()
+  expect(routeAfterLoad('bens', 'avancado', false, on)).toBeNull()
+  expect(routeAfterLoad('bens', 'simples', false, on)).toBe('inicio')
+  expect(routeAfterLoad('pessoas', 'avancado', null, on)).toBeNull()
+  expect(routeAfterLoad('pessoas', 'simples', null, on)).toBeNull()
+  expect(routeAfterLoad('pessoas', 'avancado', false, on)).toBe('inicio')
+  expect(routeAfterLoad('pessoas', 'avancado', true, on)).toBeNull()
+  expect(routeAfterLoad('carteira', 'avancado', true, m => m !== 'investimentos')).toBe('inicio')
 })
