@@ -14,13 +14,13 @@ const linksOf = (r: Record<string, string | string[]>) => Object.fromEntries(Obj
 export async function loadOrcamento(db: Db): Promise<OrcamentoData> {
   const [months, lines, dismissed, sources, goals, fixas, reservas, links] = await Promise.all([
     db.select<{ month: Month }>('SELECT month FROM budget_months ORDER BY month'),
-    db.select<BudgetLine>(`SELECT id, month, kind, name, amount_cents AS amountCents, recurring, position, category_id AS categoryId,
-      installment_current AS installmentCurrent, installment_total AS installmentTotal, source_id AS sourceId, source_key AS sourceKey, grupo
+    db.select<BudgetLine>(`SELECT id, month, kind, name, amount_cents AS "amountCents", recurring, position, category_id AS "categoryId",
+      installment_current AS "installmentCurrent", installment_total AS "installmentTotal", source_id AS "sourceId", source_key AS "sourceKey", grupo
       FROM budget_lines ORDER BY month, position`),
     db.select<{ month: Month; key: string }>('SELECT month, key FROM budget_dismissals ORDER BY month, key'),
-    db.select<IncomeSource>(`SELECT id, name, kind, gross_cents AS grossCents, pro_labore_pct AS proLaborePct, irpj_pct AS irpjPct, inss_pct AS inssPct,
-      contabilidade_cents AS contabilidadeCents, outros_cents AS outrosCents, das_cents AS dasCents, net_cents AS netCents, source_key AS sourceKey, dependents FROM income_sources ORDER BY name`),
-    db.select<Goal>('SELECT month, key, amount_cents AS amountCents FROM budget_goals ORDER BY month, key'),
+    db.select<IncomeSource>(`SELECT id, name, kind, gross_cents AS "grossCents", pro_labore_pct AS "proLaborePct", irpj_pct AS "irpjPct", inss_pct AS "inssPct",
+      contabilidade_cents AS "contabilidadeCents", outros_cents AS "outrosCents", das_cents AS "dasCents", net_cents AS "netCents", source_key AS "sourceKey", dependents FROM income_sources ORDER BY name`),
+    db.select<Goal>('SELECT month, key, amount_cents AS "amountCents" FROM budget_goals ORDER BY month, key'),
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'orcamento.fixas'"),
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'orcamento.reservas'"),
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'orcamento.reservaLinks'"),
@@ -35,7 +35,7 @@ const insertLine = (db: Db, id: string, l: Omit<BudgetLine, 'id'>) => db.execute
 )
 
 export async function createMonth(db: Db, month: Month, lines: Omit<BudgetLine, 'id' | 'month'>[]): Promise<'criado' | 'ja-existe'> {
-  const r = await db.execute('INSERT OR IGNORE INTO budget_months (month) VALUES (?)', [month])
+  const r = await db.execute('INSERT INTO budget_months (month) VALUES (?) ON CONFLICT DO NOTHING', [month])
   if (!r.rowsAffected) return 'ja-existe'
   try {
     for (const l of lines) await insertLine(db, crypto.randomUUID(), { ...l, month })
@@ -70,7 +70,7 @@ export async function saveLine(db: Db, line: Omit<BudgetLine, 'id'> & { id?: str
     )
     return line.id
   }
-  await db.execute('INSERT OR IGNORE INTO budget_months (month) VALUES (?)', [line.month])
+  await db.execute('INSERT INTO budget_months (month) VALUES (?) ON CONFLICT DO NOTHING', [line.month])
   const [{ next }] = await db.select<{ next: number }>('SELECT COALESCE(MAX(position) + 1, 0) AS next FROM budget_lines WHERE month = ?', [line.month])
   const id = crypto.randomUUID()
   await insertLine(db, id, { ...line, position: next })
@@ -82,24 +82,24 @@ export async function deleteLine(db: Db, id: string): Promise<void> {
 }
 
 export async function saveReservaLinks(db: Db, links: Record<string, string[]>): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.reservaLinks', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [JSON.stringify(links)])
+  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.reservaLinks', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(links)])
 }
 
 export async function saveReservas(db: Db, keys: string[]): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.reservas', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [JSON.stringify(keys)])
+  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.reservas', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(keys)])
 }
 
 export async function saveFixedCategories(db: Db, ids: string[]): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.fixas', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [JSON.stringify(ids)])
+  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.fixas', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(ids)])
 }
 
 /** Grava as mudanças de meta valendo a partir de `month`; os meses anteriores continuam com o que tinham. */
 export async function saveGoals(db: Db, month: Month, changes: { key: string; amountCents: Cents | null }[]): Promise<void> {
-  for (const c of changes) await db.execute('INSERT OR REPLACE INTO budget_goals (month, key, amount_cents) VALUES (?, ?, ?)', [month, c.key, c.amountCents])
+  for (const c of changes) await db.execute('INSERT INTO budget_goals (month, key, amount_cents) VALUES (?, ?, ?) ON CONFLICT (owner_id, month, key) DO UPDATE SET amount_cents = excluded.amount_cents', [month, c.key, c.amountCents])
 }
 
 export async function dismissSuggestion(db: Db, month: Month, key: string): Promise<void> {
-  await db.execute('INSERT OR IGNORE INTO budget_dismissals (month, key) VALUES (?, ?)', [month, key])
+  await db.execute('INSERT INTO budget_dismissals (month, key) VALUES (?, ?) ON CONFLICT DO NOTHING', [month, key])
 }
 
 export async function saveSource(db: Db, s: Omit<IncomeSource, 'id'> & { id?: string }): Promise<string> {

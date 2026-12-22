@@ -37,6 +37,9 @@ const template = () => base ??= (async () => {
   return pg
 })()
 
+// a produção roda com pg_safeupdate: UPDATE/DELETE sem WHERE falha
+const SEM_WHERE = /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:UPDATE|DELETE)\b/i
+
 /** Postgres em memória com o schema do Supabase. Cada chamada passa pelas RPCs como a Edge Function: RLS e grants valem. */
 export async function createTestDb(owner = TEST_OWNER): Promise<Db> {
   const pg = await (await template()).clone()
@@ -50,7 +53,10 @@ export async function createTestDb(owner = TEST_OWNER): Promise<Db> {
   })
   return {
     select: <T>(sql: string, params?: unknown[]) => rpc<T[]>('yield_select', sql, params),
-    execute: async (sql, params) => ({ rowsAffected: await rpc<number>('yield_execute', sql, params) }),
+    execute: async (sql, params) => {
+      if (SEM_WHERE.test(sql) && !/\bWHERE\b/i.test(sql)) throw new Error('UPDATE/DELETE sem WHERE (pg_safeupdate)')
+      return { rowsAffected: await rpc<number>('yield_execute', sql, params) }
+    },
     close: () => pg.close(),
   }
 }

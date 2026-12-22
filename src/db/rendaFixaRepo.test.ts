@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { loadAll, saveManualAsset } from './repo'
 import { saveComputedCryptoCosts, saveCryptoBalances, setCryptoCost, upsertRfMoves, upsertRfPositions } from './rendaFixaRepo'
 import type { RfMove, RfPosition } from '../domain/records'
-import { createTestDb, tmpPath } from './testDb'
+import { createLegacySqliteDb, createTestDb, tmpPath } from './testDb'
 
 const move = (over: Partial<Omit<RfMove, 'id'>> = {}): Omit<RfMove, 'id'> => ({
   key: 'td:tesouro prefixado 2099', product: 'Tesouro Prefixado 2099', date: '2026-01-10', kind: 'aplicacao', qty: 1, valueCents: 100000, sourceKey: 'b3rf:a', ...over,
@@ -80,7 +80,7 @@ describe('migração 009', () => {
     for (const f of ['001_init', '002_gastos', '003_orcamento', '004_fontes_renda', '005_categoria_pluggy', '006_categoria_visual', '007_fonte_clt', '008_cadastro_ir']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}.sql`, import.meta.url), 'utf8'))
     d.exec("INSERT INTO manual_assets (id, name, asset_class, quote_symbol, quantity, updated_at, source_key) VALUES ('m1', 'BTC à mão', 'cripto', 'BTC-BRL', 0.1, '2026-01-01', 'k1')")
     d.close()
-    const migrado = await createTestDb(path)
+    const migrado = await createLegacySqliteDb(path)
     expect((await loadAll(migrado)).manualAssets).toEqual([{ id: 'm1', name: 'BTC à mão', assetClass: 'cripto', currency: 'BRL', costCents: null, quoteSymbol: 'BTC-BRL', quantity: 0.1, valueCents: null, updatedAt: '2026-01-01', sourceKey: 'k1' }])
   })
 })
@@ -101,7 +101,7 @@ describe('migração 012', () => {
     for (const f of ['001_init', '002_gastos', '003_orcamento', '004_fontes_renda', '005_categoria_pluggy', '006_categoria_visual', '007_fonte_clt', '008_cadastro_ir', '009_renda_fixa_cripto', '010_aportado_manual', '011_etf_renda_fixa']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}.sql`, import.meta.url), 'utf8'))
     d.exec("INSERT INTO crypto_balances (asset, qty, cost_cents, fetched_at) VALUES ('BTC', 0.1, 5000, '2026-01-01'), ('ETH', 1, NULL, '2026-01-01')")
     d.close()
-    const migrado = await createTestDb(path)
+    const migrado = await createLegacySqliteDb(path)
     expect((await loadAll(migrado)).cryptoBalances.map(c => [c.asset, c.costManual, c.costPartial])).toEqual([['BTC', 1, 0], ['ETH', 0, 0]])
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
   })

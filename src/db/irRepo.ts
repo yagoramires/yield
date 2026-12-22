@@ -18,16 +18,16 @@ const clean = (name: string) => {
 }
 
 export async function saveIssuer(db: Db, i: Issuer): Promise<void> {
-  await db.execute('INSERT OR REPLACE INTO issuers (ticker, name, cnpj) VALUES (?, ?, ?)', [i.ticker.trim().toUpperCase(), clean(i.name), formatCnpj(i.cnpj)])
+  await db.execute('INSERT INTO issuers (ticker, name, cnpj) VALUES (?, ?, ?) ON CONFLICT (owner_id, ticker) DO UPDATE SET name = excluded.name, cnpj = excluded.cnpj', [i.ticker.trim().toUpperCase(), clean(i.name), formatCnpj(i.cnpj)])
 }
 
 export async function saveBroker(db: Db, b: Broker): Promise<void> {
-  await db.execute('INSERT OR REPLACE INTO brokers (code, name, cnpj) VALUES (?, ?, ?)', [b.code, clean(b.name), formatCnpj(b.cnpj)])
+  await db.execute('INSERT INTO brokers (code, name, cnpj) VALUES (?, ?, ?) ON CONFLICT (owner_id, code) DO UPDATE SET name = excluded.name, cnpj = excluded.cnpj', [b.code, clean(b.name), formatCnpj(b.cnpj)])
 }
 
 /** Só acrescenta: quem já está cadastrado (inclusive editado à mão) fica como está. Devolve quantos entraram. */
 export async function addIssuers(db: Db, issuers: Issuer[]): Promise<number> {
   let n = 0
-  for (const i of issuers) n += (await db.execute('INSERT OR IGNORE INTO issuers (ticker, name, cnpj) VALUES (?, ?, ?)', [i.ticker, i.name, i.cnpj])).rowsAffected
+  for (const i of issuers) n += (await db.execute('INSERT INTO issuers (ticker, name, cnpj) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', [i.ticker, i.name, i.cnpj])).rowsAffected
   return n
 }
