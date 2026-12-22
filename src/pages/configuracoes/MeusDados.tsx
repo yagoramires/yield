@@ -26,7 +26,7 @@ export function MeusDados() {
       a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' }))
       a.download = exportName()
       a.click()
-      URL.revokeObjectURL(a.href)
+      setTimeout(() => URL.revokeObjectURL(a.href), 0) // revogar na hora pode cancelar o download em alguns navegadores
     } catch { setError('Não foi possível baixar os dados. Tente de novo.') } finally { setBusy(null) }
   }
   async function remove() {
