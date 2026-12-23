@@ -10,12 +10,19 @@ import { pgDb } from '../_shared/pgDb.ts'
 const today = () => new Date(Date.now() + BRT_OFFSET_MIN * 60_000).toISOString().slice(0, 10)
 
 const sha = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
-/** O token é a chave service_role da função? Compara os hashes: o tempo da comparação não revela a chave. */
-async function isService(jwt: string): Promise<boolean> {
-  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-  if (!key || !jwt) return false
-  const [a, b] = await Promise.all([sha(jwt), sha(key)])
-  return a.every((x, i) => x === b[i])
+/** O token é a chave service_role? Aceita a do ambiente da função ou a que o cron lê do Vault
+ * (no Supabase hospedado o ambiente pode trazer a chave nova sb_secret_, e o cron manda a JWT legada).
+ * Compara os hashes: o tempo da comparação não revela a chave. */
+async function isService(sql: postgres.Sql, jwt: string): Promise<boolean> {
+  if (!jwt) return false
+  const [row] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'service_role_key'`
+  const keys = [Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), row?.decrypted_secret].filter((k): k is string => !!k)
+  const a = await sha(jwt)
+  for (const k of keys) {
+    const b = await sha(k)
+    if (a.every((x, i) => x === b[i])) return true
+  }
+  return false
 }
 
 export function pluggySyncHandler(sql: postgres.Sql, fetchFn: typeof fetch) {
@@ -55,7 +62,7 @@ export function pluggySyncHandler(sql: postgres.Sql, fetchFn: typeof fetch) {
     const jwt = bearer(req)
 
     if (body.all === true) {
-      if (!(await isService(jwt))) return fail(403, 'só o cron')
+      if (!(await isService(sql, jwt))) return fail(403, 'só o cron')
       const owners = await sql<{ owner: string }[]>`select substr(name, 8) as owner from vault.secrets where name like 'pluggy:%' order by name`
       // shortcut: um dono por vez numa chamada só; a Edge Function do plano Free para em ~150 s, então com muitos donos
       // (ou bancos lentos) os últimos ficam sem sync naquele dia; upgrade: o cron chamar a função por dono (ou em lotes).
