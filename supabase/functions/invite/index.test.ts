@@ -72,7 +72,7 @@ Deno.test('gestor convida e-mail novo: conta criada com o nome, vínculo pendent
   assertEquals(id, await userId(email))
   assertEquals(await linkOf(id), { gestor_id: G.id, status: 'pending' })
   assertEquals((await admin.from('profiles').select('name').eq('id', id).single()).data, { name: 'Mãe' })
-  assert((await mail(email, 'Convite para o Yield')).includes('Olá, Mãe.'))
+  assert((await mail(email, 'Convite para o yield')).includes('Olá, Mãe.'))
 })
 
 Deno.test('pessoa já acompanhada: 409 com o texto, e o vínculo de antes fica', async () => {
@@ -101,13 +101,13 @@ Deno.test('fluxo: convite, código do e-mail, aceite e desvínculo tiram o acess
   const r = await invite(G, { email, name: 'Mãe' })
   assertEquals(r.status, 200)
   const id = (await r.json()).user_id
-  await mail(email, 'Convite para o Yield')
+  await mail(email, 'Convite para o yield')
 
   // a convidada entra pelo código, como no Login do app
   const M = createClient(env.API_URL, env.ANON_KEY, { auth: { persistSession: false } })
   const sent = await M.auth.signInWithOtp({ email, options: { shouldCreateUser: false } })
   assertEquals(sent.error, null)
-  const code = (await mail(email, 'Seu código do Yield')).match(/\b\d{6}\b/)![0]
+  const code = (await mail(email, 'Seu código do yield')).match(/\b\d{6}\b/)![0]
   const v = await M.auth.verifyOtp({ email, token: code, type: 'email' })
   assertEquals(v.error, null)
 

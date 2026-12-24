@@ -1,6 +1,6 @@
 {
-  "name": "Yield",
-  "short_name": "Yield",
+  "name": "yield",
+  "short_name": "yield",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

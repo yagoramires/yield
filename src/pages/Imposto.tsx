@@ -262,7 +262,7 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
                 <Label className={FIELD}>Comum: ações, ETFs, BDRs (R$)<Input className="h-8 w-32" inputMode="decimal" value={opening.comum} onChange={e => setOpening({ ...opening, comum: e.target.value })} /></Label>
                 <Label className={FIELD}>FII (R$)<Input className="h-8 w-32" inputMode="decimal" value={opening.fii} onChange={e => setOpening({ ...opening, fii: e.target.value })} onKeyDown={e => e.key === 'Enter' && void saveOpening(opening)} /></Label>
               </div>
-              <p className="text-xs text-muted-foreground">O valor substitui o prejuízo que o Yield calculou até esse mês. Comum e FII são compensados separados, como na Receita.</p>
+              <p className="text-xs text-muted-foreground">O valor substitui o prejuízo que o yield calculou até esse mês. Comum e FII são compensados separados, como na Receita.</p>
               {openingError && <div role="alert" className={NOTE}>{openingError}</div>}
               <div className="flex flex-wrap gap-2">
                 {data.openingLoss && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setConfirm('opening')}>Remover</Button>}

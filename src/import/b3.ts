@@ -71,7 +71,7 @@ function parseMovimentacao(rows: Cell[][], out: B3Import) {
     if (isRendaFixa(produto)) {
       const kind = rfMoveKind(mov, sign > 0)
       const value = parseBRL(str(valueCell))
-      if (!kind) out.toReview.push({ date, movimentacao: mov, produto, nota: 'movimentação de renda fixa que o Yield não conhece' })
+      if (!kind) out.toReview.push({ date, movimentacao: mov, produto, nota: 'movimentação de renda fixa que o yield não conhece' })
       // "VENCIMENTO" vem com valor 0: a B3 não informa quanto foi resgatado
       else out.rfMoves.push({ key: rfKey(produto), product: produto, date, kind, qty, valueCents: value > 0 ? value : null, sourceKey: uniqueKey(seen, `b3rf:${date}:${mov}:${produto}:${inst}:${text(qtyCell)}:${text(valueCell)}`) })
       continue
@@ -251,7 +251,7 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
     const sourceKey = `b3leilao:${a.date}:${a.ticker}:${a.qty}`
     if ((await db.select('SELECT 1 FROM notes WHERE source_key = ?', [sourceKey])).length) continue
     const have = await positionAt(a.date, a.ticker)
-    if (have <= 1e-9) { review.push({ date: a.date, movimentacao: a.kind, produto: a.produto, nota: 'o Yield não tem essa posição' }); continue }
+    if (have <= 1e-9) { review.push({ date: a.date, movimentacao: a.kind, produto: a.produto, nota: 'o yield não tem essa posição' }); continue }
     const qty = Math.min(a.qty, have)
     const [known] = await db.select<{ assetType: AssetType }>('SELECT asset_type AS "assetType" FROM trades WHERE ticker = ? LIMIT 1', [a.ticker])
     await saveNote(db, { number: `Leilão ${a.date}`, broker: a.broker, tradeDate: a.date, settleDate: a.date, source: 'sem_nota', sourceKey, label: 'Leilão de fração da B3' },
@@ -268,7 +268,7 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
       // a B3 usa "Atualização" tanto para reafirmar a posição quanto para creditar cotas de uma subscrição exercida
       const sub = p.subscriptions.some(x => x.base === c.ticker.slice(0, 4) && daysBetween(c.date, x.date) >= 0 && daysBetween(c.date, x.date) <= 90)
       const q = (x: number) => String(Math.round(x * 1e6) / 1e6).replace('.', ',')
-      review.push({ date: c.date, movimentacao: 'Atualização', produto: c.produto, nota: sub ? `provável crédito de subscrição (+${q(c.qty)}): lance a compra em Notas com o preço pago` : `B3: ${q(c.qty)}, Yield: ${q(have)}` })
+      review.push({ date: c.date, movimentacao: 'Atualização', produto: c.produto, nota: sub ? `provável crédito de subscrição (+${q(c.qty)}): lance a compra em Notas com o preço pago` : `B3: ${q(c.qty)}, yield: ${q(have)}` })
     }
   }
   const rfMoves = await upsertRfMoves(db, p.rfMoves)

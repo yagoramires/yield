@@ -13,11 +13,11 @@ export class BinanceError extends Error {
   constructor(message: string, public kind: 'chave' | 'rede' | 'resposta') { super(message); this.name = 'BinanceError' }
 }
 
-// Única porta de saída: o Yield só lê saldos da Binance. Lança antes de qualquer fetch.
+// Única porta de saída: o yield só lê saldos da Binance. Lança antes de qualquer fetch.
 export function binanceRequest(method: string, url: string): URL {
   let u: URL
-  try { u = new URL(url, BINANCE_BASE) } catch { throw new BinanceError('Chamada não permitida: o Yield só lê dados da Binance', 'resposta') }
-  if (u.origin !== BINANCE_BASE || !ALLOWED.has(`${method} ${u.pathname}`)) throw new BinanceError('Chamada não permitida: o Yield só lê dados da Binance', 'resposta')
+  try { u = new URL(url, BINANCE_BASE) } catch { throw new BinanceError('Chamada não permitida: o yield só lê dados da Binance', 'resposta') }
+  if (u.origin !== BINANCE_BASE || !ALLOWED.has(`${method} ${u.pathname}`)) throw new BinanceError('Chamada não permitida: o yield só lê dados da Binance', 'resposta')
   return u
 }
 

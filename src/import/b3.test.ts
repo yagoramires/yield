@@ -63,8 +63,8 @@ test('na importação, o leilão vende a fração e a Atualização confere a po
   const r = await importB3(db, parseB3(mov))
   expect(r).toMatchObject({ sales: 1, checked: 1 })
   expect(r.review).toEqual([
-    { date: '2024-03-21', movimentacao: 'Leilão de Fração', produto: 'BBBB4 - EMPRESA EXEMPLO S.A.', nota: 'o Yield não tem essa posição' },
-    { date: '2024-03-20', movimentacao: 'Atualização', produto: 'HGLG11 - CSHG LOGISTICA FII', nota: 'B3: 5, Yield: 0' },
+    { date: '2024-03-21', movimentacao: 'Leilão de Fração', produto: 'BBBB4 - EMPRESA EXEMPLO S.A.', nota: 'o yield não tem essa posição' },
+    { date: '2024-03-20', movimentacao: 'Atualização', produto: 'HGLG11 - CSHG LOGISTICA FII', nota: 'B3: 5, yield: 0' },
   ])
   const sale = (await loadAll(db)).trades.find(t => t.side === 'V')!
   expect([sale.ticker, sale.qty, sale.priceCents, sale.tradeDate, sale.assetType]).toEqual(['ITSA4', 0.9, 856, '2024-03-06', 'Ação'])

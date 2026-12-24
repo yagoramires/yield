@@ -2,7 +2,7 @@
 import { BINANCE_BASE, binanceRequest } from '../../../src/cripto/binance.ts'
 import { bearer, CORS, fail, guard, reply, UUID } from '../_shared/http.ts'
 
-const READ_ONLY = 'Chamada não permitida: o Yield só lê dados da Binance'
+const READ_ONLY = 'Chamada não permitida: o yield só lê dados da Binance'
 
 export async function hmacHex(secret: string, msg: string): Promise<string> {
   const enc = new TextEncoder()

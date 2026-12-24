@@ -4,12 +4,12 @@ use tauri::Emitter;
 #[cfg(target_os = "macos")]
 fn menu_pt(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem as P, Submenu};
-    let about = AboutMetadata { name: Some("Yield".into()), version: Some(app.package_info().version.to_string()), ..Default::default() };
+    let about = AboutMetadata { name: Some("yield".into()), version: Some(app.package_info().version.to_string()), ..Default::default() };
     let updates = MenuItem::with_id(app, "check-updates", "Procurar atualizações…", true, None::<&str>)?;
-    let yield_menu = Submenu::with_items(app, "Yield", true, &[
-        &P::about(app, Some("Sobre o Yield"), Some(about))?, &updates, &P::separator(app)?,
-        &P::hide(app, Some("Ocultar o Yield"))?, &P::hide_others(app, Some("Ocultar outros"))?, &P::show_all(app, Some("Mostrar tudo"))?,
-        &P::separator(app)?, &P::quit(app, Some("Sair do Yield"))?,
+    let yield_menu = Submenu::with_items(app, "yield", true, &[
+        &P::about(app, Some("Sobre o yield"), Some(about))?, &updates, &P::separator(app)?,
+        &P::hide(app, Some("Ocultar o yield"))?, &P::hide_others(app, Some("Ocultar outros"))?, &P::show_all(app, Some("Mostrar tudo"))?,
+        &P::separator(app)?, &P::quit(app, Some("Sair do yield"))?,
     ])?;
     let edit = Submenu::with_items(app, "Editar", true, &[
         &P::undo(app, Some("Desfazer"))?, &P::redo(app, Some("Refazer"))?, &P::separator(app)?,

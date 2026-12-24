@@ -57,7 +57,7 @@ function Cotacoes() {
 
 const Privacidade = () => (
   <div className="flex flex-col gap-2 text-xs text-muted-foreground">
-    <p>Tudo é guardado na sua conta do Yield (Supabase, em São Paulo). A leitura dos bancos (Pluggy), da Binance e das cotações (Yahoo Finance, Banco Central) é feita pelo servidor, não por este aparelho.</p>
+    <p>Tudo é guardado na sua conta do yield (Supabase, em São Paulo). A leitura dos bancos (Pluggy), da Binance e das cotações (Yahoo Finance, Banco Central) é feita pelo servidor, não por este aparelho.</p>
     <p>Se você tem um gestor, ele vê e edita os seus dados. Em Meus dados você baixa uma cópia de tudo ou apaga a conta.</p>
   </div>
 )
@@ -86,7 +86,7 @@ export function Configuracoes({ at }: { at?: SectionId }) {
   const row: Record<SectionId, { sub: ReactNode; action?: string; right?: ReactNode; badge?: ReactNode; body?: () => ReactNode }> = {
     perfil: { sub: 'refazer o setup inicial ou rever o tour', action: 'Abrir', body: () => <Perfil /> },
     // sair apaga a sessão guardada; o useSession do main.tsx volta para o Login
-    conta: { sub: session ? `conectado como ${session.name}` : 'sua conta no Yield', right: <Button size="sm" variant="outline" onClick={() => void supabase.auth.signOut()}>Sair</Button> },
+    conta: { sub: session ? `conectado como ${session.name}` : 'sua conta no yield', right: <Button size="sm" variant="outline" onClick={() => void supabase.auth.signOut()}>Sair</Button> },
     acompanhamento: { sub: 'gestor que acompanha você, ou quem você acompanha', action: 'Abrir', body: () => <Acompanhamento /> },
     meusdados: { sub: 'baixar uma cópia de tudo ou apagar a conta', action: 'Abrir', body: () => <MeusDados /> },
     aparencia: { sub: 'tema do app', right: <Aparencia /> },

@@ -279,7 +279,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
     <main className={LOADING}>
       <ViewingAs />
       {error
-        ? <><h1 className="text-xl font-bold text-foreground">Yield</h1><div className="mt-2.5 rounded-lg border border-sav/40 bg-sav/10 px-2.5 py-2 text-xs text-sav">{error}</div></>
+        ? <><h1 className="text-xl font-bold text-foreground">yield</h1><div className="mt-2.5 rounded-lg border border-sav/40 bg-sav/10 px-2.5 py-2 text-xs text-sav">{error}</div></>
         : <div className="text-xs text-muted-foreground">Abrindo dados…</div>}
     </main>
   )

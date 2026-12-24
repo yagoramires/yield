@@ -78,7 +78,7 @@ function Banner() {
   const installing = state.progress !== undefined
   return (
     <div className={BANNER} role="status">
-      <span><b className="font-semibold text-foreground">Yield {update.version} disponível.</b> {installing ? `Baixando… ${state.progress}%` : 'Atualiza e reinicia em segundos; seus dados ficam.'}</span>
+      <span><b className="font-semibold text-foreground">yield {update.version} disponível.</b> {installing ? `Baixando… ${state.progress}%` : 'Atualiza e reinicia em segundos; seus dados ficam.'}</span>
       {state.error && <span className="text-sav">{state.error}</span>}
       <span className="flex flex-wrap items-center gap-1.5">
         {!installing && <Button size="sm" variant="ghost" onClick={() => setLater(true)}>Depois</Button>}
@@ -102,7 +102,7 @@ function UpdateCard() {
     <Card className="gap-3 p-4">
       <div>
         <h2 className="text-sm font-semibold text-foreground">Atualizações</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Versão {version ?? '…'}. O Yield procura versão nova ao abrir e avisa no topo.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Versão {version ?? '…'}. O yield procura versão nova ao abrir e avisa no topo.</p>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {update

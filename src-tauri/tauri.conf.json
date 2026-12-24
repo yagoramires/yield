@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Yield",
+  "productName": "yield",
   "version": "1.0.0",
   "identifier": "com.yagoramires.yield",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Yield",
+        "title": "yield",
         "width": 1200,
         "height": 780,
         "minWidth": 360,

@@ -72,8 +72,8 @@ export function Binance() {
       {saved === false && connecting && <>
         <ol className="list-decimal space-y-1 pl-4.5 text-xs text-muted-foreground">
           <li>No site da Binance, abra <b className="text-foreground">Gerenciamento de API</b> e crie uma chave do tipo gerada pelo sistema.</li>
-          <li>Deixe ligado <b className="text-foreground">só “Enable Reading”</b>. Nada de trade, saque ou transferência. <b className="text-foreground">Não restrinja por IP</b>: a leitura sai dos servidores do Yield (Supabase), não do seu aparelho.</li>
-          <li>Cole a API Key e a Secret Key aqui. Elas ficam cifradas no cofre do servidor (Vault do Supabase) e a Secret Key nunca volta ao navegador; o Yield só lê saldos e recusa qualquer outra chamada.</li>
+          <li>Deixe ligado <b className="text-foreground">só “Enable Reading”</b>. Nada de trade, saque ou transferência. <b className="text-foreground">Não restrinja por IP</b>: a leitura sai dos servidores do yield (Supabase), não do seu aparelho.</li>
+          <li>Cole a API Key e a Secret Key aqui. Elas ficam cifradas no cofre do servidor (Vault do Supabase) e a Secret Key nunca volta ao navegador; o yield só lê saldos e recusa qualquer outra chamada.</li>
         </ol>
         <div className="grid max-w-md gap-2">
           <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">API Key<Input className="h-8" autoComplete="off" autoFocus value={apiKey} onChange={e => setApiKey(e.target.value)} /></Label>

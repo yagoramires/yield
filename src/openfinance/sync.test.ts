@@ -136,7 +136,7 @@ describe('syncPluggy', () => {
     const g = await loadGastos(db)
     const card = g.accounts.find(a => a.kind === 'cartao')!
     const before = g.txns.filter(t => t.accountId === card.id).length
-    // a mesma compra de antes, mais uma bem antiga só no Yield (o banco já não devolve)
+    // a mesma compra de antes, mais uma bem antiga só no yield (o banco já não devolve)
     await db.execute("INSERT INTO transactions (id, account_id, date, description, amount_cents, pending, installment, operation_type, fingerprint, source_key) VALUES ('velha', ?, '2026-01-10', 'LOJA ANTIGA', -1000, 0, NULL, NULL, 'fp-velha', 'pluggy:fp-velha')", [card.id])
     await sync(db, fake().fn, today)
     expect((await loadGastos(db)).txns.filter(t => t.accountId === card.id)).toHaveLength(before + 1)
@@ -315,7 +315,7 @@ describe('syncPluggy — renda variável', () => {
     expect(await loadAll(db)).toEqual(before)
   })
 
-  it('lê as operações do Yield uma vez por item, não uma por operação da Pluggy', async () => {
+  it('lê as operações do yield uma vez por item, não uma por operação da Pluggy', async () => {
     const db = await broker()
     let reads = 0
     const counted = { ...db, select: <T>(sql: string, p?: unknown[]) => { if (/FROM trades/.test(sql)) reads++; return db.select<T>(sql, p) } }

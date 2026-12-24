@@ -129,7 +129,7 @@ export async function restoreBackup(s: RestoreSteps): Promise<{ ok: boolean; mes
   } catch (e) {
     let message = swapped ? `O backup foi aplicado, mas houve um erro depois (${errText(e)}).` : `Não foi possível importar o backup: ${errText(e)}`
     if (closed) {
-      try { await s.reopen(); await s.reload() } catch (e2) { message += ` O banco não reabriu (${errText(e2)}): feche e abra o Yield.` }
+      try { await s.reopen(); await s.reload() } catch (e2) { message += ` O banco não reabriu (${errText(e2)}): feche e abra o yield.` }
     }
     if (safety) message += ` Seus dados anteriores estão em ${safety}.`
     return { ok: false, message }

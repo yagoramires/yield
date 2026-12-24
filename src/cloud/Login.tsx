@@ -44,7 +44,7 @@ export function Login() {
       <Card className="w-full max-w-sm gap-4 p-6">
         <div className="flex flex-col items-center gap-1 text-center">
           <Logo />
-          <h1 className="text-lg font-semibold text-foreground">Entrar no Yield</h1>
+          <h1 className="text-lg font-semibold text-foreground">Entrar no yield</h1>
         </div>
         {!IS_TAURI && (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void run(() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }))}>

@@ -78,7 +78,7 @@ export function Wizard({ step }: { step: number }) {
 
           {step === 0 && <>
             <h1 className={H1}>Vamos começar</h1>
-            <p className={P}>Em poucos passos o Yield fica do seu jeito.</p>
+            <p className={P}>Em poucos passos o yield fica do seu jeito.</p>
             <div className="flex flex-col gap-4">
               <div>
                 <h2 className="mb-1 text-sm font-semibold text-foreground">O que você quer acompanhar?</h2>
@@ -107,7 +107,7 @@ export function Wizard({ step }: { step: number }) {
           </>}
           {step === 1 && <>
             <h1 className={H1}>Quanto você recebe?</h1>
-            <p className={P}>Conte sua renda (salário, PJ, MEI ou um valor fixo) para o Yield montar o orçamento do mês. Dá para fazer depois, em Configurações › Renda e orçamento.</p>
+            <p className={P}>Conte sua renda (salário, PJ, MEI ou um valor fixo) para o yield montar o orçamento do mês. Dá para fazer depois, em Configurações › Renda e orçamento.</p>
             <div className="[&_[data-slot=card]]:border-0 [&_[data-slot=card]]:bg-transparent [&_[data-slot=card]]:p-0 [&_[data-slot=card]]:shadow-none">
               <FontesRenda />
             </div>
@@ -115,7 +115,7 @@ export function Wizard({ step }: { step: number }) {
           </>}
           {step === 2 && <>
             <h1 className={H1}>Conecte suas contas</h1>
-            <p className={P}>O Yield puxa os gastos e os investimentos sozinho, só lendo: nunca movimenta dinheiro. Dá para fazer depois, em Configurações.</p>
+            <p className={P}>O yield puxa os gastos e os investimentos sozinho, só lendo: nunca movimenta dinheiro. Dá para fazer depois, em Configurações.</p>
             <div>
               {contaRow('bancos', <Landmark aria-hidden />, 'Bancos e cartões', banks ? `${banks} ${banks === 1 ? 'banco' : 'bancos'} pelo Open Finance` : 'pelo Open Finance (Meu Pluggy), de graça', 'Conectar', banks > 0, <OpenFinance />)}
               {!modules.disabled.includes('investimentos') && <>
@@ -127,7 +127,7 @@ export function Wizard({ step }: { step: number }) {
           </>}
           {step === 3 && <>
             <h1 className={H1}>Tudo pronto</h1>
-            <p className={P}>Seu Yield ficou assim. Dá para mudar qualquer coisa em Configurações.</p>
+            <p className={P}>Seu yield ficou assim. Dá para mudar qualquer coisa em Configurações.</p>
             <div className="divide-y rounded-lg border">
               {[
                 ['Abas', USES.filter(u => !modules.disabled.includes(u.key)).map(u => u.title).join(', ')],

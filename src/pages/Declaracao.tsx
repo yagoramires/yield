@@ -103,7 +103,7 @@ export function Declaracao({ embedded = false, onProgresso }: { embedded?: boole
   const darf = [...rv.comum, ...rv.fii].reduce((s, l) => s + l.darfPaidCents, 0)
   const sel = bens.find(b => b.ticker === picked) ?? bens[0]
 
-  // progresso por ficha: cada item conta como pronto quando o Yield já tem tudo para preencher
+  // progresso por ficha: cada item conta como pronto quando o yield já tem tudo para preencher
   const rendTodos = [...rendimentos, ...rendimentosRf]
   const porLinha = (l: LinhaRendimento) => rendTodos.filter(r => r.linha === l)
   const conta = (xs: boolean[]) => ({ pronto: xs.filter(Boolean).length, total: xs.length })
@@ -177,7 +177,7 @@ export function Declaracao({ embedded = false, onProgresso }: { embedded?: boole
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-sm font-semibold text-foreground">Sua declaração de {year + 1} está {pct}% pronta</span>
-            <span className="truncate text-xs text-muted-foreground">{pronto} de {totalItens} itens montados com o que o Yield já sabe · bens {formatBRL(total)} em 31/12 (era {formatBRL(totalPrev)})</span>
+            <span className="truncate text-xs text-muted-foreground">{pronto} de {totalItens} itens montados com o que o yield já sabe · bens {formatBRL(total)} em 31/12 (era {formatBRL(totalPrev)})</span>
           </div>
           <Button size="sm" onClick={() => setCopiando(true)}><Copy aria-hidden />Copiar pro programa</Button>
         </CardContent>

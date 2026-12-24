@@ -10,7 +10,7 @@ import { normalizeBroker } from '../domain/ledger.ts'
 import { createPluggyClient, PluggyError, rendaVariavel, toTradeRow, toTxnRow, type PluggyAuth, type PluggyItem } from './pluggy.ts'
 import { brDate } from '../domain/text.ts'
 
-/** `found`: investimentos de renda variável do item; `existing`: operações que já estavam no Yield e ficaram como estavam. */
+/** `found`: investimentos de renda variável do item; `existing`: operações que já estavam no yield e ficaram como estavam. */
 export interface InvestmentCounts { itemId: string; label: string; found: number; inserted: number; updated: number; existing: number }
 /** Situação de cada banco na Pluggy: quando ela atualizou e o que pede atenção (null: tudo certo). */
 export interface ItemHealth { itemId: string; updatedAt: string | null; problem: string | null }
@@ -146,7 +146,7 @@ export async function syncPluggy(db: Db, auth: PluggyAuth, fetchFn: typeof fetch
   return result
 }
 
-/** Por (dia, ticker, lado), a quantidade que já está no Yield (qualquer nota) cobre a da Pluggy: nota em PDF ou à mão fica como está;
+/** Por (dia, ticker, lado), a quantidade que já está no yield (qualquer nota) cobre a da Pluggy: nota em PDF ou à mão fica como está;
  * a operação única da Negociação da B3 ou da Pluggy só ganha as taxas; o que faltar entra numa operação só, a preço médio. */
 async function mergeTrades(db: Db, broker: string, trades: PluggyTrade[]) {
   let inserted = 0, updated = 0, existing = 0
@@ -183,7 +183,7 @@ async function mergeTrades(db: Db, broker: string, trades: PluggyTrade[]) {
   for (const [date, list] of fresh) {
     const rows = []
     for (const t of list) {
-      // ETF de renda fixa a Pluggy chama só de ETF; o tipo já escolhido no Yield vale
+      // ETF de renda fixa a Pluggy chama só de ETF; o tipo já escolhido no yield vale
       const assetType = t.assetType === 'ETF' && typeOf.get(t.ticker) === 'ETF RF' ? 'ETF RF' : t.assetType ?? typeOf.get(t.ticker) ?? assetTypeOf(t.ticker)
       rows.push({ side: t.side, assetType, ticker: t.ticker, qty: t.qty, priceCents: t.priceCents, feesCents: t.feesCents, irrfCents: t.irrfCents })
     }

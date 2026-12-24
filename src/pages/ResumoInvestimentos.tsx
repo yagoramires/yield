@@ -162,7 +162,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
               ariaLabel={`Hoje: ${valueLine ? `valor ${brl(valueLine[12])}; ` : ''}o que saiu do bolso ${brl(pocketLine[12])}`} />
             <Legenda series={valorSeries} />
             <p className="text-xs text-muted-foreground">
-              Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa pelo valor aplicado. Exterior, cripto e dólar não têm histórico no Yield e só entram no patrimônio de hoje.
+              Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa pelo valor aplicado. Exterior, cripto e dólar não têm histórico no yield e só entram no patrimônio de hoje.
               {!hist && !histError && ' Baixando os fechamentos…'}{histError && ` Sem os fechamentos agora (${histError}): só a linha do que saiu do bolso.`}
             </p>
           </TabsContent>

@@ -73,7 +73,7 @@ export function Rendimentos({ rendimentos, isento20 }: { rendimentos: Rendimento
         </> : <p className={MUTED}>Nenhum JCP nem juros de renda fixa neste ano.</p>}
         {(of('06').length > 0 || of('12').length > 0) && <p className={MUTED}>
           Juros de renda fixa como a Movimentação da B3 lista, somados por emissor. Confira no informe de rendimentos de cada instituição o valor e o CNPJ da fonte pagadora;
-          ganho em resgate ou venda também entra nessas linhas e o Yield não calcula. Confira no programa da Receita.
+          ganho em resgate ou venda também entra nessas linhas e o yield não calcula. Confira no programa da Receita.
         </p>}
         {of('bdr').length > 0 && <>
           <H>Rendimentos tributáveis do exterior</H>
@@ -116,7 +116,7 @@ export function RendaVariavel({ rv, year }: { rv: { comum: LinhaRV[]; fii: Linha
     <div className="flex flex-col gap-3">
       <Tabela titulo="Operações comuns (ações, ETFs e BDRs)" linhas={rv.comum} vazio={`Nenhuma venda de ações, ETFs ou BDRs em ${year}.`} />
       <Tabela titulo="Fundos imobiliários" linhas={rv.fii} vazio={`Nenhuma venda de FII em ${year}.`} />
-      <p className={MUTED}>Mesmos números da tela Imposto. Day trade não é separado pelo Yield.</p>
+      <p className={MUTED}>Mesmos números da tela Imposto. Day trade não é separado pelo yield.</p>
     </div>
   )
 }

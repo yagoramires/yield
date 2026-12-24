@@ -28,12 +28,12 @@ const ITEM = /^\/items\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 const PAGE_SIZE = 500
 const MAX_PAGES = 200
 
-// Única porta de saída: o Yield só lê da Pluggy; a exceção é pedir que ela releia um banco (PATCH /items/{id}, sem credenciais). Lança antes de qualquer fetch.
+// Única porta de saída: o yield só lê da Pluggy; a exceção é pedir que ela releia um banco (PATCH /items/{id}, sem credenciais). Lança antes de qualquer fetch.
 export function pluggyRequest(method: string, url: string): URL {
   let u: URL
-  try { u = new URL(url, PLUGGY_BASE) } catch { throw new PluggyError('Chamada não permitida: o Yield só lê dados da Pluggy', 'resposta') }
+  try { u = new URL(url, PLUGGY_BASE) } catch { throw new PluggyError('Chamada não permitida: o yield só lê dados da Pluggy', 'resposta') }
   const allowed = ALLOWED.has(`${method} ${u.pathname}`) || (method === 'GET' && (INVESTMENT_TXNS.test(u.pathname) || ITEM.test(u.pathname))) || (method === 'PATCH' && ITEM.test(u.pathname))
-  if (u.origin !== PLUGGY_BASE || !allowed) throw new PluggyError('Chamada não permitida: o Yield só lê dados da Pluggy', 'resposta')
+  if (u.origin !== PLUGGY_BASE || !allowed) throw new PluggyError('Chamada não permitida: o yield só lê dados da Pluggy', 'resposta')
   return u
 }
 

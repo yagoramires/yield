@@ -102,7 +102,7 @@ export function OpenFinance() {
       </div>
       {confirm === 'apagar-creds' && (
         <div className={cn('mt-2', WARN)}>
-          Apagar o Client ID e o Client Secret do cofre? Sem eles o Yield não consegue sincronizar.
+          Apagar o Client ID e o Client Secret do cofre? Sem eles o yield não consegue sincronizar.
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirm(null)}>Cancelar</Button>
             <Button size="sm" variant="destructive" disabled={busy} onClick={() => void clearCreds()}>Apagar</Button>
@@ -161,7 +161,7 @@ export function OpenFinance() {
           {configured && <Button size="sm" variant="outline" onClick={() => setGuide(true)}>Passo a passo</Button>}
         </div>
       </div>
-      <div className={INFO}><b className="text-foreground">O Yield só lê seus dados: não move dinheiro nem inicia pagamentos.</b> Ele lista contas, transações e investimentos, e só pede à Pluggy que releia o banco quando você escolhe "Pedir releitura aos bancos".</div>
+      <div className={INFO}><b className="text-foreground">O yield só lê seus dados: não move dinheiro nem inicia pagamentos.</b> Ele lista contas, transações e investimentos, e só pede à Pluggy que releia o banco quando você escolhe "Pedir releitura aos bancos".</div>
       {!configured ? (
         <div>
           <p className="mb-2 text-sm text-muted-foreground">Traga contas e cartões automaticamente, de graça, pelo Meu Pluggy. Leva uns 15 minutos, uma vez só.</p>
@@ -172,7 +172,7 @@ export function OpenFinance() {
           {banks || <p className="text-xs text-muted-foreground">Nenhum banco ainda: use + Adicionar banco.</p>}
           {confirmItem && (
             <div className={WARN}>
-              Tirar {confirmItem.label}? As contas e os lançamentos já baixados continuam no Yield; só deixa de sincronizar.
+              Tirar {confirmItem.label}? As contas e os lançamentos já baixados continuam no yield; só deixa de sincronizar.
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirm(null)}>Cancelar</Button>
                 <Button size="sm" variant="destructive" disabled={busy} onClick={() => void removeItem(confirmItem.itemId)}>Tirar</Button>

@@ -43,7 +43,7 @@ Deno.test('só as leituras da lista, com consulta simples: o resto recebe 400 se
   for (const path of paths) {
     const r = await h(post({ owner: M_ID, path }))
     assertEquals(r.status, 400, path)
-    assertEquals((await r.json()).error, 'Chamada não permitida: o Yield só lê dados da Binance', path)
+    assertEquals((await r.json()).error, 'Chamada não permitida: o yield só lê dados da Binance', path)
   }
   for (const p of ['/api/v3/account', '/sapi/v1/simple-earn/flexible/position', '/sapi/v1/simple-earn/locked/position', '/sapi/v1/fiat/payments', '/sapi/v1/convert/tradeFlow', '/api/v3/myTrades']) {
     const r = await h(post({ owner: M_ID, path: `${p}?timestamp=1&recvWindow=10000` }))
@@ -127,7 +127,7 @@ Deno.test('servida: gestor passa pelo acesso do dono; caminho fora da lista rece
   for (const who of [G, M]) {
     const r = await call(who, M.id, '/api/v3/order?timestamp=1')
     assertEquals(r.status, 400)
-    assertEquals((await r.json()).error, 'Chamada não permitida: o Yield só lê dados da Binance')
+    assertEquals((await r.json()).error, 'Chamada não permitida: o yield só lê dados da Binance')
   }
 })
 

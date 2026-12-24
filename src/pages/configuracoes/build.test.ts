@@ -38,7 +38,7 @@ describe('b3Summary', () => {
     expect(b3Summary(
       {
         notes: 0, notesSkipped: 0, trades: 0, tradesSkipped: 0, dividends: 38, dividendsSkipped: 5, replaced: 12, eventsSkipped: 1, sales: 2, checked: 9, rfMoves: { inserted: 0, skipped: 0 }, rfPositions: { updated: 0, older: 0 }, issuers: 0,
-        review: [{ date: '2024-06-12', movimentacao: 'Atualização', produto: 'WEGE3 - WEG S.A.', nota: 'B3: 125, Yield: 100' }],
+        review: [{ date: '2024-06-12', movimentacao: 'Atualização', produto: 'WEGE3 - WEG S.A.', nota: 'B3: 125, yield: 100' }],
         applied: [
           { kind: 'bonificacao', ticker: 'ITSA4', date: '2024-04-20', qtyDelta: 160, unitCostCents: null, sourceKey: 'a' },
           { kind: 'grupamento', ticker: 'MGLU3', date: '2024-05-02', qtyDelta: -1000, sourceKey: 'b' },
@@ -49,7 +49,7 @@ describe('b3Summary', () => {
     )).toEqual({
       counts: '38 proventos · 12 substituíram os da planilha · 5 já existiam · 1 evento já existia · 2 leilões de fração lançados como venda · 9 posições conferidas com a B3 · 7 movimentações ignoradas (liquidações e frações; as compras e vendas vêm do relatório de Negociação)',
       applied: ['ITSA4 bonificação +160 (20/04/2024)', 'MGLU3 grupamento −1000 (02/05/2024)', 'BBAS3 desdobramento +0,5 (02/05/2024)'],
-      toReview: ['Amortização HGLG11 (10/06/2024)', 'Atualização WEGE3 (12/06/2024): B3: 125, Yield: 100'],
+      toReview: ['Amortização HGLG11 (10/06/2024)', 'Atualização WEGE3 (12/06/2024): B3: 125, yield: 100'],
     })
   })
 })
@@ -79,7 +79,7 @@ describe('restoreBackup', () => {
     const s = steps({ reopen: true })
     const r = await restoreBackup(s)
     expect(r.ok).toBe(false)
-    expect(r.message).toBe('O backup foi aplicado, mas houve um erro depois (reopen falhou). O banco não reabriu (reopen falhou): feche e abra o Yield. Seus dados anteriores estão em /cfg/seguranca-1.db.')
+    expect(r.message).toBe('O backup foi aplicado, mas houve um erro depois (reopen falhou). O banco não reabriu (reopen falhou): feche e abra o yield. Seus dados anteriores estão em /cfg/seguranca-1.db.')
     expect(s.reopen).toHaveBeenCalledTimes(2)
   })
   it('recarregar falha depois da troca: diz que foi aplicado e dá o caminho da cópia', async () => {
