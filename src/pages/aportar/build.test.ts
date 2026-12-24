@@ -54,11 +54,12 @@ test('validarPergunta recusa vazio e critério com mais de 24 caracteres', () =>
   expect(validarPergunta({ criterio: ` ${'a'.repeat(24)} `, texto: 'x' }).criterio).toHaveLength(24)
 })
 
+afterEach(() => { vi.useRealTimers() })
+
 test('novaPerguntaId segue <modelo>-<n> e não repete, nem o id de uma pergunta removida', () => {
   vi.useFakeTimers({ now: 1000 })
   const existentes = [{ id: 'fii-1000', criterio: 'a', texto: 'a' }, { id: 'fii-1001', criterio: 'b', texto: 'b' }]
   expect(novaPerguntaId('fii', existentes)).toBe('fii-1002')
   vi.setSystemTime(2000)
   expect(novaPerguntaId('fii', [])).toBe('fii-2000')
-  vi.useRealTimers()
 })

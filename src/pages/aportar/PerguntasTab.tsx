@@ -23,16 +23,19 @@ export function PerguntasTab() {
   const [form, setForm] = useState<Form | null>(null)
   const [restaurar, setRestaurar] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false) // cada gravação leva a lista inteira: uma por vez
   const perguntas = data.perguntas[modelo]
   const nomeModelo = modelo === 'acoes' ? 'Ações' : 'FII'
 
   const save = async (lista: Pergunta[]) => {
     setError(null)
+    setBusy(true)
     try {
       await api.repo.savePerguntas({ ...data.perguntas, [modelo]: lista })
       await reload()
       setForm(null)
     } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }
+    finally { setBusy(false) }
   }
   const submit = (ev: FormEvent) => {
     ev.preventDefault()
@@ -53,8 +56,8 @@ export function PerguntasTab() {
           <ToggleGroupItem value="fii">FII</ToggleGroupItem>
         </ToggleGroup>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => setRestaurar(true)}>Restaurar padrões</Button>
-          <Button size="sm" onClick={() => abrir({ id: null, criterio: '', texto: '' })}><Plus />Adicionar</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => setRestaurar(true)}>Restaurar padrões</Button>
+          <Button size="sm" disabled={busy} onClick={() => abrir({ id: null, criterio: '', texto: '' })}><Plus />Adicionar</Button>
         </div>
       </div>
 
@@ -69,7 +72,7 @@ export function PerguntasTab() {
               <p className="text-sm text-muted-foreground">{q.texto}</p>
             </div>
             <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Ações de ${q.criterio}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" disabled={busy} aria-label={`Ações de ${q.criterio}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => abrir({ ...q })}>Editar</DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onSelect={() => void save(perguntas.filter(x => x.id !== q.id))}>Remover</DropdownMenuItem>
@@ -96,7 +99,7 @@ export function PerguntasTab() {
                 <Textarea id="pergunta-texto" value={form.texto} onChange={e => { setError(null); setForm({ ...form, texto: e.target.value }) }} />
               </div>
               {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-              <DialogFooter><Button type="button" variant="outline" onClick={() => abrir(null)}>Cancelar</Button><Button type="submit">Salvar</Button></DialogFooter>
+              <DialogFooter><Button type="button" variant="outline" onClick={() => abrir(null)}>Cancelar</Button><Button type="submit" disabled={busy}>Salvar</Button></DialogFooter>
             </form>
           </DialogContent>
         )}
