@@ -3,7 +3,8 @@ import { loadOrcamento } from '../../db/orcamentoRepo'
 import type { IncomeSource } from '../../domain/records'
 import { createTestDb, testApi } from '../../db/testDb'
 import type { Dividend } from '../../domain/types'
-import { b3Summary, backupPasswordError, orcamentoImportSummary, parseItemId, planilhaReplacedByB3, refreshLine, typesToConfirm, typeMap, restoreBackup, saveSourceForm, validateSource, investmentLine, bankLine } from './build'
+import { b3Summary, backupPasswordError, orcamentoImportSummary, parseItemId, planilhaReplacedByB3, refreshLine, typesToConfirm, typeMap, restoreBackup, saveSourceForm, validateSource, investmentLine, bankLine, splitB3, sumB3 } from './build'
+import { importB3, type B3Import } from '../../import/b3'
 
 const div = (ticker: string, payDate: string, source: Dividend['source'], sourceKey: string | null): Dividend =>
   ({ id: sourceKey ?? payDate, ticker, kind: 'Rendimento', payDate, amountCents: 100, broker: null, source, sourceKey })
@@ -233,5 +234,31 @@ describe('bankLine', () => {
   it('banco recém-adicionado', () => {
     expect(bankLine([], 'a', null, ago).state).toBe('novo')
     expect(bankLine([], 'a', { ok: true, text: '3 contas' }, ago)).toEqual({ state: 'ok', text: '3 contas' })
+  })
+})
+
+describe('splitB3', () => {
+  const t = (date: string, broker: string, ticker: string): B3Import['trades'][number] => ({ date, broker, side: 'C', ticker, qty: 1, priceCents: 1000 })
+  const p: B3Import = {
+    trades: [t('2024-01-02', 'XP', 'ITSA4'), t('2024-01-02', 'XP', 'WEGE3'), t('2024-01-03', 'XP', 'ITSA4'), t('2024-01-02', 'BTG', 'BBAS3')],
+    names: {}, dividends: [1, 2, 3].map(i => ({ ticker: 'HGLG11', kind: 'Rendimento' as const, payDate: `2024-0${i}-15`, amountCents: 100 * i, broker: 'XP', source: 'b3' as const, sourceKey: `b3:HGLG11:${i}` })),
+    events: [], ignored: 0, toReview: [], checks: [], sales: [], subscriptions: [], rfMoves: [], rfPositions: [], issuers: [],
+  }
+
+  it('não parte o dia de uma corretora e deixa o resto por último', () => {
+    const parts = splitB3(p, 2)
+    expect(parts.map(x => x.trades.map(y => `${y.date}|${y.broker}`))).toEqual([['2024-01-02|XP', '2024-01-02|XP'], ['2024-01-03|XP', '2024-01-02|BTG'], [], [], []])
+    expect(parts.map(x => x.dividends.length)).toEqual([0, 0, 2, 1, 0])
+  })
+
+  it('em partes grava o mesmo que de uma vez, e reimportar não duplica', async () => {
+    const db = await createTestDb()
+    const results = []
+    for (const part of splitB3(p, 2)) results.push(await importB3(db, part))
+    expect(sumB3(results)).toMatchObject({ trades: 4, dividends: 3 })
+    const again = []
+    for (const part of splitB3(p, 2)) again.push(await importB3(db, part))
+    expect(sumB3(again)).toMatchObject({ trades: 0, dividends: 0, dividendsSkipped: 3 })
+    expect((await db.select<{ n: number }>('SELECT count(*) AS n FROM trades'))[0].n).toBe(4)
   })
 })

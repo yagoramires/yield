@@ -149,7 +149,7 @@ Checklist, na ordem:
 1. Criar o projeto no Supabase na região **São Paulo (sa-east-1)**, Postgres 17 (plano Free).
 2. `npx -y supabase link --project-ref <ref>`, `npx -y supabase db push` e `npx -y supabase functions deploy data quotes binance pluggy-sync invite delete-account`.
 3. Configurar **SMTP próprio** (ex.: Resend) em Authentication › Emails. O SMTP embutido só entrega para membros do time do Supabase, com limite baixo por hora: convites e códigos não chegariam à família.
-4. Nos templates de e-mail **Magic Link**, **Invite user** e **Confirm signup**, incluir `{{ .Token }}` (o código de 6 dígitos) e usar os de `supabase/templates`; ou desligar o "Confirm email".
+4. Nos templates de e-mail **Magic Link**, **Invite user** e **Confirm signup**, incluir `{{ .Token }}` (o código de 6 dígitos) e usar os de `supabase/templates`; ou desligar o "Confirm email". Em Sign In / Providers › Email, **Email OTP length = 6** (projeto novo vem com 8 e o app só aceita 6).
 5. Criar a **conta do gestor** em Authentication › Users › **Add user › Create new user** (com o seu e-mail e **Auto Confirm User** marcado; não use "Send invitation"), **antes** de desligar o cadastro. Depois, marcar `profiles.is_gestor = true` para ela.
 6. Em Authentication, **desligar o cadastro público** ("Allow new users to sign up").
 7. Em Authentication › URL Configuration: **Site URL** = o domínio da Vercel (ex.: `https://yield.vercel.app`) e o mesmo domínio em **Redirect URLs** (o link do convite e o Google voltam para ele).

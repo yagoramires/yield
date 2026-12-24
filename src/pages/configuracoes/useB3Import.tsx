@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { AssetType } from '../../domain/types'
 import { parseB3, type B3Import } from '../../import/b3'
 import { useData } from '../../state/DataProvider'
-import { b3Summary, mergeB3, planilhaReplacedByB3, typeMap, typesToConfirm } from './build'
+import { b3Summary, mergeB3, planilhaReplacedByB3, splitB3, sumB3, typeMap, typesToConfirm } from './build'
 import { Select } from '../../ui/Select'
 import { errText } from '../../domain/text'
 
@@ -35,9 +35,12 @@ export function useB3Import(): { button(label: string, className: string): React
     if (!pending) return
     setBusy(true)
     try {
-      setSummary(b3Summary(await api.b3.importB3(pending.parsed, typeMap(data.trades, [...pending.inferred, ...pending.types])), pending.parsed))
+      const types = typeMap(data.trades, [...pending.inferred, ...pending.types])
+      const results = []
+      for (const part of splitB3(pending.parsed)) results.push(await api.b3.importB3(part, types))
+      setSummary(b3Summary(sumB3(results), pending.parsed))
       setPending(null)
-    } catch (e) { setError(`Não foi possível importar o extrato: ${errText(e)}`) }
+    } catch (e) { setError(`Não foi possível importar o extrato: ${errText(e)}. O que já entrou fica salvo; importe de novo para continuar, sem duplicar.`) }
     try { await reload() } catch (e) { setError(`Não foi possível recarregar os dados: ${errText(e)}`) }
     void refreshQuotesNow() // ativo novo já aparece com cotação; falha de rede só deixa as antigas
     setBusy(false)

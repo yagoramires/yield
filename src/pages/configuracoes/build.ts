@@ -28,6 +28,30 @@ export const mergeB3 = (list: B3Import[]): B3Import => ({
   rfMoves: list.flatMap(p => p.rfMoves), rfPositions: list.flatMap(p => p.rfPositions), issuers: list.flatMap(p => p.issuers),
 })
 
+/**
+ * Parte o import em várias chamadas ao servidor: tudo numa só estoura o tempo da Edge Function e para no meio.
+ * O dia de uma corretora fica inteiro numa parte (o importB3 trata dia com nota como já importado);
+ * leilões, Atualizações e renda fixa vão por último, depois de operações e eventos gravados.
+ */
+export function splitB3(p: B3Import, size = 100): B3Import[] {
+  const empty: B3Import = { ...p, trades: [], dividends: [], events: [], ignored: 0, toReview: [], checks: [], sales: [], subscriptions: [], rfMoves: [], rfPositions: [], issuers: [] }
+  const parts: B3Import[] = []
+  const days = new Map<string, B3Import['trades']>()
+  for (const t of p.trades) days.set(`${t.date}|${t.broker}`, [...(days.get(`${t.date}|${t.broker}`) ?? []), t])
+  let chunk: B3Import['trades'] = []
+  for (const day of days.values()) {
+    if (chunk.length && chunk.length + day.length > size) { parts.push({ ...empty, trades: chunk }); chunk = [] }
+    chunk = [...chunk, ...day]
+  }
+  if (chunk.length) parts.push({ ...empty, trades: chunk })
+  for (let i = 0; i < p.dividends.length; i += size) parts.push({ ...empty, dividends: p.dividends.slice(i, i + size) })
+  parts.push({ ...empty, events: p.events, ignored: p.ignored, toReview: p.toReview, checks: p.checks, sales: p.sales, subscriptions: p.subscriptions, rfMoves: p.rfMoves, rfPositions: p.rfPositions, issuers: p.issuers })
+  return parts
+}
+
+/** Soma os resultados das partes num só, para o resumo. */
+export const sumB3 = (list: B3Result[]): B3Result => list.reduce((a, r) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Array.isArray(v) ? [...v, ...(r[k as keyof B3Result] as unknown[])] : (v as number) + (r[k as keyof B3Result] as number)])) as unknown as B3Result)
+
 type TickerType = { ticker: string; type: AssetType }
 
 /**
