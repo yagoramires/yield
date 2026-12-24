@@ -1,7 +1,7 @@
 import type { ViewMode } from './mode'
-import { BriefcaseBusiness, Car, ChartLine, Coins, FileText, House, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Tags, Users, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, Car, ChartLine, Coins, FileText, House, Landmark, LayoutDashboard, PiggyBank, ReceiptText, Repeat, Settings, Tags, Users, type LucideIcon } from 'lucide-react'
 
-export type Route = 'inicio' | 'orcamento' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'investimentos-resumo' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'bens' | 'pessoas' | 'configuracoes'
+export type Route = 'inicio' | 'orcamento' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'investimentos-resumo' | 'carteira' | 'aportar' | 'notas' | 'proventos' | 'imposto' | 'bens' | 'pessoas' | 'configuracoes'
 // módulo que a pessoa pode desligar em Configurações; Configurações fica sempre
 export type Module = 'gastos' | 'orcamento' | 'investimentos' | 'bens'
 
@@ -25,6 +25,7 @@ export const ROUTES: {
     items: [
       { route: 'investimentos-resumo', label: 'Resumo', module: 'investimentos', icon: ChartLine },
       { route: 'carteira', label: 'Carteira', module: 'investimentos', icon: BriefcaseBusiness },
+      { route: 'aportar', label: 'Aportar', module: 'investimentos', icon: PiggyBank },
       { route: 'notas', label: 'Notas', module: 'investimentos', icon: FileText },
       { route: 'proventos', label: 'Proventos', module: 'investimentos', icon: Coins },
     ],
@@ -43,7 +44,7 @@ export const ROUTES: {
 export const MODULES: { key: Module; label: string; hint: string }[] = [
   { key: 'orcamento', label: 'Início', hint: 'orçamento do mês: ganhos, custos, metas e reserva' },
   { key: 'gastos', label: 'Gastos', hint: 'resumo, lançamentos, assinaturas e categorias' },
-  { key: 'investimentos', label: 'Investimentos', hint: 'carteira, notas, proventos, imposto e declaração' },
+  { key: 'investimentos', label: 'Investimentos', hint: 'carteira, aporte, notas, proventos, imposto e declaração' },
   { key: 'bens', label: 'Bens', hint: 'imóveis, veículos, financiamentos e patrimônio' },
 ]
 

@@ -8,10 +8,11 @@ test('menu em grupos: Início · Gastos · Investimentos · Mais', () => {
   expect(ROUTES[1].items.map(i => [i.route, i.label])).toEqual([
     ['gastos-resumo', 'Resumo'], ['lancamentos', 'Lançamentos'], ['assinaturas', 'Assinaturas'], ['categorias', 'Categorias'],
   ])
-  expect(ROUTES[2].items.map(i => i.label)).toEqual(['Resumo', 'Carteira', 'Notas', 'Proventos'])
+  expect(ROUTES[2].items.map(i => i.label)).toEqual(['Resumo', 'Carteira', 'Aportar', 'Notas', 'Proventos'])
   // Imposto de Renda (mês a mês + pré-declaração) é item próprio em Mais, ainda do módulo Investimentos
   expect(ROUTES[3].items.map(i => [i.route, i.label])).toEqual([['imposto', 'Imposto de Renda'], ['bens', 'Bens'], ['pessoas', 'Pessoas'], ['configuracoes', 'Configurações']])
   expect(moduleOf('imposto')).toBe('investimentos')
+  expect(moduleOf('aportar')).toBe('investimentos')
 })
 
 test('cada tela pertence a um módulo; Configurações a nenhum (fica sempre)', () => {

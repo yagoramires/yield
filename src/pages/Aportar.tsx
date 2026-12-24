@@ -1,0 +1,41 @@
+import { PageHeader } from '@/components/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useData } from '../state/DataProvider'
+import { MetasTab } from './aportar/MetasTab'
+import { carteiraClasses } from './carteira/build'
+
+export function Aportar({ onOpenCarteira }: { onOpenCarteira(ticker?: string): void }) {
+  const { derived } = useData()
+  const header = <PageHeader title="Aportar" subtitle="onde colocar o aporte do mês" />
+
+  if (!carteiraClasses(derived.portfolio).length) {
+    return (
+      <>
+        {header}
+        <Card className="gap-2 p-5">
+          <b className="text-foreground">Ainda não há posições na carteira</b>
+          <p className="text-sm text-muted-foreground">Adicione seus ativos na Carteira para planejar o aporte.</p>
+          <div className="mt-2"><Button onClick={() => onOpenCarteira()}>Ir para a Carteira</Button></div>
+        </Card>
+      </>
+    )
+  }
+
+  return (
+    <>
+      {header}
+      <Tabs defaultValue="aporte" className="gap-3">
+        <TabsList>
+          <TabsTrigger value="aporte">Aporte</TabsTrigger>
+          <TabsTrigger value="metas">Metas</TabsTrigger>
+          <TabsTrigger value="perguntas">Perguntas</TabsTrigger>
+        </TabsList>
+        <TabsContent value="aporte"><p className="text-sm text-muted-foreground">Em breve.</p></TabsContent>
+        <TabsContent value="metas"><MetasTab /></TabsContent>
+        <TabsContent value="perguntas"><p className="text-sm text-muted-foreground">Em breve.</p></TabsContent>
+      </Tabs>
+    </>
+  )
+}
