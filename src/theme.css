@@ -591,6 +591,10 @@ tr.hl td { background: var(--neg-bg); }
 .pos-more:hover { color: var(--text); }
 .pos-more .chev { transition: transform .15s; } .pos-more[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .pos-empty { padding: 8px 0; border-top: 1px solid var(--border); }
+.pos-group { display: flex; align-items: baseline; gap: 8px; padding: 14px 0 6px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.pos-group b { color: var(--strong); font-size: 12px; } .pos-group .muted { font-size: 11px; }
+.pos-group .r { margin-left: auto; text-align: right; color: var(--strong); } .pos-group .r small { display: block; font-size: 11px; }
+.pos-group + .pos-row { border-top: 0; }
 
 @media (max-width: 1100px) {
   .main { padding: 20px; }

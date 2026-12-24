@@ -13,8 +13,8 @@ import { Select } from '../ui/Select'
 import { RendaFixa } from './carteira/RendaFixa'
 import { Cripto } from './carteira/Cripto'
 import { ClassList } from './carteira/ClassList'
-import { PosRow } from './carteira/PosRow'
-import { BOLSA, carteiraClasses, pickClass, type ClassKey } from './carteira/build'
+import { PosGroups, PosRow } from './carteira/PosRow'
+import { BOLSA, carteiraClasses, bySegment, NO_SEGMENT, pickClass, rfGroup, type ClassKey } from './carteira/build'
 import { pct, qtyText, signedCents, sign, tone, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
 import { SegmentOptions } from './resumoInvestimentos/Segmentos'
@@ -163,10 +163,19 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
   const manualOf = (k: ClassKey) => [...data.manualAssets, ...derived.bank].filter(a => a.assetClass === k).map(manualRow)
   const panel = (k: ClassKey) => {
     if (BOLSA.includes(k) || (k === 'outro' && p.rows.some(r => !r.assetType)))
-      return <>{BOLSA.includes(k) && <BolsaHead />}{[...p.rows].filter(r => (r.assetType ?? 'outro') === k).sort((a, b) => (b.valueCents ?? -1) - (a.valueCents ?? -1)).map(stockRow)}{k === 'outro' && manualOf(k)}</>
-    if (k === 'renda_fixa') return <>{p.rows.filter(r => r.assetType === 'ETF RF').map(stockRow)}<RendaFixa list={p.rf} onOpenSettings={onOpenSettings} />{manualOf(k)}</>
+      return <>{BOLSA.includes(k) && <BolsaHead />}<PosGroups rank={bySegment} byValue items={[...p.rows].filter(r => (r.assetType ?? 'outro') === k).sort((a, b) => (b.valueCents ?? -1) - (a.valueCents ?? -1))
+        .map(r => ({ group: data.segments.find(x => x.symbol === yahooSymbol(r.ticker))?.segment ?? NO_SEGMENT, valueCents: r.valueCents, gainCents: r.varCents, node: stockRow(r) }))} />{k === 'outro' && manualOf(k)}</>
+    if (k === 'renda_fixa') return <RendaFixa list={p.rf} onOpenSettings={onOpenSettings} extra={[
+      ...p.rows.filter(r => r.assetType === 'ETF RF').map(r => ({ group: 'ETF', valueCents: r.valueCents, gainCents: r.varCents, node: stockRow(r) })),
+      ...[...data.manualAssets, ...derived.bank].filter(a => a.assetClass === k).map(a => {
+        const m = p.manual.find(x => x.id === a.id)
+        return { group: rfGroup(a.name), valueCents: m?.valueCents ?? null, gainCents: m?.valueCents != null && m.costCents !== null ? m.valueCents - m.costCents : null, node: manualRow(a) }
+      })]} />
     if (k === 'cripto') return <><Cripto rows={p.crypto} onOpenSettings={onOpenSettings} />{manualOf(k)}</>
-    return <>{manualOf(k)}{k === 'exterior' && data.manualAssets.some(a => a.currency === 'USD' && a.costCents !== null) && <div className="muted pos-empty">O rendimento do exterior é em dólar; no patrimônio e no resultado em reais, o aportado em US$ é convertido pelo dólar de hoje (sem a variação do câmbio).</div>}</>
+    return <>{k === 'exterior' ? <PosGroups rank={bySegment} byValue items={[...data.manualAssets, ...derived.bank].filter(a => a.assetClass === k).map(a => {
+      const m = p.manual.find(x => x.id === a.id)
+      return { group: (a.quoteSymbol && data.segments.find(x => x.symbol === a.quoteSymbol)?.segment) || NO_SEGMENT, valueCents: m?.valueCents ?? null, gainCents: m?.valueCents != null && m.costCents !== null ? m.valueCents - m.costCents : null, node: manualRow(a) }
+    })} /> : manualOf(k)}{k === 'exterior' && data.manualAssets.some(a => a.currency === 'USD' && a.costCents !== null) && <div className="muted pos-empty">O rendimento do exterior é em dólar; no patrimônio e no resultado em reais, o aportado em US$ é convertido pelo dólar de hoje (sem a variação do câmbio).</div>}</>
   }
 
   return (

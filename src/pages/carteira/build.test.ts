@@ -1,5 +1,5 @@
 import type { Portfolio } from '../../domain/portfolio'
-import { carteiraClasses, pickClass } from './build'
+import { bySegment, carteiraClasses, groupRf, NO_SEGMENT, pickClass, rfGroup } from './build'
 
 const row = (ticker: string, assetType: string, valueCents: number | null, costCents: number) => ({ ticker, assetType, valueCents, costCents, varCents: valueCents === null ? null : valueCents - costCents })
 const man = (id: string, assetClass: string, valueCents: number | null, o: object = {}) => ({ id, name: id, assetClass, valueCents, costCents: null, usdCents: null, usdCostCents: null, ...o })
@@ -40,4 +40,27 @@ test('classe pedida, bolsa = maior da bolsa, e a maior quando a pedida não exis
 test('ETF de renda fixa entra na classe Renda fixa', () => {
   const list = carteiraClasses(P({ totalValueCents: 10_000, rows: [row('ABCD11', 'ETF RF', 10_000, 9_000)] as never }))
   expect(list).toMatchObject([{ key: 'renda_fixa', valueCents: 10_000, gainCents: 1_000, count: 1 }])
+})
+
+describe('rfGroup e groupRf', () => {
+  it('lê o tipo pelo nome', () => {
+    expect(['Tesouro Selic 2031', 'CDB PICPAY BANK', 'LCA BTG', 'DEBENTURE XPTO', 'Fundo DI'].map(rfGroup)).toEqual(['Tesouro', 'CDB', 'LCA', 'Debêntures', 'Outros'])
+  })
+  it('ordena ETF, Tesouro, siglas, Outros e soma valor e resultado', () => {
+    const g = groupRf([
+      { group: 'CDB', valueCents: 1_100, gainCents: 100, node: 'c1' }, { group: 'Outros', valueCents: 500, gainCents: null, node: 'o' },
+      { group: 'Tesouro', valueCents: 2_200, gainCents: 200, node: 't' }, { group: 'ETF', valueCents: null, gainCents: null, node: 'e' },
+      { group: 'CDB', valueCents: 1_000, gainCents: 0, node: 'c2' },
+    ])
+    expect(g.map(x => [x.label, x.valueCents, x.gainCents, x.nodes])).toEqual([['ETF', 0, null, ['e']], ['Tesouro', 2_200, 200, ['t']], ['CDB', 2_100, 100, ['c1', 'c2']], ['Outros', 500, null, ['o']]])
+    expect(g[2].gainPct).toBeCloseTo(100 / 2_000)
+  })
+})
+
+it('segmentos: maior grupo primeiro e "Sem segmento" por último', () => {
+  const g = groupRf([
+    { group: NO_SEGMENT, valueCents: 9_000, gainCents: null, node: 'x' }, { group: 'Logística', valueCents: 1_000, gainCents: 10, node: 'l' },
+    { group: 'Papel', valueCents: 2_000, gainCents: -20, node: 'p1' }, { group: 'Papel', valueCents: 500, gainCents: 0, node: 'p2' },
+  ], bySegment, true)
+  expect(g.map(x => [x.label, x.valueCents])).toEqual([['Papel', 2_500], ['Logística', 1_000], [NO_SEGMENT, 9_000]])
 })

@@ -53,7 +53,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
     )
   }
 
-  // Valorização: mesmo cálculo da Carteira; o Resultado daqui soma ainda os proventos dos ativos em carteira (abaixo).
+  // Resultado: só a valorização, o mesmo cálculo da Carteira; os proventos ficam no card deles.
   const { gainCents: varTotal, baseCents: costQuoted } = portfolioResult(p)
   const avg12 = Math.round(p.dividends12mCents / 12)
 
@@ -64,15 +64,12 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   const incomplete = darfs.rows.filter(r => r.incomplete)
 
   // ETF de renda fixa sai da linha da bolsa e soma na da renda fixa
-  // proventos reinvestidos (caixinha que paga as próximas compras) não saíram do bolso; o resultado conta todo provento recebido
-  // Mesma base do custo (posições abertas hoje): o reinvestido nunca passa do custo cotado, e o resultado soma só os proventos
-  // dos ativos ainda em carteira (o lucro ou prejuízo de quem já foi vendido não está aqui, então os proventos dele também não).
-  const held = new Set(p.rows.filter(r => r.valueCents !== null).map(r => r.ticker))
+  // proventos reinvestidos (caixinha que paga as próximas compras) não saíram do bolso; o reinvestido nunca passa do custo cotado
   const rv = reinvested(data.trades, data.dividends, todayISO())
-  const heldDividends = data.dividends.filter(d => held.has(d.ticker)).reduce((s, d) => s + d.amountCents, 0)
+  const allDividends = data.dividends.reduce((s, d) => s + d.amountCents, 0)
   const reinvest = data.proventos === 'reinvisto' ? Math.min(rv.reinvestedCents, costQuoted) : 0
   const fromPocket = Math.max(0, p.totalCostCents - reinvest)
-  const gain = varTotal + heldDividends, gainBase = Math.max(0, costQuoted - reinvest)
+  const gain = varTotal, gainBase = Math.max(0, costQuoted - reinvest)
   const invested = investedByMonth(data.trades.filter(t => t.assetType !== 'ETF RF'), data.events, thisMonth, 24)
     .map(m => ({ ...m, cents: data.proventos === 'reinvisto' ? Math.max(0, m.cents - Math.min(m.cents, reinvested(data.trades, data.dividends, `${m.month}-31`).reinvestedCents)) : m.cents }))
   const etfRf = investedByMonth(data.trades.filter(t => t.assetType === 'ETF RF'), data.events, thisMonth, 24)
@@ -109,9 +106,10 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
           <div className="s muted">{reinvest > 0 ? `do seu bolso ${brl(fromPocket)} · ${brl(reinvest)} de proventos reinvestidos` : `aportado ${brl(p.totalCostCents)}`}{p.missingQuotes.length > 0 && ` · sem cotação: ${p.missingQuotes.length} ${p.missingQuotes.length === 1 ? 'ativo' : 'ativos'}`}{p.noCostCount > 0 && ` · ${p.noCostCount} ${p.noCostCount === 1 ? 'item sem aportado' : 'itens sem aportado'}`}</div></div>
         <div className="k"><div className="muted k-l"><TrendingUp size={12} aria-hidden />Resultado</div><div className={`v ${tone(gain)}`}>{sign(gain, brl(gain))}</div>
           <div className={`s ${tone(gain)}`}>{gainBase > 0 ? `${pct1(gain / gainBase)} sobre ${reinvest > 0 ? 'o que saiu do bolso' : 'o aportado'}` : '—'}</div>
-          <div className="s muted">valorização {sign(varTotal, brl(varTotal))} · proventos {sign(heldDividends, brl(heldDividends))}</div></div>
+          <div className="s muted">só a valorização, sem os proventos</div></div>
         <div className="k"><div className="muted k-l"><Coins size={12} aria-hidden />Proventos 12 meses</div><div className="v">{brl(p.dividends12mCents)}</div>
-          <div className="s muted">média {brl(avg12)}/mês{yoc !== null && ` · ${(yoc * 100).toFixed(1).replace('.', ',')}% sobre o custo`}</div></div>
+          <div className="s muted">média {brl(avg12)}/mês{yoc !== null && ` · ${(yoc * 100).toFixed(1).replace('.', ',')}% sobre o custo`}</div>
+          <div className="s muted">desde o início {brl(allDividends)}</div></div>
         <div className="k"><div className="muted k-l"><Landmark size={12} aria-hidden />Imposto</div>
           <div className={`v ${dueTotal > 0 ? 'dn' : ''}`}>{dueTotal > 0 ? brl(dueTotal) : 'nada a pagar'}</div>
           <div className="s muted">{dueTotal > 0 ? (nextDue?.dueDate ? `DARF · vence ${brDay(nextDue.dueDate)}` : `DARF · código ${DARF_CODE}`) : 'nenhum DARF a vencer ou em aberto'}</div></div>

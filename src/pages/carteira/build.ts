@@ -46,3 +46,26 @@ export function pickClass(list: ClassSummary[], wanted: string | null): ClassKey
   if (wanted === 'bolsa') return list.find(c => BOLSA.includes(c.key))?.key ?? list[0]?.key ?? null
   return list.find(c => c.key === wanted)?.key ?? list[0]?.key ?? null
 }
+
+/** Tipo de um título de renda fixa pelo nome: Tesouro, CDB, LCI… (sigla no começo); o resto fica em "Outros". */
+export const rfGroup = (name: string) => /^tesouro/i.test(name) ? 'Tesouro' : (/^(CDB|RDB|LCI|LCA|LC|LIG|CRI|CRA|DEB\w*)\b/i.exec(name)?.[1].toUpperCase().replace(/^DEB\w*/, 'Debêntures') ?? 'Outros')
+
+export interface RfGroupItem<T> { group: string; valueCents: Cents | null; gainCents: Cents | null; node: T }
+const rfRank = (g: string) => (g === 'ETF' ? 0 : g === 'Tesouro' ? 1 : g === 'Outros' ? 3 : 2)
+/** Segmento (FIIs, ações, exterior): maiores primeiro, "Sem segmento" por último. */
+export const NO_SEGMENT = 'Sem segmento'
+export const bySegment = (g: string) => (g === NO_SEGMENT ? 1 : 0)
+/** Agrupa e soma valor e resultado do que tem valor. Ordem: `rank` (padrão da renda fixa: ETF, Tesouro, siglas, Outros); `byValue`, dentro do mesmo rank, o maior grupo primeiro. */
+export function groupRf<T>(items: RfGroupItem<T>[], rank: (g: string) => number = rfRank, byValue = false) {
+  const groups = new Map<string, { label: string; valueCents: Cents; gainCents: Cents | null; costCents: Cents; nodes: T[] }>()
+  for (const it of [...items].sort((a, b) => rank(a.group) - rank(b.group))) {
+    const g = groups.get(it.group) ?? { label: it.group, valueCents: 0, gainCents: null, costCents: 0, nodes: [] }
+    g.valueCents += it.valueCents ?? 0
+    if (it.valueCents !== null && it.gainCents !== null) { g.gainCents = (g.gainCents ?? 0) + it.gainCents; g.costCents += it.valueCents - it.gainCents }
+    g.nodes.push(it.node)
+    groups.set(it.group, g)
+  }
+  const list = [...groups.values()]
+  if (byValue) list.sort((a, b) => rank(a.label) - rank(b.label) || b.valueCents - a.valueCents)
+  return list.map(({ costCents, ...g }) => ({ ...g, gainPct: g.gainCents !== null && costCents > 0 ? g.gainCents / costCents : null }))
+}
