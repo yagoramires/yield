@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { supabase } from '../cloud/supabase'
 const SETUP_KEY = 'yield.setup'
 const DONE = 'done'
 
@@ -15,14 +16,14 @@ const key = (k: string) => `${k}@${uid}` // setup e tour são de quem entrou, n�
 /**
  * Prepara as chaves de `userId` (uma vez por conta no aparelho): leva para ele o valor antigo, sem dono, de quem já usava;
  * conta que nunca abriu o app aqui começa no setup.
- * shortcut: "já usava" = existe `yield.route` e nenhuma conta tem setup guardado; trocar por uma marca no servidor se errar.
+ * `onboarded`: a conta já terminou o setup em outro aparelho/navegador (marca em user_metadata.yield_onboarded).
  */
-export function migrateOnboarding(storage: Storage, userId: string) {
+export function migrateOnboarding(storage: Storage, userId: string, onboarded = false) {
   const sk = `${SETUP_KEY}@${userId}`, tk = `${TOUR_KEY}@${userId}`
   if (storage.getItem(sk) !== null) return
   const legacy = storage.getItem(SETUP_KEY), legacyTour = storage.getItem(TOUR_KEY)
   const others = Array.from({ length: storage.length }, (_, i) => storage.key(i)).some(k => k?.startsWith(`${SETUP_KEY}@`))
-  const usedBefore = legacy !== null || (!others && storage.getItem('yield.route') !== null)
+  const usedBefore = onboarded || legacy !== null || (!others && storage.getItem('yield.route') !== null)
   storage.setItem(sk, legacy ?? (usedBefore ? DONE : '0'))
   if (legacyTour !== null) storage.setItem(tk, legacyTour)
   storage.removeItem(SETUP_KEY); storage.removeItem(TOUR_KEY)
@@ -37,12 +38,16 @@ const read = (): Onboarding => {
   } catch { return OFF }
 }
 
+const markOnboarded = () => { void supabase.auth.updateUser({ data: { yield_onboarded: true } }).catch(() => { /* sem rede: marca na próxima entrada */ }) }
+
 /** Chamado ao entrar (idempotente). Sem notificar: o App é remontado por conta e lê o valor novo. */
-export function bindOnboarding(userId: string) {
+export function bindOnboarding(userId: string, onboarded = false) {
   if (uid === userId) return
   uid = userId
-  try { migrateOnboarding(localStorage, userId) } catch { /* sem storage: vale até fechar */ }
+  try { migrateOnboarding(localStorage, userId, onboarded) } catch { /* sem storage: vale até fechar */ }
   current = read()
+  // quem já fez o setup neste aparelho antes da marca existir leva ela pro servidor
+  try { if (!onboarded && localStorage.getItem(key(SETUP_KEY)) === DONE) markOnboarded() } catch { /* sem storage */ }
 }
 
 let current: Onboarding = OFF
@@ -54,6 +59,7 @@ const write = (key: string, v: string | null) => {
 export function setOnboarding(patch: Partial<Onboarding>) {
   current = { ...current, ...patch }
   if ('setup' in patch) write(key(SETUP_KEY), patch.setup == null ? DONE : String(patch.setup))
+  if ('setup' in patch && patch.setup == null) markOnboarded()
   if ('tour' in patch) write(key(TOUR_KEY), patch.tour ? 'pendente' : null)
   listeners.forEach(l => l())
 }

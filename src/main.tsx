@@ -27,7 +27,7 @@ const ConfigAusente = () => (
 function Root() {
   const session = useSession();
   if (session === undefined) return null; // lendo a sessão guardada: nem Login nem app, sem piscar a tela de entrar
-  if (session) bindOnboarding(session.userId); // antes do App montar: o wizard depende de quem entrou
+  if (session) bindOnboarding(session.userId, session.onboarded); // antes do App montar: o wizard depende de quem entrou
   return session ? <ActingOwnerProvider key={session.userId} self={session.userId} selfName={session.name}><DataProvider><App /></DataProvider></ActingOwnerProvider> : <Login />;
 }
 

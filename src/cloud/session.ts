@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 
 /** `undefined` até o primeiro evento do Auth (ainda lendo a sessão guardada); `null` é deslogado. */
-export function useSession(): { userId: string; name: string } | null | undefined {
+export function useSession(): { userId: string; name: string; onboarded: boolean } | null | undefined {
   const [s, setS] = useState<Session | null | undefined>(undefined)
   useEffect(() => {
     // o primeiro evento (INITIAL_SESSION) traz a sessão guardada; depois, login, logout e renovação do token
@@ -13,9 +13,10 @@ export function useSession(): { userId: string; name: string } | null | undefine
   const user = s?.user
   const userId = user?.id ?? null
   const name = String(user?.user_metadata.full_name ?? user?.user_metadata.name ?? user?.email ?? '')
+  const onboarded = user?.user_metadata.yield_onboarded === true
   // a renovação do token troca a sessão a cada hora: o objeto só muda se mudar quem entrou
   const loading = s === undefined
-  return useMemo(() => (loading ? undefined : userId ? { userId, name } : null), [loading, userId, name])
+  return useMemo(() => (loading ? undefined : userId ? { userId, name, onboarded } : null), [loading, userId, name, onboarded])
 }
 
 /** Erro do Supabase Auth (em inglês) para o texto do Login. */

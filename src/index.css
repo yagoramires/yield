@@ -20,7 +20,7 @@
   --secondary-foreground: #e8eaed;
   --muted: #24262b;
   --muted-foreground: #8b9098;
-  --accent: #1c1e22;
+  --accent: #2a2d33;
   --accent-foreground: #ffffff;
   --destructive: #ff6b5e;
   --border: #232428;
@@ -134,6 +134,11 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /* Tailwind 4 tirou o pointer padrão dos botões */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
   }
   /* rola igual, só sem a barra */
   * {

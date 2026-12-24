@@ -51,3 +51,14 @@ describe('disabledFrom', () => {
     expect(disabledFrom(['gastos', 'orcamento', 'investimentos', 'bens'])).toEqual([])
   })
 })
+
+describe('migrateOnboarding com marca do servidor', () => {
+  it('conta que já fez o setup em outro aparelho não vê o wizard de novo', () => {
+    const s = new Map<string, string>()
+    const st = { get length() { return s.size }, key: (i: number) => [...s.keys()][i] ?? null, getItem: (k: string) => s.get(k) ?? null, setItem: (k: string, v: string) => { s.set(k, v) }, removeItem: (k: string) => { s.delete(k) }, clear: () => s.clear() } as Storage
+    migrateOnboarding(st, 'a', true)
+    expect(st.getItem('yield.setup@a')).toBe('done')
+    migrateOnboarding(st, 'b')
+    expect(st.getItem('yield.setup@b')).toBe('0')
+  })
+})
