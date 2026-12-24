@@ -1,4 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 // Caminho conferido no dashboard da Pluggy em 27/10/2026 (ver docs/roteiro-pluggy.md).
 const STEPS: { title: string; url?: string; body: ReactNode }[] = [
@@ -7,7 +11,7 @@ const STEPS: { title: string; url?: string; body: ReactNode }[] = [
     url: 'https://meu.pluggy.ai',
     body: <>
       <p>Crie sua conta no Meu Pluggy e conecte cada banco. Cada um pede uma autorização própria, feita no app do banco.</p>
-      <p className="muted">É grátis e é por ele que o Yield lê seus dados.</p>
+      <p className="text-muted-foreground">É grátis e é por ele que o Yield lê seus dados.</p>
     </>,
   },
   {
@@ -15,7 +19,7 @@ const STEPS: { title: string; url?: string; body: ReactNode }[] = [
     url: 'https://dashboard.pluggy.ai',
     body: <>
       <p>Cadastre-se no dashboard da Pluggy. Isso começa um teste de 15 dias.</p>
-      <div className="note">Termine os próximos passos dentro dos 15 dias: depois as conexões continuam lendo, mas não dá mais para adicionar bancos.</div>
+      <div className="mb-2 rounded-md border border-s-duvida/30 bg-s-duvida/10 px-3 py-2 text-sm text-s-duvida">Termine os próximos passos dentro dos 15 dias: depois as conexões continuam lendo, mas não dá mais para adicionar bancos.</div>
     </>,
   },
   {
@@ -23,7 +27,7 @@ const STEPS: { title: string; url?: string; body: ReactNode }[] = [
     body: <>
       <p>No menu da esquerda do dashboard: <b>Dados Financeiros › Customização</b>, aba <b>Conectores</b>.</p>
       <p>Busque <b>MeuPluggy</b>. Ele aparece em <b>Conectores Diretos</b>: deixe a chave ligada e clique em <b>Salvar</b>.</p>
-      <p className="muted">Se ele não aparecer no próximo passo, desligue “Padrão para todos selecionados”, ligue o MeuPluggy e salve de novo.</p>
+      <p className="text-muted-foreground">Se ele não aparecer no próximo passo, desligue “Padrão para todos selecionados”, ligue o MeuPluggy e salve de novo.</p>
     </>,
   },
   {
@@ -37,7 +41,7 @@ const STEPS: { title: string; url?: string; body: ReactNode }[] = [
     title: 'Cole o Client ID e o Client Secret',
     body: <>
       <p>Em <b>Aplicações</b>, abra a sua aplicação e copie o <b>Client ID</b> e o <b>Client Secret</b>.</p>
-      <p className="muted">Eles ficam no cofre do sistema e o Yield nunca os mostra de volta. Não compartilhe: eles leem todos os seus dados.</p>
+      <p className="text-muted-foreground">Eles ficam no cofre do sistema e o Yield nunca os mostra de volta. Não compartilhe: eles leem todos os seus dados.</p>
     </>,
   },
   {
@@ -57,51 +61,46 @@ export function PluggyGuia({ start, done, credentials, addBank, onClose }: {
 }) {
   const [step, setStep] = useState(start)
   const [copied, setCopied] = useState<string | null>(null)
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
   const s = STEPS[step]
   const last = step === STEPS.length - 1
 
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Conectar bancos pela Pluggy" onClick={e => e.stopPropagation()}>
-        <div className="bar">
-          <b style={{ color: 'var(--strong)' }}>Conectar bancos pela Pluggy</b>
-          <button className="b ghost" aria-label="Fechar" onClick={onClose}>✕</button>
+    <Dialog open onOpenChange={o => { if (!o) onClose() }}>
+      <DialogContent showCloseButton={false} aria-describedby={undefined} className="block max-h-[calc(100%-2rem)] overflow-auto bg-card p-4 sm:max-w-[760px]">
+        <div className="flex items-center justify-between gap-2">
+          <DialogTitle className="text-sm font-bold">Conectar bancos pela Pluggy</DialogTitle>
+          <Button size="icon-sm" variant="ghost" aria-label="Fechar" onClick={onClose}><X aria-hidden /></Button>
         </div>
-        <div className="muted" style={{ marginTop: 2 }}>Uns 15 minutos, uma vez só. Webhooks, produção e Pagamentos do dashboard não são necessários.</div>
-        <div className="guide">
-          <ol className="steps">
+        <p className="mt-0.5 text-xs text-muted-foreground">Uns 15 minutos, uma vez só. Webhooks, produção e Pagamentos do dashboard não são necessários.</p>
+        <div className="mt-3.5 grid gap-4 sm:grid-cols-[220px_1fr]">
+          <ol className="flex flex-col gap-0.5">
             {STEPS.map((x, i) => (
               <li key={x.title}>
-                <button className={`step ${i === step ? 'on' : ''} ${done[i] ? 'done' : ''}`} onClick={() => setStep(i)}>
-                  <span className="n">{done[i] ? '✓' : i + 1}</span>{x.title}
-                </button>
+                <Button type="button" variant="ghost" className={cn('h-auto w-full justify-start gap-2 px-2 py-1.5 text-left text-xs font-normal whitespace-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent', i === step && 'bg-accent text-foreground hover:bg-accent dark:hover:bg-accent')} onClick={() => setStep(i)}>
+                  <span className={cn('grid size-5 shrink-0 place-items-center rounded-full border text-2xs', (i === step || done[i]) && 'border-primary text-primary', done[i] && 'bg-primary/15')}>{done[i] ? '✓' : i + 1}</span>{x.title}
+                </Button>
               </li>
             ))}
           </ol>
-          <div className="step-body">
-            <div className="muted">Passo {step + 1} de {STEPS.length}</div>
-            <h3>{s.title}</h3>
+          <div className="min-w-0 text-sm [&_b]:text-foreground [&_p]:mb-2 [&_p]:leading-relaxed">
+            <p className="text-xs text-muted-foreground">Passo {step + 1} de {STEPS.length}</p>
+            <h3 className="mt-0.5 mb-2 text-base font-semibold text-foreground">{s.title}</h3>
             {s.url && (
-              <div className="row" style={{ alignItems: 'center', marginBottom: 8 }}>
-                <span className="in" style={{ userSelect: 'all' }}>{s.url}</span>
-                <button className="b" onClick={() => { copy(s.url!); setCopied(s.url!) }}>{copied === s.url ? 'Copiado' : 'Copiar link'}</button>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 truncate rounded-md border bg-input/30 px-2.5 py-1.5 font-mono text-xs select-all">{s.url}</span>
+                <Button size="sm" variant="outline" onClick={() => { copy(s.url!); setCopied(s.url!) }}>{copied === s.url ? 'Copiado' : 'Copiar link'}</Button>
               </div>
             )}
             {s.body}
-            {step === 4 && <div style={{ marginTop: 10 }}>{credentials}</div>}
-            {step === 5 && <div style={{ marginTop: 10 }}>{addBank}</div>}
-            <div className="btns" style={{ marginTop: 14, justifyContent: 'space-between' }}>
-              <button className="b" disabled={step === 0} onClick={() => setStep(step - 1)}>Voltar</button>
-              {last ? <button className="b pri" onClick={onClose}>Concluir</button> : <button className="b pri" onClick={() => setStep(step + 1)}>Próximo</button>}
+            {step === 4 && <div className="mt-2.5">{credentials}</div>}
+            {step === 5 && <div className="mt-2.5">{addBank}</div>}
+            <div className="mt-3.5 flex justify-between gap-2">
+              <Button size="sm" variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>Voltar</Button>
+              {last ? <Button size="sm" onClick={onClose}>Concluir</Button> : <Button size="sm" onClick={() => setStep(step + 1)}>Próximo</Button>}
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

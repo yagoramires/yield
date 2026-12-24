@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Account, Category, Txn } from '../../domain/records'
-import { categoryBars, categoryStrip, cutToDay, monthForecast, cleanDescription, comparePreviousMonth, cumulativeByDay, duplicateAccountWarning, filterTxns, groupByDay, ruleFor, shortAccountLabel, spentByMonth, suggestRulePattern, topSpending } from './build'
+import { cutToDay, cleanDescription, comparePreviousMonth, cumulativeByDay, duplicateAccountWarning, filterTxns, groupByDay, inboxItems, txnName, pairedTxn, ruleFor, shortAccountLabel, spentByMonth, suggestRulePattern, topSpending } from './build'
 import { type TxnFilter } from '../../domain/gastos'
 
 const cat = (id: string, countsAsSpending = true): Category => ({ id, name: id, countsAsSpending, builtin: true, icon: null, color: null })
@@ -128,27 +128,6 @@ describe('comparePreviousMonth', () => {
   })
 })
 
-describe('categoryBars', () => {
-  it('mostra as maiores, junta o resto em Outras (n) e põe Sem categoria no fim', () => {
-    const by = [
-      { category: cat('a'), cents: 900 }, { category: null, cents: 800 }, { category: cat('b'), cents: 500 },
-      { category: cat('c'), cents: 300 }, { category: cat('d'), cents: 100 },
-    ]
-    expect(categoryBars(by, 2).map(r => [r.label, r.cents, r.categoryId])).toEqual([
-      ['a', 900, 'a'], ['b', 500, 'b'], ['Outras (2)', 400, null], ['Sem categoria', 800, 'sem'],
-    ])
-    expect(categoryBars(by.slice(0, 3), 2).map(r => r.label)).toEqual(['a', 'b', 'Sem categoria'])
-  })
-})
-
-it('ruleFor devolve a regra que categorizou, nunca quando há escolha manual', () => {
-  const rules = [{ id: '1', pattern: 'uber', categoryId: 'transporte' }, { id: '2', pattern: 'uber eats', categoryId: 'alimentacao' }]
-  const t = txn({ description: 'UBER EATS 123' })
-  expect(ruleFor(t, rules, {})?.pattern).toBe('uber eats')
-  expect(ruleFor(t, rules, { [t.fingerprint]: 'mercado' })).toBeNull()
-  expect(ruleFor(txn({ description: 'Padaria' }), rules, {})).toBeNull()
-})
-
 describe('cleanDescription', () => {
   it('separa o tipo de operação do nome, antes do |', () => {
     expect(cleanDescription('Transferência enviada pelo Pix|PADARIA SOL NASCENTE LTDA')).toEqual({ name: 'Padaria Sol Nascente', via: 'Pix enviado' })
@@ -182,37 +161,62 @@ describe('shortAccountLabel', () => {
   })
 })
 
-describe('categoryStrip', () => {
-  it('sem categoria primeiro, depois gasto por valor; o que não é gasto vai no fim', () => {
-    const receita = { ...cat('receita', false), name: 'Receita' }
-    const by: Record<string, Category> = { m1: mercado, m2: mercado, f: fatura, r: receita }
-    const strip = categoryStrip([
-      txn({ description: 'm1', amountCents: -3000 }), txn({ description: 'm2', amountCents: 500 }),
-      txn({ description: 'x', amountCents: -200 }), txn({ description: 'y', amountCents: 900 }),
-      txn({ description: 'f', amountCents: -90000 }), txn({ description: 'r', amountCents: 100000 }),
-      txn({ description: 'm1', amountCents: -7000, date: '2026-09-01' }),
-    ], t => by[t.description] ?? null, '2026-10')
-    expect(strip).toEqual([
-      { id: 'sem', name: 'Sem categoria', cents: 200, count: 1, spending: true },
-      { id: 'mercado', name: 'mercado', cents: 3000, count: 2, spending: true },
-      { id: 'receita', name: 'Receita', cents: 100000, count: 1, spending: false },
-      { id: 'pagamento-de-fatura', name: 'pagamento-de-fatura', cents: 90000, count: 1, spending: false },
-    ])
-  })
-})
-
-describe('monthForecast', () => {
-  it('projeta o mês atual pelo ritmo até hoje; mês passado, futuro ou começo do mês não projeta', () => {
-    expect(monthForecast(310000, '2026-10', '2026-10-31')).toBe(310000)
-    expect(monthForecast(100000, '2026-10', '2026-10-10')).toBe(310000)
-    expect(monthForecast(100000, '2026-10', '2026-10-04')).toBeNull()
-    expect(monthForecast(100000, '2026-09', '2026-10-10')).toBeNull()
-  })
-})
-
 describe('cutToDay', () => {
   it('tira do mês anterior o que veio depois do mesmo dia; os outros meses ficam', () => {
     const txns = [txn({ description: 'a', date: '2026-09-05' }), txn({ description: 'b', date: '2026-09-27' }), txn({ description: 'c', date: '2026-09-28' }), txn({ description: 'd', date: '2026-10-28' })]
     expect(cutToDay(txns, '2026-09', 27).map(t => t.description)).toEqual(['a', 'b', 'd'])
   })
+})
+
+describe('inboxItems', () => {
+  const transf = cat('transferencia', false), inv = cat('investimento', false)
+  const nomad = 'Transferência enviada pelo Pix - NOMAD PAGAMENTOS - 12.345.678/0001-90'
+  const txns = [
+    txn({ id: 'old', description: nomad, date: '2026-09-05', fingerprint: 'old' }),
+    txn({ id: 'now', description: nomad, date: '2026-10-15', fingerprint: 'now', amountCents: -800000 }),
+    txn({ id: 'cx', description: 'Aplicação caixinha', date: '2026-10-12', fingerprint: 'cx' }),
+    txn({ id: 'jo', description: 'PAG*JOSEFINA', date: '2026-10-12', fingerprint: 'jo' }),
+    txn({ id: 'ok', description: 'Mercado Bom', date: '2026-10-11', fingerprint: 'ok' }),
+    txn({ id: 'mine', description: 'Pix para mim', date: '2026-10-09', fingerprint: 'mine' }),
+  ]
+  const auto: Record<string, Category | null> = { old: transf, now: transf, cx: inv, mine: transf, ok: mercado, jo: null }
+  const confirmedIds: Record<string, string> = { old: 'investimento', ok: 'mercado', mine: 'transferencia' }
+  const run = () => inboxItems(txns, '2026-10', t => auto[t.id], t => !(t.id in confirmedIds), t => confirmedIds[t.id] ?? null, id => id === 'mercado')
+
+  it('entra sem categoria e transferência para conta sua sem confirmação; o resto fica fora', () => {
+    expect(run().map(i => [i.txn.id, i.transfer])).toEqual([['now', true], ['cx', true], ['jo', false]])
+  })
+  it('transferência sugere primeiro a última categoria do mesmo destino, marcada; sem histórico, Transferência', () => {
+    const [now, cx] = run()
+    expect(now.suggestions[0]).toEqual({ categoryId: 'investimento', last: true })
+    expect(now.suggestions.map(s => s.categoryId)).toEqual(['investimento', 'transferencia'])
+    expect(cx.suggestions[0]).toEqual({ categoryId: 'transferencia', last: false })
+  })
+  it('compra sem histórico sugere as categorias de gasto mais usadas', () => {
+    expect(run()[2].suggestions).toEqual([{ categoryId: 'mercado', last: false }])
+  })
+})
+
+describe('pairedTxn', () => {
+  it('acha o outro lado do par pela conta, valor e data mais próxima', () => {
+    const out = txn({ id: 'o', accountId: 'c1', amountCents: -5000, date: '2026-10-10' })
+    const near = txn({ id: 'n', accountId: 'c2', amountCents: 5000, date: '2026-10-11' })
+    const far = txn({ id: 'f', accountId: 'c2', amountCents: 5000, date: '2026-10-13' })
+    const transfers = new Map([['o', { otherAccountId: 'c2' }], ['n', { otherAccountId: 'c1' }], ['f', { otherAccountId: 'c1' }]])
+    expect(pairedTxn(out, [out, far, near], transfers)?.id).toBe('n')
+    expect(pairedTxn(near, [out, far, near], new Map())).toBeNull()
+  })
+})
+
+it('ruleFor devolve a regra que categorizou, nunca quando há escolha manual', () => {
+  const rules = [{ id: '1', pattern: 'uber', categoryId: 'transporte' }, { id: '2', pattern: 'uber eats', categoryId: 'alimentacao' }]
+  const t = txn({ description: 'UBER EATS 123' })
+  expect(ruleFor(t, rules, {})?.pattern).toBe('uber eats')
+  expect(ruleFor(t, rules, { [t.fingerprint]: 'mercado' })).toBeNull()
+  expect(ruleFor(txn({ description: 'Padaria' }), rules, {})).toBeNull()
+})
+
+it('txnName: Pix com " - " fica com o nome da contraparte, sem CNPJ', () => {
+  expect(txnName('Transferência enviada pelo Pix - NOMAD PAGAMENTOS - 12.345.678/0001-90')).toBe('Pix para Nomad Pagamentos')
+  expect(txnName('PADARIA SOL LTDA')).toBe('Padaria Sol')
 })

@@ -1,20 +1,7 @@
 import type { BudgetLine, Category } from '../../domain/records'
+import type { PlanItem } from '../../domain/planoAuto'
 import { monthOf } from '../../domain/money'
 import type { Cents, ISODate, Month } from '../../domain/types'
-import { parseMoney } from '../notas/build'
-
-// Parcela sempre passa para o mês seguinte (avança até a última), então a linha é recorrente.
-export function validateLine(input: { name: string; amount: string; installment: string; recurring: boolean }): { name: string; amountCents: Cents; installmentCurrent: number | null; installmentTotal: number | null; recurring: boolean } {
-  const name = input.name.trim()
-  if (!name) throw new Error('Informe o nome.')
-  const amountCents = parseMoney(input.amount, 'Valor')
-  const p = input.installment.trim()
-  if (!p) return { name, amountCents, installmentCurrent: null, installmentTotal: null, recurring: input.recurring }
-  const m = p.match(/^(\d+)\/(\d+)$/)
-  const n = Number(m?.[1]), total = Number(m?.[2])
-  if (!m || n < 1 || n > total) throw new Error('Parcela: use n/total, por exemplo 3/10.')
-  return { name, amountCents, installmentCurrent: n, installmentTotal: total, recurring: true }
-}
 
 export function monthProgress(month: Month, today: ISODate): number {
   const cur = monthOf(today)
@@ -40,11 +27,14 @@ export function spendingPlan(lines: BudgetLine[], categories: Category[], goals:
   return { plannedCents: plannedCents + (goals.get('variaveis') ?? cats), reservedCents }
 }
 
-/** Mudanças em relação às metas valendo: campo vazio desliga a meta; valor igual não grava nada. */
-export function goalChanges(inputs: Record<string, string>, current: Map<string, Cents>): { key: string; amountCents: Cents | null }[] {
-  return Object.entries(inputs).flatMap(([key, text]) => {
-    const amountCents = text.trim() ? parseMoney(text, 'Meta') : null
-    if (amountCents !== null && amountCents <= 0) throw new Error('Meta: use um valor maior que zero, ou deixe em branco para não ter meta.')
-    return amountCents === (current.get(key) ?? null) ? [] : [{ key, amountCents }]
-  })
+/**
+ * O plano do mês como linhas de orçamento, para casar com os lançamentos (pago, fora do plano): fixos, parcelas e entradas com o
+ * valor e a categoria ajustados, mais as linhas criadas no plano. Limites de categoria e metas do guardado não são linhas.
+ */
+export function planLines(plan: PlanItem[], month: Month): BudgetLine[] {
+  return plan.filter(it => it.bloco !== 'guardado' && !/^(var|guard):/.test(it.key)).map((it, i) => ({
+    installmentCurrent: null, installmentTotal: null, sourceId: null, sourceKey: null, recurring: true, ...it.line,
+    id: it.line?.id ?? `ov:${it.key}`, month, position: i, kind: it.bloco === 'entrada' ? 'entrada' : 'saida', name: it.name, amountCents: it.amountCents,
+    categoryId: it.categoryId, grupo: it.bloco === 'entrada' ? null : it.bloco === 'variavel' ? 'variavel' : 'fixo',
+  }))
 }

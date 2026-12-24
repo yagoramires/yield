@@ -1,6 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import { appConfigDir } from '@tauri-apps/api/path'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { deleteActive } from './active'
 import { Avatar } from './ProfileAvatar'
 import { deleteConfirmed, type Profile } from './profiles'
@@ -26,12 +30,6 @@ export function DeleteProfileDialog({ profile, profiles, close, onCancel, onDele
   const [leftover, setLeftover] = useState<string | null>(null)
   const locked = busy || leftover !== null
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !locked) onCancel() }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [locked, onCancel])
-
   async function apagar(e: React.FormEvent) {
     e.preventDefault()
     if (locked || !deleteConfirmed(typed, profile)) return
@@ -52,35 +50,35 @@ export function DeleteProfileDialog({ profile, profiles, close, onCancel, onDele
   }
 
   return (
-    <div className="modal-bg" onClick={() => { if (!locked) onCancel() }}>
-      <div className="modal profile-modal" role="dialog" aria-modal="true" aria-labelledby="delete-profile-title" onClick={e => e.stopPropagation()}>
-        <h2 id="delete-profile-title">Apagar perfil</h2>
-        <div className="row" style={{ alignItems: 'center', gap: 10, marginBottom: 10 }}>
+    <Dialog open onOpenChange={o => { if (!o && !locked) onCancel() }}>
+      <DialogContent showCloseButton={false} aria-describedby={undefined} className="block max-h-[calc(100%-2rem)] overflow-auto bg-card p-4 sm:max-w-[520px]">
+        <DialogTitle className="mb-3.5 text-base">Apagar perfil</DialogTitle>
+        <div className="mb-2.5 flex items-center gap-2.5">
           <Avatar profile={profile} size={40} />
-          <b style={{ color: 'var(--strong)' }}>{profile.name}</b>
+          <b className="font-semibold text-foreground">{profile.name}</b>
         </div>
-        <p>Apaga todos os dados deste perfil neste computador: lançamentos, carteira, orçamento, contas conectadas e credenciais. Não dá para desfazer. Se quiser guardar, exporte um backup antes.</p>
+        <p className="mb-3 text-sm leading-normal text-muted-foreground">Apaga todos os dados deste perfil neste computador: lançamentos, carteira, orçamento, contas conectadas e credenciais. Não dá para desfazer. Se quiser guardar, exporte um backup antes.</p>
         {leftover ? (
           <>
-            <div className="note" role="alert">{leftover}</div>
-            <div className="profile-form-actions" style={{ marginTop: 12 }}>
-              <button type="button" className="b pri" autoFocus onClick={() => onDeleted(next!)}>Continuar</button>
+            <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{leftover}</div>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button type="button" size="sm" autoFocus onClick={() => onDeleted(next!)}>Continuar</Button>
             </div>
           </>
         ) : (
           <form onSubmit={e => void apagar(e)}>
-            <label className="field">
-              <span>Digite {profile.name} para confirmar</span>
-              <input className="in" autoFocus autoComplete="off" value={typed} disabled={busy} onChange={e => setTyped(e.target.value)} />
-            </label>
-            {error && <div className="profile-err" role="alert" style={{ marginTop: 8 }}>{error}</div>}
-            <div className="profile-form-actions" style={{ marginTop: 12 }}>
-              <button type="button" className="b ghost" disabled={busy} onClick={onCancel}>Cancelar</button>
-              <button type="submit" className="b danger" disabled={busy || !deleteConfirmed(typed, profile)}>{busy ? 'Apagando…' : 'Apagar perfil'}</button>
+            <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">
+              Digite {profile.name} para confirmar
+              <Input className="h-8" autoFocus autoComplete="off" value={typed} disabled={busy} onChange={e => setTyped(e.target.value)} />
+            </Label>
+            {error && <div className="mt-2 text-xs text-destructive" role="alert">{error}</div>}
+            <div className="mt-3 flex justify-end gap-2">
+              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancelar</Button>
+              <Button type="submit" variant="destructive" size="sm" disabled={busy || !deleteConfirmed(typed, profile)}>{busy ? 'Apagando…' : 'Apagar perfil'}</Button>
             </div>
           </form>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

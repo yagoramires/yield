@@ -1,11 +1,12 @@
 import jsQR from 'jsqr'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ACTIVE_KEY, activeProfileId, markChosen, PICK_KEY } from '../profiles/active'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { connect, forgetDevice, installTauri, OFFLINE, pairedDevice, parseInvite, phoneName } from './phone'
 
 type Step = { kind: 'start'; error?: string } | { kind: 'scan' } | { kind: 'connecting' } | { kind: 'code'; code: string } | { kind: 'ready' } | { kind: 'lost' }
-
-const box: React.CSSProperties = { maxWidth: 420, margin: '12vh auto 0', padding: 20, display: 'grid', gap: 12, textAlign: 'center' }
 
 /** Celular: pareia (QR pela câmera, link colado ou o link do QR aberto direto) e só mostra o app depois do canal pronto. */
 export function PhoneBoot({ children }: { children: ReactNode }) {
@@ -57,12 +58,12 @@ export function PhoneBoot({ children }: { children: ReactNode }) {
   if (step.kind === 'ready') return <>{children}</>
   if (step.kind === 'lost') return <>{children}<Lost /></>
   return (
-    <div style={box}>
-      <h1 style={{ margin: 0 }}>Yield</h1>
-      {step.kind === 'connecting' && <div className="muted">Conectando ao computador…</div>}
+    <div className="mx-auto mt-24 grid max-w-[420px] gap-3 p-5 text-center text-sm">
+      <h1 className="text-xl font-bold text-foreground">Yield</h1>
+      {step.kind === 'connecting' && <div className="text-xs text-muted-foreground">Conectando ao computador…</div>}
       {step.kind === 'code' && <>
-        <div className="muted">Confirme no computador se o código é o mesmo:</div>
-        <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: 6, color: 'var(--strong)' }}>{step.code}</div>
+        <div className="text-xs text-muted-foreground">Confirme no computador se o código é o mesmo:</div>
+        <div className="text-4xl font-bold tracking-[6px] text-foreground">{step.code}</div>
       </>}
       {step.kind === 'scan' && <Scanner onCode={useInvite} onCancel={() => setStep({ kind: 'start' })} />}
       {step.kind === 'start' && <Start error={step.error} retry={pairedDevice() ? () => void start(pairedDevice()!, null) : undefined}
@@ -74,15 +75,15 @@ export function PhoneBoot({ children }: { children: ReactNode }) {
 function Start({ error, retry, onScan, onPaste }: { error?: string; retry?: () => void; onScan(): void; onPaste(text: string): void }) {
   const [text, setText] = useState('')
   return <>
-    {error && <div className="card" style={{ color: 'var(--neg)' }}>{error}</div>}
-    {retry && <button className="b pri" onClick={retry}>Tentar de novo</button>}
-    <div className="muted">No Yield do computador, abra Configurações → Acesso pelo celular → Parear um celular e escaneie o QR por aqui.</div>
-    <button className={retry ? 'b' : 'b pri'} onClick={onScan}>Escanear QR</button>
-    <form style={{ display: 'flex', gap: 8 }} onSubmit={e => { e.preventDefault(); onPaste(text) }}>
-      <input className="in" style={{ flex: 1 }} placeholder="ou cole o link do QR" value={text} onChange={e => setText(e.target.value)} />
-      <button className="b" disabled={!text.trim()}>Parear</button>
+    {error && <Card className="p-4 text-destructive">{error}</Card>}
+    {retry && <Button onClick={retry}>Tentar de novo</Button>}
+    <div className="text-xs text-muted-foreground">No Yield do computador, abra Configurações → Acesso pelo celular → Parear um celular e escaneie o QR por aqui.</div>
+    <Button variant={retry ? 'outline' : 'default'} onClick={onScan}>Escanear QR</Button>
+    <form className="flex gap-2" onSubmit={e => { e.preventDefault(); onPaste(text) }}>
+      <Input className="flex-1" placeholder="ou cole o link do QR" value={text} onChange={e => setText(e.target.value)} />
+      <Button variant="outline" disabled={!text.trim()}>Parear</Button>
     </form>
-    <div className="muted" style={{ fontSize: 12 }}>No iPhone, adicione esta página à Tela de Início antes de parear e pareie de dentro dela: o atalho não enxerga o pareamento feito no Safari.</div>
+    <div className="text-xs text-muted-foreground">No iPhone, adicione esta página à Tela de Início antes de parear e pareie de dentro dela: o atalho não enxerga o pareamento feito no Safari.</div>
   </>
 }
 
@@ -121,17 +122,17 @@ function Scanner({ onCode, onCancel }: { onCode(text: string): void; onCancel():
     return () => { done = true; cancelAnimationFrame(frame); stream?.getTracks().forEach(t => t.stop()) }
   }, [])
   return <>
-    {error ? <div className="card" style={{ color: 'var(--neg)' }}>{error}</div>
-      : <video ref={video} playsInline muted style={{ width: '100%', borderRadius: 12, background: '#000' }} />}
-    <button className="b" onClick={onCancel}>Cancelar</button>
+    {error ? <Card className="p-4 text-destructive">{error}</Card>
+      : <video ref={video} playsInline muted className="w-full rounded-lg bg-black" />}
+    <Button variant="outline" onClick={onCancel}>Cancelar</Button>
   </>
 }
 
 const Lost = () => (
-  <div role="alertdialog" aria-label="Conexão perdida" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', display: 'grid', placeItems: 'center', zIndex: 1000 }}>
-    <div className="card" style={{ display: 'grid', gap: 10, textAlign: 'center', maxWidth: 320 }}>
-      <b style={{ color: 'var(--strong)' }}>Conexão com o computador perdida</b>
-      <button className="b pri" onClick={() => location.reload()}>Reconectar</button>
-    </div>
+  <div role="alertdialog" aria-label="Conexão perdida" className="fixed inset-0 z-1000 grid place-items-center bg-black/55">
+    <Card className="max-w-80 gap-2.5 p-4 text-center">
+      <b className="font-semibold text-foreground">Conexão com o computador perdida</b>
+      <Button onClick={() => location.reload()}>Reconectar</Button>
+    </Card>
   </div>
 )

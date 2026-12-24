@@ -1,28 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BudgetLine, Category } from '../../domain/records'
-import { goalChanges, monthProgress, pace, spendingPlan, validateLine } from './build'
-
-describe('validateLine', () => {
-  it('exige nome', () => {
-    expect(() => validateLine({ name: '  ', amount: '10,00', installment: '', recurring: false })).toThrow('Informe o nome')
-  })
-  it('recusa valor inválido', () => {
-    expect(() => validateLine({ name: 'Aluguel', amount: 'abc', installment: '', recurring: false })).toThrow('valor inválido')
-  })
-  it('recusa parcela fora de n/total', () => {
-    for (const installment of ['3/2', '0/5', '2', 'a/b']) expect(() => validateLine({ name: 'Sofá', amount: '100', installment, recurring: false })).toThrow('Parcela')
-  })
-  it('aceita parcela e devolve centavos', () => {
-    expect(validateLine({ name: ' Sofá ', amount: '1.234,56', installment: ' 2/5 ', recurring: true })).toEqual({ name: 'Sofá', amountCents: 123456, installmentCurrent: 2, installmentTotal: 5, recurring: true })
-  })
-  it('linha com parcela é sempre recorrente; sem parcela segue a caixa', () => {
-    expect(validateLine({ name: 'Sofá', amount: '100', installment: '2/5', recurring: false }).recurring).toBe(true)
-    expect(validateLine({ name: 'Mercado', amount: '500', installment: '', recurring: false }).recurring).toBe(false)
-  })
-  it('sem parcela fica nulo', () => {
-    expect(validateLine({ name: 'Mercado', amount: '500', installment: '', recurring: false })).toMatchObject({ installmentCurrent: null, installmentTotal: null })
-  })
-})
+import { monthProgress, pace, planLines, spendingPlan } from './build'
 
 describe('monthProgress', () => {
   it('dia 15 de um mês de 30 é metade', () => expect(monthProgress('2026-09', '2026-09-15')).toBeCloseTo(0.5))
@@ -63,11 +41,17 @@ describe('pace', () => {
   })
 })
 
-describe('goalChanges', () => {
-  it('grava só o que mudou; vazio desliga a meta que existia; zero é recusado', () => {
-    const cur = new Map([['investir', 300000], ['cat:mercado', 150000]])
-    expect(goalChanges({ investir: '3.000,00', 'cat:mercado': '', 'cat:lazer': '600', variaveis: '' }, cur))
-      .toEqual([{ key: 'cat:mercado', amountCents: null }, { key: 'cat:lazer', amountCents: 60000 }])
-    expect(() => goalChanges({ investir: '0' }, cur)).toThrow(/maior que zero/)
+
+describe('planLines', () => {
+  it('fixos, parcelas e linhas criadas viram linhas com o ajuste; limite e meta não', () => {
+    const base = { edited: null, since: null } as const
+    const l: BudgetLine = { id: 'l1', month: '2026-12', kind: 'saida', name: 'Sofá', amountCents: 100, recurring: true, position: 0, categoryId: 'casa', installmentCurrent: 2, installmentTotal: 5, sourceId: null, sourceKey: null, grupo: 'fixo' }
+    const ls = planLines([
+      { ...base, key: 'linha:saida:sofa', bloco: 'fixo', name: 'Sofá novo', categoryId: 'casa', amountCents: 120, line: l },
+      { ...base, key: 'manual:1', bloco: 'variavel', name: 'Feira', categoryId: null, amountCents: 50, line: null },
+      { ...base, key: 'var:mercado', bloco: 'variavel', name: 'Mercado', categoryId: 'mercado', amountCents: 900, line: null },
+      { ...base, key: 'guard:reserva', bloco: 'guardado', name: 'Reserva', categoryId: 'reserva', amountCents: 500, line: null },
+    ], '2026-12')
+    expect(ls.map(x => [x.id, x.name, x.amountCents, x.grupo, x.installmentTotal])).toEqual([['l1', 'Sofá novo', 120, 'fixo', 5], ['ov:manual:1', 'Feira', 50, 'variavel', null]])
   })
 })

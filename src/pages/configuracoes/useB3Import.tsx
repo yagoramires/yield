@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input'
 import { useRef, useState, type ReactNode } from 'react'
 import type { AssetType } from '../../domain/types'
 import { importB3, parseB3, type B3Import } from '../../import/b3'
@@ -5,11 +6,12 @@ import { useData } from '../../state/DataProvider'
 import { b3Summary, mergeB3, planilhaReplacedByB3, typeMap, typesToConfirm } from './build'
 import { Select } from '../../ui/Select'
 import { errText } from '../../domain/text'
+import { Button } from '@/components/ui/button'
 
 const TYPES: AssetType[] = ['FII', 'ETF', 'Ação']
 
 /** Fluxo do extrato da B3, usado em Configurações e em Proventos: `button` abre o arquivo, `panel` mostra confirmação e resumo. */
-export function useB3Import(): { button(label: string, className: string): ReactNode; panel: ReactNode } {
+export function useB3Import(): { button(label: string, variant?: 'default' | 'outline'): ReactNode; panel: ReactNode } {
   const { data, db, reload, refreshQuotesNow } = useData()
   const input = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<{ parsed: B3Import; replaces: number; name: string; types: { ticker: string; type: AssetType }[]; inferred: { ticker: string; type: AssetType }[] } | null>(null)
@@ -45,31 +47,31 @@ export function useB3Import(): { button(label: string, className: string): React
 
   const p = pending?.parsed
   return {
-    button: (label, className) => (
+    button: (label, variant = 'outline') => (
       <>
-        <button className={className} disabled={busy} onClick={() => input.current?.click()}>{label}</button>
-        <input ref={input} type="file" accept=".xlsx" multiple hidden onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void pick(f) }} />
+        <Button size="sm" variant={variant} disabled={busy} onClick={() => input.current?.click()}>{label}</Button>
+        <Input ref={input} type="file" accept=".xlsx" multiple className="hidden" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void pick(f) }} />
       </>
     ),
     panel: (error || pending || summary) && (
-      <div style={{ marginTop: 10 }}>
-        {error && <div className="note" style={{ marginBottom: 8 }}>{error}</div>}
+      <div className="mt-2.5 flex flex-col gap-2 text-sm">
+        {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive">{error}</div>}
         {pending && p && (
-          <div className="note">
+          <div className="rounded-md border bg-card px-3 py-2.5">
             {pending.name}: {p.trades.length} operações, {p.dividends.length} proventos, {p.events.length} eventos{p.rfMoves.length + p.rfPositions.length > 0 && `, ${p.rfMoves.length} movimentações e ${p.rfPositions.length} títulos de renda fixa`} e {p.toReview.length} itens para revisar.
             {pending.replaces > 0 && <> {pending.replaces === 1 ? '1 provento da planilha será substituído' : `${pending.replaces} proventos da planilha serão substituídos`} pelos do extrato.</>}
             {p.trades.length > 0 && <> A B3 não informa as taxas: as operações entram sem custos; se tiver a nota do dia, ela vale no lugar.</>}
             {pending.inferred.length > 0 && (
-              <div style={{ marginTop: 8 }}>
+              <div className="mt-2">
                 Tipo pelo nome ou pelos proventos: {pending.inferred.map(t => `${t.ticker} ${t.type === 'Ação' ? 'unit' : t.type}`).join(' · ')}
               </div>
             )}
             {pending.types.length > 0 && (
-              <div style={{ marginTop: 8 }}>
+              <div className="mt-2">
                 Sem nome nem proventos para saber o tipo; confira (FII, ETF ou unit de ação):
-                <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {pending.types.map((t, i) => (
-                    <span key={t.ticker} className="t2 row" style={{ alignItems: 'center', gap: 6 }}>{t.ticker}
+                    <span key={t.ticker} className="flex items-center gap-1.5 text-muted-foreground">{t.ticker}
                       <Select small ariaLabel={`Tipo de ${t.ticker}`} value={t.type} disabled={busy} onChange={v => setPending({ ...pending, types: pending.types.map((x, j) => (j === i ? { ...x, type: v as AssetType } : x)) })}
                         options={TYPES.map(o => ({ value: o, label: o === 'Ação' ? 'Ação (unit)' : o }))} />
                     </span>
@@ -77,17 +79,17 @@ export function useB3Import(): { button(label: string, className: string): React
                 </div>
               </div>
             )}
-            <div className="btns" style={{ marginTop: 8 }}>
-              <button className="b" disabled={busy} onClick={() => setPending(null)}>Cancelar</button>
-              <button className="b pri" disabled={busy} onClick={() => void confirm()}>{busy ? 'Importando…' : 'Importar'}</button>
+            <div className="mt-2 flex justify-end gap-2">
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setPending(null)}>Cancelar</Button>
+              <Button size="sm" disabled={busy} onClick={() => void confirm()}>{busy ? 'Importando…' : 'Importar'}</Button>
             </div>
           </div>
         )}
         {summary && (
-          <div className="info">
+          <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-muted-foreground">
             Última importação<br />{summary.counts}
             {summary.applied.length > 0 && <><br />Eventos aplicados: {summary.applied.join(' · ')}</>}
-            {summary.toReview.length > 0 && <><br /><span className="warn">Não importados, revise e lance à mão se fizer sentido:</span> {summary.toReview.join(' · ')}</>}
+            {summary.toReview.length > 0 && <><br /><span className="text-s-duvida">Não importados, revise e lance à mão se fizer sentido:</span> {summary.toReview.join(' · ')}</>}
           </div>
         )}
       </div>

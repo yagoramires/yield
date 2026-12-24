@@ -6,6 +6,9 @@ import { createAndSwitch, createFromBackup, switchTo } from './active'
 import { ProfileForm } from './ProfileForm'
 import { randomId, type Profile, type ProfilesFile } from './profiles'
 import { errText } from '../domain/text'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 
 const BACKUP_FILTER = [{ name: 'Backup do Yield', extensions: ['yield', 'db'] }]
 
@@ -60,40 +63,42 @@ export function NewProfileModal({ profiles, save, onCancel }: { profiles: Profil
   }
 
   return (
-    <div className="modal-bg">
-      <div className="modal profile-modal" role="dialog" aria-modal="true" aria-label="Novo perfil">
-        <h2>Novo perfil</h2>
+    // sem Esc nem clique fora: pode haver um backup já preparado, que só o Cancelar descarta
+    <Dialog open>
+      <DialogContent showCloseButton={false} aria-describedby={undefined} className="block max-h-[calc(100%-2rem)] overflow-auto bg-card p-4 sm:max-w-[520px]"
+        onEscapeKeyDown={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}>
+        <DialogTitle className="mb-3.5 text-base">Novo perfil</DialogTitle>
         {stage.kind === 'new' && <>
           <ProfileForm others={profiles} submitLabel="Criar perfil" onSubmit={v => createAndSwitch(profiles, v, save)} onCancel={cancel} />
-          <div className="muted" style={{ marginTop: 14, textAlign: 'center' }}>
-            Tem um backup .yield? <button type="button" className="link" onClick={() => void escolher()}>Restaurar de um backup…</button>
+          <div className="mt-3.5 text-center text-xs text-muted-foreground">
+            Tem um backup .yield? <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => void escolher()}>Restaurar de um backup…</Button>
           </div>
         </>}
         {stage.kind === 'password' && (
           <div>
-            <div className="muted">Este backup tem senha.</div>
-            <div className="row" style={{ marginTop: 8 }}>
-              <input className="in" style={{ flex: 1 }} type="password" autoComplete="current-password" placeholder="senha do backup" aria-label="Senha do backup" value={stage.password} autoFocus
+            <div className="text-sm text-muted-foreground">Este backup tem senha.</div>
+            <div className="mt-2 flex">
+              <Input className="h-8 flex-1" type="password" autoComplete="current-password" placeholder="senha do backup" aria-label="Senha do backup" value={stage.password} autoFocus
                 onChange={e => setStage({ ...stage, password: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') void abrirComSenha() }} />
             </div>
-            <div className="btns" style={{ marginTop: 10 }}>
-              <button className="b" disabled={busy} onClick={() => { setError(null); setStage({ kind: 'new' }) }}>Voltar</button>
-              <button className="b pri" disabled={busy || !stage.password} onClick={() => void abrirComSenha()}>{busy ? 'Abrindo…' : 'Abrir'}</button>
+            <div className="mt-2.5 flex justify-end gap-2">
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => { setError(null); setStage({ kind: 'new' }) }}>Voltar</Button>
+              <Button size="sm" disabled={busy || !stage.password} onClick={() => void abrirComSenha()}>{busy ? 'Abrindo…' : 'Abrir'}</Button>
             </div>
           </div>
         )}
         {stage.kind === 'restore' && <>
-          <div className="info" style={{ marginBottom: 12 }}>Backup aberto. Dê um nome ao perfil: ele começa com os dados do backup, sem PIN.</div>
+          <div className="mb-3 rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">Backup aberto. Dê um nome ao perfil: ele começa com os dados do backup, sem PIN.</div>
           <ProfileForm others={profiles} submitLabel="Criar e restaurar" onSubmit={restaurar} onCancel={cancel} />
         </>}
         {stage.kind === 'failed' && <>
-          <div className="note">{stage.message}</div>
-          <div className="btns" style={{ marginTop: 10 }}>
-            <button className="b pri" onClick={() => void switchTo(stage.profile.id)}>Entrar no perfil</button>
+          <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{stage.message}</div>
+          <div className="mt-2.5 flex justify-end gap-2">
+            <Button size="sm" onClick={() => void switchTo(stage.profile.id)}>Entrar no perfil</Button>
           </div>
         </>}
-        {error && <div className="note" style={{ marginTop: 10 }}>{error}</div>}
-      </div>
-    </div>
+        {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive mt-2.5">{error}</div>}
+      </DialogContent>
+    </Dialog>
   )
 }

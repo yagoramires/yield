@@ -4,7 +4,7 @@ import type { Note } from '../../db/repo'
 import { allocateFees, type NoteFees } from '../../domain/fees'
 import { normalizeTicker } from '../../domain/ledger'
 import { editCents } from '../../domain/money'
-import type { AssetType, Cents, ISODate, NewCorporateEvent, Side, Trade } from '../../domain/types'
+import type { AssetType, Cents, CorporateEvent, ISODate, NewCorporateEvent, Side, Trade } from '../../domain/types'
 import type { NoteDraft } from '../../import/sinacorPdf'
 import { parseBRL } from '../../import/parse'
 import { normalizeBroker } from '../../domain/ledger'
@@ -133,3 +133,38 @@ export function buildEvent(f: EventForm): NewCorporateEvent {
 export const noteNet = (ts: Pick<Trade, 'side' | 'qty' | 'priceCents' | 'feesCents' | 'irrfCents'>[]): Cents =>
   ts.reduce((s, t) => s + (t.side === 'V' ? 1 : -1) * t.qty * t.priceCents - t.feesCents - t.irrfCents, 0)
 export const DUP_MSG = 'Essa nota já existe'
+
+// "Pra resolver": nota com item sem preço e bonificação sem custo (o custo entra no preço médio).
+export type Pendencia = { kind: 'nota'; note: Note; tickers: string[] } | { kind: 'evento'; event: CorporateEvent }
+export function pendencias(notes: Note[], trades: Trade[], events: CorporateEvent[]): Pendencia[] {
+  const semPreco = notes.flatMap(note => {
+    const zero = trades.filter(t => t.noteId === note.id && t.priceCents <= 0)
+    return zero.length ? [{ kind: 'nota' as const, note, tickers: zero.map(t => t.ticker) }] : []
+  })
+  const semCusto = events.filter(e => e.kind === 'bonificacao' && e.unitCostCents === null).map(event => ({ kind: 'evento' as const, event }))
+  return [...semPreco, ...semCusto]
+}
+
+// Linha do tempo: notas e eventos por mês (mais novo primeiro), com o total comprado e vendido de cada mês.
+export type Filtro = 'tudo' | 'compras' | 'vendas' | 'eventos'
+export type TimelineItem = { kind: 'nota'; date: ISODate; note: Note; trades: Trade[] } | { kind: 'evento'; date: ISODate; event: CorporateEvent }
+export interface TimelineMonth { month: string; items: TimelineItem[]; boughtCents: Cents; soldCents: Cents }
+export function timeline(notes: Note[], trades: Trade[], events: CorporateEvent[], filtro: Filtro): TimelineMonth[] {
+  const items: TimelineItem[] = [
+    ...(filtro === 'eventos' ? [] : notes.map(note => ({ kind: 'nota' as const, date: note.tradeDate, note, trades: trades.filter(t => t.noteId === note.id) }))
+      .filter(i => filtro === 'tudo' || i.trades.some(t => t.side === (filtro === 'compras' ? 'C' : 'V')))),
+    ...(filtro === 'tudo' || filtro === 'eventos' ? events.map(event => ({ kind: 'evento' as const, date: event.date, event })) : []),
+  ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+  const months: TimelineMonth[] = []
+  for (const it of items) {
+    const month = it.date.slice(0, 7)
+    let m = months.at(-1)
+    if (m?.month !== month) months.push(m = { month, items: [], boughtCents: 0, soldCents: 0 })
+    m.items.push(it)
+    if (it.kind === 'nota') for (const t of it.trades) {
+      if (t.side === 'C' && filtro !== 'vendas') m.boughtCents += t.qty * t.priceCents + t.feesCents
+      else if (t.side === 'V' && filtro !== 'compras') m.soldCents += t.qty * t.priceCents - t.feesCents - t.irrfCents
+    }
+  }
+  return months
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NoteDraft } from '../../import/sinacorPdf'
-import { buildEvent, buildNote, draftToSave, formFromNote, noteNet, parseMoney, parsePosInt, emptyForm } from './build'
+import { buildEvent, buildNote, draftToSave, formFromNote, noteNet, parseMoney, parsePosInt, emptyForm, pendencias, timeline } from './build'
 
 const base = () => ({ ...emptyForm(), number: '8812', broker: 'clear', tradeDate: '2026-10-14', settleDate: '2026-10-16', items: [{ side: 'C' as const, assetType: 'Ação' as const, ticker: ' itsa4 ', qty: '200', price: '10,80' }] })
 
@@ -101,5 +101,29 @@ describe('noteNet', () => {
   it('venda − compra − taxas − IRRF', () => {
     const t = (side: 'C' | 'V', qty: number, priceCents: number, feesCents: number, irrfCents: number) => ({ side, qty, priceCents, feesCents, irrfCents })
     expect(noteNet([t('C', 10, 1000, 5, 0), t('V', 1, 5000, 2, 1)])).toBe(5000 - 10000 - 5 - 2 - 1)
+  })
+})
+
+describe('pra resolver e linha do tempo', () => {
+  const nota = (id: string, tradeDate: string) => ({ id, number: id, broker: 'XP', tradeDate, settleDate: tradeDate, source: 'pdf' as const, sourceKey: null, label: null })
+  const trade = (noteId: string, side: 'C' | 'V', priceCents: number) => ({ id: `${noteId}${side}`, noteId, seq: 1, broker: 'XP', tradeDate: '2026-12-01', settleDate: '2026-12-01', side, assetType: 'FII' as const, ticker: 'MXRF11', qty: 10, priceCents, feesCents: 5, irrfCents: 0 })
+  const notes = [nota('1', '2026-12-22'), nota('2', '2026-11-19')]
+  const trades = [trade('1', 'C', 0), trade('2', 'V', 1000)]
+  const events = [
+    { id: 'e1', kind: 'bonificacao' as const, ticker: 'HGLG11', date: '2026-12-10', qtyDelta: 3, unitCostCents: null },
+    { id: 'e2', kind: 'bonificacao' as const, ticker: 'HGLG11', date: '2026-11-10', qtyDelta: 3, unitCostCents: 100 },
+  ]
+  it('nota sem preço e bonificação sem custo entram; nota completa e evento com custo não', () => {
+    expect(pendencias(notes, trades, events).map(p => p.kind === 'nota' ? p.note.id : p.event.id)).toEqual(['1', 'e1'])
+  })
+  it('linha do tempo por mês, mais nova primeiro, com totais e filtro', () => {
+    const tl = timeline(notes, trades, events, 'tudo')
+    expect(tl.map(m => [m.month, m.items.length, m.boughtCents, m.soldCents])).toEqual([['2026-12', 2, 5, 0], ['2026-11', 2, 0, 9995]])
+    expect(tl[0].items.map(i => i.date)).toEqual(['2026-12-22', '2026-12-10'])
+    expect(timeline(notes, trades, events, 'vendas').flatMap(m => m.items.map(i => i.kind === 'nota' && i.note.id))).toEqual(['2'])
+    const mista = [...trades, trade('2', 'C', 500)]
+    expect(timeline(notes, mista, events, 'vendas').map(m => [m.boughtCents, m.soldCents])).toEqual([[0, 9995]])
+    expect(timeline(notes, mista, events, 'compras').map(m => [m.month, m.boughtCents, m.soldCents])).toEqual([['2026-12', 5, 0], ['2026-11', 5005, 0]])
+    expect(timeline(notes, trades, events, 'eventos').flatMap(m => m.items.map(i => i.kind))).toEqual(['evento', 'evento'])
   })
 })

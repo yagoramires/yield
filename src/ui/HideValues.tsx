@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { formatBRL, formatCents, setMasked } from '../domain/money'
 import { shortBRL } from './charts'
 import { scoped } from '../profiles/active'
+import { Button } from '@/components/ui/button'
 
 const KEY = scoped('yield.ocultarValores')
 let hidden = (() => { try { return localStorage.getItem(KEY) === '1' } catch { return false } })()
@@ -27,8 +28,8 @@ export function useHideValues() {
 export function EyeToggle() {
   const { hidden: h, toggle } = useHideValues()
   return (
-    <button className="icon-btn sq" aria-label={h ? 'Mostrar valores' : 'Ocultar valores'} aria-pressed={h} title={h ? 'Mostrar valores' : 'Ocultar valores'} onClick={toggle}>
-      {h ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
-    </button>
+    <Button variant="ghost" size="icon-sm" aria-label={h ? 'Mostrar valores' : 'Ocultar valores'} aria-pressed={h} title={h ? 'Mostrar valores' : 'Ocultar valores'} onClick={toggle}>
+      {h ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+    </Button>
   )
 }

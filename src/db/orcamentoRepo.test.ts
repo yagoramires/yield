@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { createTestDb, tmpPath, type Db } from './testDb'
-import { DEFAULT_PJ, FIXAS_PADRAO, addLines, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource } from './orcamentoRepo'
+import { DEFAULT_PJ, FIXAS_PADRAO, addLines, deleteOverride, loadPlano, resetPlano, saveOverride, saveTarget, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource } from './orcamentoRepo'
 
 let db: Db
 beforeEach(() => { db = createTestDb() })
@@ -135,7 +135,7 @@ describe('migração', () => {
     d.exec("INSERT INTO meta (key, value) VALUES ('orcamento.pj', '{}'); INSERT INTO budget_months VALUES ('2026-01'); INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, pj_gross_cents) VALUES ('l', '2026-01', 'entrada', 'R', 99, 1, 0, 5)")
     d.close()
     const migrado = createTestDb(path)
-    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
+    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('23')
     expect(await migrado.select("SELECT 1 FROM meta WHERE key = 'orcamento.pj'")).toEqual([])
     expect((await loadOrcamento(migrado)).lines[0]).toMatchObject({ amountCents: 99, sourceId: null })
   })
@@ -145,7 +145,7 @@ describe('migração', () => {
     for (const f of ['001_init.sql', '002_gastos.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
     d.close()
     const migrado = createTestDb(path)
-    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
+    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('23')
     expect((await loadOrcamento(migrado)).months).toEqual([])
   })
   test('014 e 015: saída antiga ganha bloco pelo palpite (um teto por categoria; fatura e moradia são fixo), teto e meta viram metas; entrada fica sem; grupo novo é gravado e lido', async () => {
@@ -223,5 +223,52 @@ describe('excluir mês e copiar para mês vazio', () => {
     await createMonth(db, '2026-11', [])
     await addLines(db, '2026-11', [linha('Luz'), linha('Água', { position: 1 })])
     expect((await loadOrcamento(db)).lines.map(l => [l.month, l.name])).toEqual([['2026-11', 'Luz'], ['2026-11', 'Água']])
+  })
+})
+
+describe('orçamento automático (023)', () => {
+  // o testDb já inclui a 023: grava dados, num banco com dados, e reabre
+  const comAuto = () => {
+    const path = tmpPath('v22.db')
+    createTestDb(path)
+    const d = new DatabaseSync(path)
+    d.exec("INSERT INTO categories (id, name, counts_as_spending, builtin) VALUES ('reserva', 'Reserva', 0, 0)")
+    d.close()
+    return createTestDb(path)
+  }
+  const ov = (extra = {}) => ({ key: 'var:mercado', fromMonth: '2026-12', onlyMonth: false, removed: false, amountCents: 100, name: 'Mercado', categoryId: 'mercado', bloco: 'variavel' as const, ...extra })
+
+  test('categorias ganham plan_kind vazio, e a versão vai a 23', async () => {
+    const d = comAuto()
+    expect(await d.select("SELECT plan_kind AS planKind FROM categories WHERE id = 'reserva'")).toEqual([{ planKind: null }])
+    await d.execute("UPDATE categories SET plan_kind = 'guardado' WHERE id = 'reserva'")
+    expect(await d.select("SELECT plan_kind AS planKind FROM categories WHERE id = 'reserva'")).toEqual([{ planKind: 'guardado' }])
+    expect(await d.select("SELECT value FROM meta WHERE key = 'schema_version'")).toEqual([{ value: '23' }])
+  })
+
+  test('ajuste valendo apaga os valendo depois dele; "só este mês" convive', async () => {
+    const d = comAuto()
+    await saveOverride(d, ov({ fromMonth: '2027-02', amountCents: 300 }))
+    await saveOverride(d, ov({ fromMonth: '2027-01', onlyMonth: true, amountCents: 200 }))
+    await saveOverride(d, ov({ amountCents: 100 }))
+    expect((await loadPlano(d)).overrides.map(o => [o.fromMonth, o.onlyMonth, o.amountCents])).toEqual([['2026-12', false, 100], ['2027-01', true, 200]])
+    await deleteOverride(d, { key: 'var:mercado', fromMonth: '2027-01', onlyMonth: true })
+    expect((await loadPlano(d)).overrides).toHaveLength(1)
+  })
+
+  test('voltar ao automático apaga do mês em diante e grava o neutro', async () => {
+    const d = comAuto()
+    await saveOverride(d, ov({ fromMonth: '2026-10' }))
+    await saveOverride(d, ov({ key: 'manual:1', fromMonth: '2026-12', bloco: 'fixo' }))
+    await resetPlano(d, { deleteFrom: '2026-12', add: [{ ...ov(), amountCents: null, name: null, categoryId: null, bloco: null }] })
+    expect((await loadPlano(d)).overrides.map(o => [o.key, o.fromMonth, o.amountCents])).toEqual([['var:mercado', '2026-10', 100], ['var:mercado', '2026-12', null]])
+  })
+
+  test('objetivo guarda e tira o total', async () => {
+    const d = comAuto()
+    await saveTarget(d, 'reserva', 2400000)
+    expect((await loadPlano(d)).targets).toEqual({ reserva: 2400000 })
+    await saveTarget(d, 'reserva', null)
+    expect((await loadPlano(d)).targets).toEqual({})
   })
 })

@@ -4,6 +4,10 @@ import { Avatar } from './ProfileAvatar'
 import { cropAvatar } from './avatar'
 import { PROFILE_COLORS, validateProfileName, type Profile } from './profiles'
 import { errText } from '../domain/text'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 
 const COLOR_NAMES = ['Verde', 'Azul', 'Vermelho', 'Roxo', 'Turquesa', 'Amarelo']
 
@@ -47,37 +51,35 @@ export function ProfileForm({ initial, others, submitLabel, onSubmit, onCancel, 
   }
 
   return (
-    <form id={id} className="profile-form" onSubmit={e => void submit(e)} onKeyDown={e => { if (e.key === 'Escape') onCancel?.() }}>
-      <div className="profile-form-photo">
-        <button type="button" className="profile-photo-btn" tabIndex={-1} aria-hidden onClick={() => file.current?.click()}>
+    <form id={id} className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5.5" onSubmit={e => void submit(e)} onKeyDown={e => { if (e.key === 'Escape') onCancel?.() }}>
+      <div className="flex flex-col items-center gap-1">
+        <Button type="button" variant="ghost" className="relative mb-1 h-auto cursor-pointer rounded-full p-0 hover:bg-transparent dark:hover:bg-transparent" tabIndex={-1} aria-hidden onClick={() => file.current?.click()}>
           <Avatar profile={{ name, color, avatar }} size={72} />
-          <span className="profile-photo-cam" aria-hidden><Camera size={14} /></span>
-        </button>
-        <input ref={file} type="file" accept="image/*" hidden onChange={e => { void pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
-        <button type="button" className="b ghost sm" onClick={() => file.current?.click()}>Escolher foto…</button>
-        {avatar && <button type="button" className="b ghost sm" onClick={() => setAvatar(null)}>Remover foto</button>}
+          <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full border-2 border-card bg-secondary text-foreground" aria-hidden><Camera className="size-3.5" /></span>
+        </Button>
+        <Input ref={file} type="file" accept="image/*" className="hidden" onChange={e => { void pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
+        <Button type="button" variant="ghost" size="sm" onClick={() => file.current?.click()}>Escolher foto…</Button>
+        {avatar && <Button type="button" variant="ghost" size="sm" onClick={() => setAvatar(null)}>Remover foto</Button>}
       </div>
-      <div className="profile-form-fields">
-        <label className="field">
-          <span>Nome</span>
-          <input className="in" autoFocus={autoFocus} maxLength={30} value={name} aria-invalid={nameError !== null} aria-describedby={nameError ? 'profile-name-err' : undefined}
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">
+          Nome
+          <Input className="h-8" autoFocus={autoFocus} maxLength={30} value={name} aria-invalid={nameError !== null} aria-describedby={nameError ? 'profile-name-err' : undefined}
             onChange={e => { setName(e.target.value); setNameError(null) }} />
-        </label>
-        {nameError && <div id="profile-name-err" className="profile-err" role="alert">{nameError}</div>}
-        <div className="profile-colors" role="radiogroup" aria-label="Cor do perfil">
+        </Label>
+        {nameError && <div id="profile-name-err" className="text-xs text-destructive" role="alert">{nameError}</div>}
+        <RadioGroup className="flex flex-wrap gap-2.5" aria-label="Cor do perfil" name="profile-color" value={color} onValueChange={setColor}>
           {PROFILE_COLORS.map((c, i) => (
-            <label key={c} className="profile-swatch">
-              <input type="radio" name="profile-color" value={c} checked={color === c} aria-label={COLOR_NAMES[i] ?? c} onChange={() => setColor(c)} />
-              <span style={{ background: c }} />
-            </label>
+            <RadioGroupItem key={c} value={c} aria-label={COLOR_NAMES[i] ?? c} style={{ background: c }}
+              className="size-7 border-0 ring-offset-2 ring-offset-card data-[state=checked]:ring-2 data-[state=checked]:ring-foreground dark:bg-transparent [&_svg]:fill-white [&_svg]:stroke-white" />
           ))}
-        </div>
-        <div className="muted">Sem foto, o perfil usa a inicial sobre a cor.</div>
-        {error && <div className="profile-err" role="alert">{error}</div>}
+        </RadioGroup>
+        <div className="text-xs text-muted-foreground">Sem foto, o perfil usa a inicial sobre a cor.</div>
+        {error && <div className="text-xs text-destructive" role="alert">{error}</div>}
         {actions && (
-          <div className="profile-form-actions">
-            {onCancel && <button type="button" className="b ghost" onClick={onCancel}>Cancelar</button>}
-            <button type="submit" className="b pri" disabled={busy}>{submitLabel}</button>
+          <div className="flex justify-end gap-2">
+            {onCancel && <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancelar</Button>}
+            <Button type="submit" size="sm" disabled={busy}>{submitLabel}</Button>
           </div>
         )}
       </div>
