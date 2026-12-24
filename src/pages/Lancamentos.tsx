@@ -41,7 +41,8 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
 
   const accounts = new Map(data.accounts.map(a => [a.id, a]))
   const confirmed = (t: Txn) => data.overrides[t.fingerprint] ?? ruleFor(t, data.rules, data.overrides)?.categoryId ?? null
-  const inbox = inboxItems(data.txns, month, cat, t => confirmed(t) === null, confirmed, id => !!byId.get(id)?.countsAsSpending)
+  // par entre duas contas do app é só dinheiro mudando de conta: não pede categoria (Pix pra conta fora do app, ex. Nomad, ainda pede)
+  const inbox = inboxItems(data.txns, month, cat, t => confirmed(t) === null && !transfers.has(t.id), confirmed, id => !!byId.get(id)?.countsAsSpending)
   const inMonth = data.txns.filter(t => t.date.slice(0, 7) === month)
   const saved = inMonth.reduce((s, t) => { const c = cat(t); return s + (t.amountCents < 0 && c && kindOf(c) === 'guardado' ? -t.amountCents : 0) }, 0)
   const totals = monthTotals(data.txns, data.accounts, spendCat, month)
