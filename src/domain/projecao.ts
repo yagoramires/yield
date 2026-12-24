@@ -9,7 +9,7 @@ export type ResultadoProjecao =
 export function projecao(i: { inicialCents: Cents; aporteCents: Cents; taxaAnual: number; metaCents: Cents }): { resultado: ResultadoProjecao; serie: { ano: number; cents: Cents }[] } {
   const serie = [{ ano: 0, cents: i.inicialCents }]
   if (i.inicialCents >= i.metaCents) return { resultado: { tipo: 'atingida' }, serie }
-  if (i.aporteCents === 0 && i.taxaAnual === 0) return { resultado: { tipo: 'nunca' }, serie }
+  if (i.aporteCents === 0 && (i.taxaAnual === 0 || i.inicialCents <= 0)) return { resultado: { tipo: 'nunca' }, serie }
   const taxaMensal = (1 + i.taxaAnual) ** (1 / 12) - 1
   let valor = i.inicialCents
   let meses = 0

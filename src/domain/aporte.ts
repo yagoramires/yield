@@ -7,13 +7,15 @@ export interface ItemDivisao { key: string; currentCents: Cents; weight: number 
 
 export function dividirAporte(items: ItemDivisao[], amountCents: Cents): Map<string, Cents> {
   const result = new Map<string, Cents>()
+  // o custo pode vir fracionado (bonificação credita fração) e BigInt só aceita inteiro
+  const cents = items.map(i => ({ ...i, currentCents: Math.round(i.currentCents) }))
   // contas em BigInt para não perder centavo no float; peso fracionário (meta 12,5%) vira inteiro em milésimos
-  const scaled = items.map(i => ({ ...i, w: BigInt(Math.max(0, Math.round(i.weight * 1000))) }))
+  const scaled = cents.map(i => ({ ...i, w: BigInt(Math.max(0, Math.round(i.weight * 1000))) }))
   const weights = scaled.reduce((s, i) => s + i.w, BigInt(0))
   if (amountCents <= 0 || weights === BigInt(0)) return result
 
   // peso 0 conta no patrimônio, mas tem alvo 0
-  const total = BigInt(items.reduce((s, i) => s + i.currentCents, amountCents))
+  const total = BigInt(cents.reduce((s, i) => s + i.currentCents, amountCents))
   // falta × Σpesos: mesmas proporções, sem divisão
   const gaps = scaled
     .map(i => ({ key: i.key, gap: total * i.w - BigInt(i.currentCents) * weights }))
@@ -66,6 +68,7 @@ export function sugerirAporte(p: Portfolio, metas: Partial<Record<ClassKey, numb
     ...bolsa.map(i => ({ cls: i.cls, valueCents: i.row.valueCents, costCents: i.row.costCents })),
     ...p.crypto.map(c => ({ cls: 'cripto' as const, ...c })),
     ...p.manual.map(m => ({ cls: m.assetClass, ...m })),
+    ...p.rf.filter(h => !h.closed).map(h => ({ cls: 'renda_fixa' as const, valueCents: h.valueCents, costCents: h.appliedCents })),
   ].filter(i => i.valueCents === null)
   for (const { cls, costCents } of semCotacao) {
     porCusto.add(cls)

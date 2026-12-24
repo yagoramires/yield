@@ -34,9 +34,11 @@ const parte = (n: number) => n.toLocaleString('pt-BR', { style: 'percent', maxim
 /** Quanto colocar em cada classe e ativo com o aporte do mês. Nada é salvo. */
 export function AporteTab({ onOpenCarteira, onOpenMetas }: { onOpenCarteira(ticker?: string): void; onOpenMetas(): void }) {
   const { data, derived } = useData()
-  const { brl } = useHideValues()
+  const { brl, hidden } = useHideValues()
   const [media] = useState(() => Math.round(aporteMedio(serieAportes(data, monthOf(todayISO()), 13).total) / 100) * 100)
-  const [texto, setTexto] = useState(media > 0 ? editCents(media) : '')
+  const [digitado, setTexto] = useState<string | null>(null) // null: a média, que some com os valores ocultos
+  const sugerido = media > 0 && !hidden
+  const texto = digitado ?? (sugerido ? editCents(media) : '')
   const [amount, setAmount] = useState<Cents | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -52,11 +54,11 @@ export function AporteTab({ onOpenCarteira, onOpenMetas }: { onOpenCarteira(tick
         <Label htmlFor="aporte-valor">Valor do aporte</Label>
         <form className="flex gap-2" onSubmit={e => { e.preventDefault(); calcular() }}>
           <Input id="aporte-valor" className="max-w-48" inputMode="decimal" value={texto} onChange={e => setTexto(e.target.value)}
-            aria-invalid={!!error} aria-describedby={media > 0 ? 'aporte-legenda' : undefined} />
+            aria-invalid={!!error} aria-describedby={[error && 'aporte-erro', sugerido && 'aporte-legenda'].filter(Boolean).join(' ') || undefined} />
           <Button type="submit">Calcular</Button>
         </form>
-        {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-        {media > 0 && <p id="aporte-legenda" className="text-xs text-muted-foreground">média dos seus aportes em 12 meses</p>}
+        {error && <p id="aporte-erro" className="text-sm text-destructive" role="alert">{error}</p>}
+        {sugerido && <p id="aporte-legenda" className="text-xs text-muted-foreground">média dos seus aportes em 12 meses</p>}
       </Card>
 
       {sugestao?.naoAlocado.map(n => (

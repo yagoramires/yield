@@ -89,9 +89,11 @@ export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: 
         {resultado.tipo === 'limite' && 'Mais de 100 anos nesse ritmo.'}
         {resultado.tipo === 'nunca' && 'Sem aporte nem rendimento, não chega.'}
       </p>
-      <p className="text-xs text-muted-foreground">
-        Aporte de {brl(aporteCents)} por mês ({ajustado === null ? 'estimado pela bolsa e renda fixa' : 'ajustado só agora'}), a {(taxaAnual * 100).toLocaleString('pt-BR')}% ao ano.
-      </p>
+      {!simples && (
+        <p className="text-xs text-muted-foreground">
+          Aporte de {brl(aporteCents)} por mês ({ajustado === null ? 'estimado pela bolsa e renda fixa' : 'ajustado só agora'}), a {(taxaAnual * 100).toLocaleString('pt-BR')}% ao ano.
+        </p>
+      )}
       {serie.length > 1 && <Linhas className="h-40" series={[{ label: 'projeção', values: serie.map(p => p.cents), color: 'var(--primary)', area: true }]}
         labels={labels} ticks={ticks} format={brl} tickFormat={short} ariaLabel={`Projeção de ${brl(serie[0].cents)} até ${brl(serie[ultimo].cents)} em ${labels[ultimo]}`} />}
       <p className="text-xs text-muted-foreground">valores sem descontar inflação</p>

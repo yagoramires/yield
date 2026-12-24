@@ -29,6 +29,14 @@ describe('dividirAporte', () => {
     const r = dividirAporte([[0, 10], [475, 5], [0, 8], [827, 7], [0, 8]].map(([currentCents, weight], i) => ({ key: `k${i}`, currentCents, weight })), 65)
     expect(Object.fromEntries(r)).toEqual({ k0: 25, k2: 20, k4: 20 })
   })
+  it('metas que somam 80% são normalizadas: 40/40 divide como 50/50', () => {
+    const r = dividirAporte([{ key: 'a', currentCents: 0, weight: 40 }, { key: 'b', currentCents: 0, weight: 40 }], 100)
+    expect(Object.fromEntries(r)).toEqual({ a: 50, b: 50 })
+  })
+  it('custo fracionado em centavos não estoura', () => {
+    const r = dividirAporte([{ key: 'a', currentCents: 100.4, weight: 1 }, { key: 'b', currentCents: 0, weight: 1 }], 100)
+    expect(Object.fromEntries(r)).toEqual({ b: 100 })
+  })
   it('item de peso 0 entra no total mas não recebe', () => {
     const r = dividirAporte([{ key: 'dolar', currentCents: 50000, weight: 0 }, { key: 'Ação', currentCents: 0, weight: 100 }], 10000)
     expect(r.get('Ação')).toBe(10000); expect(r.has('dolar')).toBe(false)
@@ -62,6 +70,11 @@ describe('sugerirAporte', () => {
     const s = run(P([], td(900)), { renda_fixa: 90, cripto: 10 }, 100)
     expect(s.naoAlocado).toEqual([{ key: 'cripto', motivo: 'sem_posicao', cents: 100 }])
     expect(s.classes.map(c => c.key)).toEqual(['renda_fixa'])
+  })
+  it('título aberto sem valor entra pelo aplicado em renda_fixa e marca porCusto', () => {
+    const rf = [{ key: 'td:x', name: 'Tesouro', closed: false, valueCents: null, appliedCents: 7000, investedCents: 7000, gainCents: null }]
+    const s = run(P([], { rf }), { renda_fixa: 100 }, 1000)
+    expect(classe(s, 'renda_fixa')).toMatchObject({ atualCents: 7000, porCusto: true })
   })
   it('posição sem cotação entra pelo custo no nível 1 e marca porCusto', () => {
     const s = run(P([row('AAAA3', 'Ação', null, 0, 50000)]), { Ação: 100 }, 100)

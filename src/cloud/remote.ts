@@ -1,4 +1,6 @@
 import type { Db } from '../db/db'
+import { PERGUNTAS_PADRAO } from '../domain/diagrama'
+import { META_PADRAO_CENTS, TAXA_PADRAO } from '../domain/projecao'
 import type { MODULES } from '../server/modules'
 import { decode, encode } from './codec'
 
@@ -20,6 +22,12 @@ const toError = (e: unknown) => {
   return new Error(typeof msg === 'string' ? msg : typeof e === 'object' ? JSON.stringify(e) : String(e))
 }
 
+// a função `data` ainda sem o deploy novo responde sem estes campos: valem os vazios do repo
+const PADRAO: Record<string, object> = {
+  'repo.loadAll': { metasClasse: {}, perguntas: PERGUNTAS_PADRAO, respostas: {}, projecao: { metaCents: META_PADRAO_CENTS, taxaAnual: TAXA_PADRAO } },
+  'orcamentoRepo.loadPlano': { potes: {} },
+}
+
 /**
  * `api.gastosRepo.loadGastos()` roda `loadGastos(db)` na Edge Function `data`, com o `db` do dono `owner`.
  * `system`: gravações automáticas (não de quem está na tela) saem sem "editado por".
@@ -28,7 +36,8 @@ export function createApi(invoke: Invoke, owner: string, opts: { system?: boolea
   const call = async (fn: string, args: unknown[]) => {
     let r: string
     try { r = await invoke({ owner, fn, args: encode(args), ...(opts.system && { system: true as const }) }) } catch (e) { throw toError(e) }
-    return decode(r)
+    const out = decode(r)
+    return PADRAO[fn] ? { ...PADRAO[fn], ...(out as object) } : out
   }
   return proxy(mod => proxy(name => (...args: unknown[]) => call(`${mod}.${name}`, args)))
 }

@@ -13,6 +13,10 @@ describe('projecao', () => {
   it('sem aporte nem taxa nunca chega', () => {
     expect(projecao({ ...base, inicialCents: 500 }).resultado).toEqual({ tipo: 'nunca' })
   })
+  it('sem aporte e sem patrimônio o rendimento não ajuda: nunca chega', () => {
+    expect(projecao({ ...base, taxaAnual: 0.1 }).resultado).toEqual({ tipo: 'nunca' })
+    expect(projecao({ ...base, inicialCents: -5, taxaAnual: 0.1 }).resultado).toEqual({ tipo: 'nunca' })
+  })
   it('só aporte chega em meta/aporte meses', () => {
     expect(projecao({ ...base, aporteCents: 1000 })).toEqual({ resultado: { tipo: 'chega', meses: 12 }, serie: [{ ano: 0, cents: 0 }, { ano: 1, cents: 12_000 }] })
   })

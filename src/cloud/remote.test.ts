@@ -22,7 +22,7 @@ describe('createApi', () => {
 
   it('resposta com Map volta como Map', async () => {
     const api = createApi(async () => encode(new Map([['a', 1]])), 'o1')
-    const r: unknown = await api.repo.loadAll()
+    const r: unknown = await api.gastosRepo.loadGastos()
     expect(r).toEqual(new Map([['a', 1]]))
   })
 
@@ -38,6 +38,13 @@ describe('createApi', () => {
     await expect(fail({ code: 502 })).rejects.toEqual(new Error('{"code":502}'))
   })
 
+  it('função data antiga: loadAll e loadPlano ganham os campos novos vazios, sem sobrescrever os que vierem', async () => {
+    const old = createApi(async () => encode({ trades: [] }), 'o1')
+    expect(await old.repo.loadAll()).toMatchObject({ trades: [], metasClasse: {}, respostas: {}, perguntas: { acoes: expect.any(Array), fii: expect.any(Array) }, projecao: { metaCents: 100_000_000, taxaAnual: 0.1 } })
+    expect(await old.orcamentoRepo.loadPlano()).toMatchObject({ potes: {} })
+    const nova = createApi(async () => encode({ potes: { c1: 'x' } }), 'o1')
+    expect(await nova.orcamentoRepo.loadPlano()).toEqual({ potes: { c1: 'x' } })
+  })
   it('não parece uma Promise', () => {
     const api = createApi(async () => '[]', 'o1') as unknown as Record<string, unknown>
     expect(api.then).toBeUndefined()
