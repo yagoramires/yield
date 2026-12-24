@@ -1,5 +1,7 @@
 import type { Broker, Issuer, RfMove, RfPosition } from './records.ts'
+import { CNPJ_CONHECIDOS } from './cnpjConhecidos.ts'
 import { normalizeBroker } from './ledger.ts'
+import { editCents } from './money.ts'
 import { replay } from './ledger.ts'
 import { nameOf, rfInstitution, rfOpenByKey } from './rendaFixa.ts'
 import type { TaxMonth } from './tax.ts'
@@ -24,10 +26,11 @@ export function formatCnpj(text: string): string {
 export const BEM_CODES: Record<AssetType, { grupo: string; codigo: string; label: string; classe: string }> = {
   Ação: { grupo: '03', codigo: '01', label: '03 – Participações societárias / 01 – Ações', classe: 'Ações' },
   FII: { grupo: '07', codigo: '03', label: '07 – Fundos / 03 – Fundos de Investimento Imobiliário (FII)', classe: 'Fundos imobiliários' },
-  ETF: { grupo: '07', codigo: '09', label: '07 – Fundos / 09 – Demais fundos de índice de mercado (ETF)', classe: 'ETFs' },
+  // shortcut: 07-06 para ETF de ações não está confirmado na ajuda do programa (não cita ETF de ações por nome); conferir.
+  ETF: { grupo: '07', codigo: '06', label: '07 – Fundos / 06 – Fundos de índice de ações (ETF)', classe: 'ETFs' },
   BDR: { grupo: '04', codigo: '04', label: '04 – Aplicações e investimentos / 04 – Ativos negociados em bolsa no Brasil (BDR)', classe: 'BDRs' },
   // fundo de índice também; o ganho na venda é de tributação exclusiva (retido na fonte), não entra na renda variável
-  'ETF RF': { grupo: '07', codigo: '09', label: '07 – Fundos / 09 – Demais fundos de índice de mercado (ETF)', classe: 'ETFs de renda fixa' },
+  'ETF RF': { grupo: '07', codigo: '08', label: '07 – Fundos / 08 – Fundos de índice de renda fixa (ETF)', classe: 'ETFs de renda fixa' },
 }
 export const LOCALIZACAO = '105 – Brasil'
 
@@ -99,9 +102,9 @@ export function discriminacao(b: Bem, year: number, issuer: Issuer | undefined, 
   return `${num(b.qty)} ${unit} de ${name} ao custo de R$ ${(b.costCents / b.qty / 100).toFixed(4).replace('.', ',')} cada - Ticker: ${b.ticker}${where}`
 }
 
-export type LinhaRendimento = '09' | '26' | '10' | 'bdr' | '06' | '12'
+export type LinhaRendimento = '09' | '99' | '10' | 'bdr' | '06' | '12'
 export const RENDIMENTO_LABEL: Record<LinhaRendimento, string> = {
-  '09': '09 – Lucros e dividendos recebidos', '26': '26 – Outros (rendimentos de FII)', '10': '10 – Juros sobre capital próprio', bdr: 'Dividendos de BDR (renda do exterior, tributável)',
+  '09': '09 – Lucros e dividendos recebidos', '99': '99 – Outros (rendimentos de FII)', '10': '10 – Juros sobre capital próprio', bdr: 'Dividendos de BDR (renda do exterior, tributável)',
   '06': '06 – Rendimentos de aplicações financeiras', '12': '12 – Rendimentos de poupança, LCI, LCA, CRI e CRA',
 }
 export interface Rendimento { linha: LinhaRendimento; payerKey: string; name: string | null; cnpj: string | null; tickers: string[]; cents: Cents }
@@ -114,7 +117,7 @@ export function rendimentosDoAno(dividends: Dividend[], year: number, issuers: M
   const by = new Map<string, Rendimento>()
   for (const d of dividends) {
     if (!d.payDate.startsWith(`${year}-`)) continue
-    const linha: LinhaRendimento = typeOf(d.ticker) === 'BDR' ? 'bdr' : d.kind === 'JCP' ? '10' : d.kind === 'Rendimento' ? '26' : '09'
+    const linha: LinhaRendimento = typeOf(d.ticker) === 'BDR' ? 'bdr' : d.kind === 'JCP' ? '10' : d.kind === 'Rendimento' ? '99' : '09'
     const i = issuers.get(d.ticker)
     const payerKey = i?.cnpj ?? d.ticker
     const r = by.get(`${linha}|${payerKey}`) ?? { linha, payerKey, name: i?.name ?? null, cnpj: i?.cnpj ?? null, tickers: [], cents: 0 }
@@ -122,7 +125,7 @@ export function rendimentosDoAno(dividends: Dividend[], year: number, issuers: M
     r.cents += d.amountCents
     by.set(`${linha}|${payerKey}`, r)
   }
-  const order: LinhaRendimento[] = ['09', '26', '10', 'bdr']
+  const order: LinhaRendimento[] = ['09', '99', '10', 'bdr']
   return [...by.values()].map(r => ({ ...r, tickers: [...r.tickers].sort() })).sort((a, b) => order.indexOf(a.linha) - order.indexOf(b.linha) || b.cents - a.cents)
 }
 
@@ -142,6 +145,55 @@ export function rendaVariavelDoAno(tax: TaxMonth[], payments: DarfPayment[], yea
     fii: months.filter(m => m.fii.resultCents !== 0).map(m => line(m.month, m.fii, !hasComum(m))),
   }
 }
+
+export type StatusBem = 'ok' | 'conferir'
+/**
+ * CNPJ do bem: o cadastro da pessoa manda (pelo ticker ou por um antigo de mudança de ticker); sem cadastro, a lista conhecida.
+ * "conferir" = sem CNPJ ou a lista ainda não confirmou.
+ */
+export function emissorDoBem(ticker: string, cadastro: Map<string, Issuer>, oldTickers: string[] = []): { issuer: Issuer | undefined; status: StatusBem } {
+  const chain = [ticker, ...oldTickers]
+  const meu = chain.map(t => cadastro.get(t)).find(Boolean)
+  if (meu) return { issuer: meu, status: 'ok' }
+  const conhecido = chain.map(t => CNPJ_CONHECIDOS.get(t)).find(Boolean)
+  return { issuer: conhecido, status: conhecido && !conhecido.conferir ? 'ok' : 'conferir' }
+}
+
+export interface CampoPrograma { campo: string; valor: string; ondeColar: string; conferir?: boolean }
+
+/** Campos de um bem na ordem da tela "Bens e Direitos › Novo" do programa da Receita, prontos para colar (dinheiro sem "R$"). */
+export function camposDoItem(b: Bem, year: number, emissor: { issuer: Issuer | undefined; status: StatusBem }, brokers: Map<string, Broker>): CampoPrograma[] {
+  const [grupo, codigo] = BEM_CODES[b.assetType].label.split(' / ')
+  const cnpj = emissor.issuer?.cnpj ?? ''
+  const mascara = (() => { try { return cnpj && formatCnpj(cnpj) } catch { return cnpj } })()
+  const onde = (campo: string) => `Bens e Direitos › Novo › ${campo}`
+  // CNPJ a conferir não vira razão social pronta na discriminação
+  const texto = discriminacao(b, year, emissor.status === 'ok' ? emissor.issuer : undefined, brokers)
+  return [
+    { campo: 'Grupo', valor: grupo, ondeColar: onde('Grupo') },
+    { campo: 'Código', valor: codigo, ondeColar: onde('Código'), ...(b.assetType === 'ETF' && { conferir: true }) },
+    { campo: 'CNPJ', valor: mascara, ondeColar: onde('CNPJ'), ...(emissor.status === 'conferir' && { conferir: true }) },
+    { campo: 'Discriminação', valor: texto, ondeColar: onde('Discriminação'), ...(texto.includes('[') && { conferir: true }) },
+    { campo: `Situação em 31/12/${year - 1}`, valor: editCents(b.costPrevCents), ondeColar: onde(`Situação em 31/12/${year - 1}`) },
+    { campo: `Situação em 31/12/${year}`, valor: editCents(b.costCents), ondeColar: onde(`Situação em 31/12/${year}`) },
+  ]
+}
+
+/** Campos de um rendimento (isentos ou exclusiva › Novo). Sem CNPJ confirmado, `sugerido` (da lista conhecida) aparece com "conferir". */
+export function camposDoRendimento(r: Rendimento, sugerido?: Issuer): CampoPrograma[] {
+  const ficha = r.linha === '10' || r.linha === '06' ? 'Tributação exclusiva' : 'Rendimentos isentos'
+  const onde = (campo: string) => `${ficha} › Novo › ${campo}`
+  const cnpj = r.cnpj ?? sugerido?.cnpj ?? ''
+  return [
+    { campo: 'Tipo de rendimento', valor: RENDIMENTO_LABEL[r.linha], ondeColar: onde('Tipo de rendimento') },
+    { campo: 'CNPJ da fonte pagadora', valor: cnpj, ondeColar: onde('CNPJ da fonte pagadora'), ...(!r.cnpj && { conferir: true }) },
+    { campo: 'Nome da fonte pagadora', valor: r.name ?? sugerido?.name ?? '', ondeColar: onde('Nome da fonte pagadora'), ...(!r.name && sugerido?.name && { conferir: true }) },
+    { campo: 'Valor', valor: editCents(r.cents), ondeColar: onde('Valor') },
+  ]
+}
+
+/** Item pronto = todo campo copiado; campo vazio (sem CNPJ) ou a conferir nunca conta como feito. `copiados` guarda `${id}|${campo}`. */
+export const itemFeito = (id: string, campos: CampoPrograma[], copiados: Set<string>): boolean => campos.every(c => !!c.valor && !c.conferir && copiados.has(`${id}|${c.campo}`))
 
 export function pendencias(bens: Bem[], rendimentos: Rendimento[], issuers: Map<string, Issuer>, brokers: Map<string, Broker>): { tickers: string[]; brokers: string[] } {
   const tickers = new Set([...bens.map(b => b.ticker).filter(t => !issuers.has(t)), ...rendimentos.filter(r => !r.cnpj).flatMap(r => r.tickers)])

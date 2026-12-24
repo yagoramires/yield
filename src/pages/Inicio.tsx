@@ -2,14 +2,21 @@ import { custos, GOAL_VARIAVEIS, goalsFor, restanteVariaveis } from '../domain/o
 import { budgetTone } from '../domain/inicio'
 import { nextCharges } from './categorias/build'
 import { cleanDescription } from './lancamentos/build'
-import { NextCharges } from './assinaturas/NextCharges'
 import { CategoryIcon } from '../ui/CategoryIcon'
 import { EditedBy } from '../ui/EditedBy'
 import { useHideValues } from '../ui/HideValues'
 import { monthOf } from '../domain/money'
 import { todayISO, useData } from '../state/DataProvider'
+import { brDay } from '../domain/text'
+import { PageHeader } from '@/components/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
+import { cn } from '@/lib/utils'
 
-const TONE = { verde: 'var(--accent-mark)', amarelo: 'var(--warn)', vermelho: 'var(--negative)' }
+// cor da barra pela distância da meta (o indicador do Progress é o filho)
+const TONE = { verde: '[&>*]:bg-primary', amarelo: '[&>*]:bg-sav', vermelho: '[&>*]:bg-destructive' }
+const WEEKDAY = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
 /** Tela inicial do modo simples: quanto ainda dá para gastar, as categorias com meta, os últimos gastos e as próximas cobranças. */
 export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void }) {
@@ -28,66 +35,76 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
   const soon = nextCharges(subscriptions, today)
 
   return (
-    <>
-      <h1>Início</h1>
-      <div className="card" style={{ textAlign: 'center' }}>
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Início" subtitle="o mês atual, sem planilha" className="mb-0" />
+      <Card className="items-center gap-1 p-6 text-center">
         {sobraCents === null ? (
           <>
-            <div className="muted">Você ainda não tem metas neste mês.</div>
-            <div className="btns" style={{ justifyContent: 'center', marginTop: 10 }}><button className="b pri" onClick={() => onNavigate('orcamento')}>Defina metas no Orçamento</button></div>
+            <p className="text-sm text-muted-foreground">Você ainda não tem metas neste mês.</p>
+            <Button className="mt-2" onClick={() => onNavigate('orcamento')}>Defina metas no Orçamento</Button>
           </>
         ) : (
           <>
-            <div className="muted">{sobraCents < 0 ? 'Passou das metas deste mês' : 'Ainda dá para gastar este mês'}</div>
-            <div className={`costs-big ${sobraCents < 0 ? 'dn' : ''}`} style={{ fontSize: 36 }}>{brl(Math.abs(sobraCents))}</div>
-            {goals.get(GOAL_VARIAVEIS) === undefined && <div className="muted" style={{ fontSize: 12 }}>soma das metas por categoria</div>}
+            <p className="text-sm text-muted-foreground">{sobraCents < 0 ? 'Passou das metas deste mês' : 'Ainda dá para gastar este mês'}</p>
+            <p className={cn('font-mono text-4xl font-bold tracking-tight tabular-nums', sobraCents < 0 ? 'text-destructive' : 'text-foreground')}>{brl(Math.abs(sobraCents))}</p>
+            {goals.get(GOAL_VARIAVEIS) === undefined && <p className="text-xs text-muted-foreground">soma das metas por categoria</p>}
           </>
         )}
-      </div>
+      </Card>
 
       {bars.length > 0 && (
-        <div className="card" style={{ marginTop: 12 }}>
+        <Card className="gap-3 p-4">
           {bars.map(r => {
             const tone = budgetTone(r.realCents, r.goalCents!)
             const pct = r.goalCents! > 0 ? Math.min(100, Math.round((r.realCents / r.goalCents!) * 100)) : r.realCents > 0 ? 100 : 0
             return (
-              <div key={r.categoryId} style={{ marginBottom: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <span style={{ color: 'var(--strong)' }}>{name(r.categoryId)}</span>
-                  <span className="muted">{cents(r.realCents)} de {cents(r.goalCents!)}</span>
+              <div key={r.categoryId} className="flex flex-col gap-1">
+                <div className="flex justify-between gap-2 text-sm">
+                  <span className="truncate text-foreground">{name(r.categoryId)}</span>
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{cents(r.realCents)} de {cents(r.goalCents!)}</span>
                 </div>
-                <div role="progressbar" aria-label={name(r.categoryId)} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ height: 8, borderRadius: 4, background: 'var(--border)', marginTop: 4 }}>
-                  <div style={{ width: `${pct}%`, height: '100%', borderRadius: 4, background: TONE[tone] }} />
-                </div>
+                <Progress value={pct} aria-label={name(r.categoryId)} className={cn('h-2 bg-muted', TONE[tone])} />
               </div>
             )
           })}
-        </div>
+        </Card>
       )}
 
-      <h2 style={{ marginTop: 16 }}>Últimos gastos</h2>
-      {last.length === 0 ? <div className="muted">Nenhum gasto neste mês.</div> : (
-        <div className="card" style={{ padding: 0 }}>
-          {last.map(t => {
-            const c = data.categories.find(x => x.id === categorize(t)?.id) ?? null
-            return (
-              <div key={t.id} className="lrow">
-                <CategoryIcon category={c} />
-                <div className="lmid">
-                  <div className="lname">{cleanDescription(t.description).name}</div>
-                  <div className="lsub"><span>{c?.name ?? 'Sem categoria'}</span><EditedBy updatedBy={t.updatedBy} /></div>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold text-foreground">Últimos gastos</h2>
+        {last.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum gasto neste mês.</p> : (
+          <Card className="gap-0 divide-y p-0">
+            {last.map(t => {
+              const c = data.categories.find(x => x.id === categorize(t)?.id) ?? null
+              return (
+                <div key={t.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5">
+                  <CategoryIcon category={c} size={28} />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{cleanDescription(t.description).name}</div>
+                    <div className="truncate text-xs text-muted-foreground">{c?.name ?? 'Sem categoria'} <EditedBy updatedBy={t.updatedBy} /></div>
+                  </div>
+                  <span className="font-mono text-sm font-semibold tabular-nums">{cents(Math.abs(t.amountCents))}</span>
                 </div>
-                <div className="lval">{cents(Math.abs(t.amountCents))}</div>
-              </div>
-            )
-          })}
-        </div>
-      )}
+              )
+            })}
+          </Card>
+        )}
+      </section>
 
-      {soon.list.length > 0 && <>
-        <h2 style={{ marginTop: 16 }}>Próximas cobranças</h2>
-        <NextCharges list={soon.list.slice(0, 5)} today={today} format={cents} />
-      </>}
-    </>
+      {soon.list.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold text-foreground">Próximas cobranças</h2>
+          <div className="grid auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-5">
+            {soon.list.slice(0, 5).map(s => (
+              <Card key={s.merchantKey} className={cn('min-w-0 gap-0.5 p-3', s.nextDate <= today && 'border-primary/50')}>
+                <span className="truncate text-xs text-muted-foreground">{s.nextDate === today ? 'Hoje' : s.nextDate < today ? 'Atrasada' : WEEKDAY[new Date(`${s.nextDate}T12:00:00`).getDay()]} · {brDay(s.nextDate)}</span>
+                <span className="truncate text-sm font-medium text-foreground">{cleanDescription(s.name).name}</span>
+                <span className="font-mono text-sm tabular-nums">{cents(s.amountCents)}</span>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   )
 }

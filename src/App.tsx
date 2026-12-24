@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Sidebar } from './ui/Sidebar'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { Logo, Sidebar } from './ui/Sidebar'
 import { TabBar } from './ui/TabBar'
 import { Carteira } from './pages/Carteira'
 import { Notas } from './pages/Notas'
-import { Imposto } from './pages/Imposto'
+import { ImpostoIR } from './pages/ImpostoIR'
 import { Proventos } from './pages/Proventos'
-import { Declaracao } from './pages/Declaracao'
 import { Configuracoes } from './pages/Configuracoes'
 import { ResumoGastos } from './pages/ResumoGastos'
 import { ResumoInvestimentos } from './pages/ResumoInvestimentos'
@@ -18,10 +17,11 @@ import { Inicio } from './pages/Inicio'
 import { Pessoas } from './pages/Pessoas'
 import { openOn, useActingOwner, ViewingAs } from './cloud/actingOwner'
 import { ROUTES, routeAfterLoad, type Route } from './ui/routes'
-import { useModules } from './ui/prefs'
+import { useModules, useSidebarMini } from './ui/prefs'
 import { EyeToggle, useHideValues } from './ui/HideValues'
 import { ThemeToggle } from './ui/theme'
 import { ModeToggle, useViewMode } from './ui/mode'
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { UpdateBanner } from './ui/Atualizacao'
 import { setOnboarding, useOnboarding } from './onboarding/state'
 import { Wizard } from './onboarding/Wizard'
@@ -29,15 +29,16 @@ import { Tour } from './onboarding/Tour'
 import type { SectionId } from './pages/configuracoes/secoes'
 
 const TITLES = Object.fromEntries(
-  ROUTES.flatMap(p => p.items).flatMap(i => (i.route ? [[i.route, i.label]] : [])),
+  ROUTES.flatMap(p => p.items).map(i => [i.route, i.label]),
 ) as Record<Route, string>
+const title = (r: Route, mode: string | null) => (r === 'orcamento' && mode === 'simples' ? 'Orçamento' : TITLES[r])
 
 export default function App() {
-  // abre na última tela usada; storage pode falhar (modo privado, dados limpos) e aí abre no Início
+  // abre na última tela usada; storage pode falhar (modo privado, dados limpos) e aí cai no Início
   const [route, setRoute] = useState<Route>(() => {
     try {
       const saved = localStorage.getItem('yield.route')
-      return ROUTES.some(g => g.items.some(i => i.route === saved && !i.disabled)) ? (saved as Route) : 'inicio'
+      return ROUTES.some(g => g.items.some(i => i.route === saved)) ? (saved as Route) : 'inicio'
     } catch { return 'inicio' }
   })
   useEffect(() => { try { localStorage.setItem('yield.route', route) } catch { /* sem storage, só não lembra */ } }, [route])
@@ -52,37 +53,41 @@ export default function App() {
   const [provMonth, setProvMonth] = useState('') // mês clicado no Resumo, para Proventos abrir filtrado
   const [carteiraClass, setCarteiraClass] = useState<string | null>(null) // classe clicada no Resumo, para a Carteira abrir nela
   const [settingsAt, setSettingsAt] = useState<SectionId>() // seção pedida por um link "Configurações" de outra tela
-  const [menuOpen, setMenuOpen] = useState(false)
+  const { mini, toggle: toggleMini } = useSidebarMini()
   useHideValues() // o olhinho vale para o app todo: ligar ou desligar redesenha as telas com os valores ocultos ou não
   const openSettings = (at?: SectionId) => { setSettingsAt(at); setRoute('configuracoes') }
-  const navigate = (next: Route) => { setSettingsAt(undefined); setProvMonth(''); setCarteiraClass(null); setRoute(next); setMenuOpen(false) }
+  const navigate = (next: Route) => { setSettingsAt(undefined); setProvMonth(''); setCarteiraClass(null); setRoute(next) }
   const ob = useOnboarding()
   const endTour = useCallback(() => setOnboarding({ tour: false }), [])
   // setup inicial no lugar do app
   if (ob.setup !== null) return <Wizard step={ob.setup} />
   return (
-    <div className="app">
-      <header className="mobile-header">
-        <div className="logo">yield<b>.</b></div>
-        <span className="t2">{TITLES[route]}</span>
-        <ThemeToggle />
-        <ModeToggle />
-        <EyeToggle />
-        <button className="b ghost" aria-controls="app-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? 'Fechar menu' : 'Menu'}</button>
-      </header>
-      <Sidebar route={route} onNavigate={navigate} open={menuOpen} />
-      {ob.tour && <Tour onDone={endTour} />}
-      <main className="main">
-        <ViewingAs />
-        <UpdateBanner />
-        {route === 'investimentos-resumo' ? <ResumoInvestimentos onOpenProventos={m => { setProvMonth(m); setRoute('proventos') }} onOpenCarteira={(cls?: string) => { setCarteiraClass(cls ?? null); setRoute('carteira') }} onOpenImposto={() => setRoute('imposto')} onOpenNotas={() => setRoute('notas')} onOpenSettings={openSettings} /> : route === 'inicio' ? <Inicio onNavigate={setRoute} /> : route === 'gastos-resumo' ? <ResumoGastos onOpenLancamentos={() => setRoute('lancamentos')} onOpenAssinaturas={() => setRoute('assinaturas')} onOpenSettings={openSettings} /> : route === 'lancamentos' ? <Lancamentos onOpenSettings={openSettings} /> : route === 'assinaturas' ? <Assinaturas onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'categorias' ? <Categorias onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'orcamento' ? <Orcamento onOpenGastos={() => setRoute('gastos-resumo')} onOpenSettings={openSettings} /> : route === 'carteira' ? <Carteira key={carteiraClass ?? ''} initialClass={carteiraClass} onOpenSettings={openSettings} /> : route === 'notas' ? <Notas /> : route === 'proventos' ? <Proventos key={provMonth} initialMonth={provMonth} /> : route === 'imposto' ? <Imposto /> : route === 'declaracao' ? <Declaracao /> : route === 'bens' ? <Bens onOpenCategorias={() => setRoute('categorias')} /> : route === 'pessoas' ? <Pessoas onOpen={(owner, name) => { openOn('orcamento'); actAs(owner, name) }} /> : route === 'configuracoes' ? <Configuracoes key={settingsAt} at={settingsAt} /> : (
-          <>
-            <h1>{TITLES[route]}</h1>
-            <div className="muted">Em construção.</div>
-          </>
-        )}
-      </main>
-      <TabBar route={route} onNavigate={navigate} menuOpen={menuOpen} onMore={() => setMenuOpen(!menuOpen)} />
-    </div>
+    <SidebarProvider open={!mini} onOpenChange={o => { if (o === mini) toggleMini() }} className="h-svh min-h-0" style={{ '--sidebar-width': '14.5rem' } as CSSProperties}>
+      <Sidebar route={route} onNavigate={navigate} />
+      <SidebarInset className="min-h-0 min-w-0">
+        {/* celular: o menu vira Sheet, aberto pelo botão do cabeçalho */}
+        <header className="flex shrink-0 items-center gap-1 border-b bg-sidebar px-3 py-2 md:hidden">
+          <SidebarTrigger aria-label="Abrir menu" aria-controls="app-navigation" />
+          <Logo />
+          <span className="ml-2 min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{title(route, mode)}</span>
+          <ThemeToggle />
+          <ModeToggle />
+          <EyeToggle />
+        </header>
+        {ob.tour && <Tour onDone={endTour} />}
+        {/* pb-20: a barra de abas do celular fica por cima do fim da tela */}
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto p-4 pb-20 sm:p-6 md:pb-6">
+          <ViewingAs />
+          <UpdateBanner />
+          {route === 'investimentos-resumo' ? <ResumoInvestimentos onOpenProventos={m => { setProvMonth(m); setRoute('proventos') }} onOpenCarteira={(cls?: string) => { setCarteiraClass(cls ?? null); setRoute('carteira') }} onOpenImposto={() => setRoute('imposto')} onOpenNotas={() => setRoute('notas')} onOpenSettings={openSettings} /> : route === 'inicio' ? <Inicio onNavigate={setRoute} /> : route === 'gastos-resumo' ? <ResumoGastos onOpenLancamentos={() => setRoute('lancamentos')} onOpenAssinaturas={() => setRoute('assinaturas')} onOpenSettings={openSettings} /> : route === 'lancamentos' ? <Lancamentos onOpenSettings={openSettings} /> : route === 'assinaturas' ? <Assinaturas onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'categorias' ? <Categorias onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'orcamento' ? <Orcamento onOpenGastos={() => setRoute('gastos-resumo')} onOpenSettings={openSettings} onOpenImposto={() => setRoute('imposto')} /> : route === 'carteira' ? <Carteira key={carteiraClass ?? ''} initialClass={carteiraClass} onOpenSettings={openSettings} /> : route === 'notas' ? <Notas /> : route === 'proventos' ? <Proventos key={provMonth} initialMonth={provMonth} /> : route === 'imposto' ? <ImpostoIR /> : route === 'bens' ? <Bens onOpenCategorias={() => setRoute('categorias')} /> : route === 'pessoas' ? <Pessoas onOpen={(owner, name) => { openOn('orcamento'); actAs(owner, name) }} /> : route === 'configuracoes' ? <Configuracoes key={settingsAt} at={settingsAt} /> : (
+            <>
+              <h1 className="text-xl font-bold text-foreground">{title(route, mode)}</h1>
+              <div className="text-xs text-muted-foreground">Em construção.</div>
+            </>
+          )}
+        </div>
+      </SidebarInset>
+      <TabBar route={route} onNavigate={navigate} />
+    </SidebarProvider>
   )
 }

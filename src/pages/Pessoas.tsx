@@ -7,6 +7,10 @@ import { goalsFor } from '../domain/orcamento'
 import { formatBRL, monthOf } from '../domain/money'
 import { categorizer, todayISO } from '../state/DataProvider'
 import { ago } from '../ui/SyncStatus'
+import { PageHeader } from '@/components/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 
 interface Person { id: string; name: string; card: ReturnType<typeof personCard> & { estouradasNomes: string[] } | null /* null: não carregou */ }
 
@@ -44,27 +48,28 @@ export function Pessoas({ onOpen }: { onOpen(owner: string, name: string): void 
     return () => { cancelled = true }
   }, [me])
 
+  const MSG = 'text-sm text-muted-foreground'
   return (
-    <>
-      <h1>Pessoas</h1>
-      {error ? <div className="note">{error}</div> : people === null ? <div className="muted">Carregando…</div> : people.length === 0 ? (
-        <div className="muted">Ninguém aceitou seu convite ainda. Convide em Configurações › Acompanhamento.</div>
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Pessoas" subtitle="quem você acompanha" className="mb-0" />
+      {error ? <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div> : people === null ? <p className={MSG}>Carregando…</p> : people.length === 0 ? (
+        <p className={MSG}>Ninguém aceitou seu convite ainda. Convide em Configurações › Acompanhamento.</p>
       ) : (
-        <div className="kpis" style={{ gridAutoFlow: 'row', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
+        <div className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {people.map(p => (
-            <div className="k" key={p.id}>
-              <div className="t2" style={{ color: 'var(--strong)' }}>{p.name}</div>
-              {p.card === null ? <div className="s muted">Não foi possível carregar os dados.</div> : <>
-                <div className="muted" style={{ marginTop: 6 }}>Sobra das metas no mês</div>
-                <div className={`v ${p.card.sobraCents !== null && p.card.sobraCents < 0 ? 'dn' : ''}`}>{p.card.sobraCents === null ? 'Sem metas' : formatBRL(p.card.sobraCents)}</div>
-                <div className={`s ${p.card.estouradasNomes.length ? 'dn' : 'muted'}`}>{p.card.estouradasNomes.length ? `Estourou: ${p.card.estouradasNomes.join(', ')}` : 'Nenhuma meta estourada'}</div>
-                <div className="s muted">{p.card.lastSync ? `Sincronizado ${ago(p.card.lastSync)}` : 'Ainda não sincronizado'}</div>
+            <Card key={p.id} className="h-full min-w-0 gap-1 p-4">
+              <h2 className="truncate text-sm font-semibold text-foreground">{p.name}</h2>
+              {p.card === null ? <p className="truncate text-xs text-muted-foreground">Não foi possível carregar os dados.</p> : <>
+                <p className="mt-1.5 text-xs text-muted-foreground">Sobra das metas no mês</p>
+                <p className={cn('truncate font-mono text-lg font-semibold tracking-tight tabular-nums', p.card.sobraCents !== null && p.card.sobraCents < 0 ? 'text-destructive' : 'text-foreground')}>{p.card.sobraCents === null ? 'Sem metas' : formatBRL(p.card.sobraCents)}</p>
+                <p className={cn('truncate text-xs', p.card.estouradasNomes.length ? 'text-destructive' : 'text-muted-foreground')}>{p.card.estouradasNomes.length ? `Estourou: ${p.card.estouradasNomes.join(', ')}` : 'Nenhuma meta estourada'}</p>
+                <p className="truncate text-xs text-muted-foreground">{p.card.lastSync ? `Sincronizado ${ago(p.card.lastSync)}` : 'Ainda não sincronizado'}</p>
               </>}
-              <div className="btns" style={{ marginTop: 8 }}><button className="b pri" onClick={() => onOpen(p.id, p.name)}>Abrir</button></div>
-            </div>
+              <Button size="sm" className="mt-auto self-start" onClick={() => onOpen(p.id, p.name)}>Abrir</Button>
+            </Card>
           ))}
         </div>
       )}
-    </>
+    </div>
   )
 }

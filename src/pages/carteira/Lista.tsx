@@ -1,0 +1,85 @@
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Button } from '@/components/ui/button'
+import { Search } from 'lucide-react'
+import { useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
+import { formatCents } from '../../domain/money'
+import { bySegment, classVar, fold, groupRf, type ClassSummary, type Item } from './build'
+import { pct } from './fmt'
+
+const tone = (v: number | null) => (v === null || v === 0 ? 'text-muted-foreground' : v > 0 ? 'text-pos' : 'text-destructive')
+
+/** Busca e ativos agrupados por classe; o título do grupo (total e % do patrimônio) abre o painel da classe. */
+export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
+  groups: { c: ClassSummary; items: Item[] }[]; groupOf(i: Item): string | null /* subgrupo dentro da classe (tipo da renda fixa, segmento); null: sem subgrupo */; selected: string | null /* id do item ou 'cls:<chave>' */; dupIds: Set<string>
+  onItem(id: string): void; onClass(key: string): void
+}) {
+  const [q, setQ] = useState('')
+  const [showClosed, setShowClosed] = useState(false)
+  const needle = fold(q.trim())
+  const shown = groups.map(g => ({ ...g, items: g.items.filter(i => !needle || fold(i.name).includes(needle) || fold(g.c.label).includes(needle)) })).filter(g => g.items.length)
+
+  // só agrupa quando há mais de um subgrupo; renda fixa na ordem ETF, Tesouro, siglas, Outros; segmentos do maior para o menor
+  const subgroups = (cls: string, list: Item[]): { label: string | null; valueCents: number; gainPct: number | null; nodes: Item[] }[] => {
+    const tagged = list.map(i => ({ group: groupOf(i), valueCents: i.usd ? null : i.valueCents, gainCents: i.usd ? null : i.gainCents, node: i }))
+    if (tagged.some(t => t.group === null) || new Set(tagged.map(t => t.group)).size < 2) return [{ label: null, valueCents: 0, gainPct: null, nodes: list }]
+    const named = tagged.map(t => ({ ...t, group: t.group! }))
+    return cls === 'renda_fixa' ? groupRf(named) : groupRf(named, bySegment, true)
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Input type="search" placeholder="Buscar" aria-label="Buscar ativo" className="pl-8" value={q} onChange={e => setQ(e.target.value)} />
+      </div>
+      {!shown.length && <p className="px-2 py-4 text-sm text-muted-foreground">Nenhum ativo com “{q}”.</p>}
+      {shown.map(({ c, items }) => {
+        const open = items.filter(i => !i.closed), closed = items.filter(i => i.closed)
+        const row = (i: (typeof items)[number]) => (
+          <Button key={i.id} type="button" variant="ghost" onClick={() => onItem(i.id)} aria-current={selected === i.id || undefined}
+            className={cn('h-auto min-h-9 justify-start gap-2 px-2 py-1.5 text-left font-normal hover:bg-accent/50', selected === i.id && 'bg-primary/15 text-foreground', i.closed && 'text-muted-foreground')}>
+            <span className="min-w-0 truncate">{i.name}</span>
+            {i.valueCents === null && !i.closed && <Badge variant="outline" className="h-5 border-s-duvida/40 px-1.5 text-2xs text-s-duvida">sem cotação</Badge>}
+            {dupIds.has(i.id) && <Badge variant="outline" className="h-5 border-s-duvida/40 px-1.5 text-2xs text-s-duvida">duplicado?</Badge>}
+            {i.closed && <Badge variant="secondary" className="h-5 px-1.5 text-2xs">encerrado</Badge>}
+            <span className={cn('ml-auto shrink-0 text-xs tabular-nums', tone(i.gainPct))}>{i.gainPct === null ? '—' : `${i.usd ? 'US$ ' : ''}${pct(i.gainPct)}`}</span>
+          </Button>
+        )
+        return (
+          <div key={c.key} className="flex flex-col">
+            <Button type="button" variant="ghost" onClick={() => onClass(c.key)} aria-current={selected === `cls:${c.key}` || undefined}
+              className={cn('mt-2 h-auto justify-start gap-2 px-2 py-1.5 text-left text-xs font-normal hover:bg-accent/50', selected === `cls:${c.key}` && 'bg-primary/15')}>
+              <span className="size-2 shrink-0 rounded-xs" style={{ background: classVar(c.key) }} aria-hidden />
+              <span className="font-semibold text-foreground">{c.label}</span>
+              <span className="text-muted-foreground">{Math.round(c.pct * 100)}%</span>
+              <span className="ml-auto text-muted-foreground tabular-nums">{formatCents(c.valueCents)}</span>
+            </Button>
+            {subgroups(c.key, open).map(g => g.label === null ? g.nodes.map(row) : (
+              <div key={g.label} className="flex flex-col">
+                <div className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 text-2xs text-muted-foreground">
+                  <span className="truncate font-medium uppercase tracking-wide">{g.label}</span>
+                  <span className="ml-auto shrink-0 tabular-nums">{formatCents(g.valueCents)}</span>
+                  <span className={cn('w-12 shrink-0 text-right tabular-nums', tone(g.gainPct))}>{g.gainPct === null ? '—' : pct(g.gainPct)}</span>
+                </div>
+                {g.nodes.map(row)}
+              </div>
+            ))}
+            <Collapsible open={showClosed || !!needle} onOpenChange={setShowClosed} className="contents">
+              <CollapsibleContent className="flex flex-col">{closed.map(row)}</CollapsibleContent>
+              {closed.length > 0 && !needle && (
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="ghost" className="h-auto justify-start px-2 py-1 text-left text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent">
+                    {showClosed ? 'Esconder encerrados' : `Ver encerrados (${closed.length})`}
+                  </Button>
+                </CollapsibleTrigger>
+              )}
+            </Collapsible>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

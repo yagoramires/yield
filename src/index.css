@@ -1,0 +1,170 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Tema pelo data-theme do <html> (src/ui/theme.tsx e public/theme-boot.js): escuro é o padrão. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+:root {
+  color-scheme: dark;
+  --radius: 0.625rem;
+  --background: #0b0c0d;
+  --foreground: #e8eaed;
+  --card: #121315;
+  --card-foreground: #e8eaed;
+  --popover: #17181b;
+  --popover-foreground: #e8eaed;
+  --primary: #c6ff3d;
+  --primary-foreground: #0b0c0d;
+  --secondary: #1a1b1f;
+  --secondary-foreground: #e8eaed;
+  --muted: #24262b;
+  --muted-foreground: #8b9098;
+  --accent: #1c1e22;
+  --accent-foreground: #ffffff;
+  --destructive: #ff6b5e;
+  --border: #232428;
+  --input: #2a2c31;
+  --ring: #c6ff3d;
+  --pos: #5ee38a;
+  --sav: #ffcf3d;
+  --s-duvida: #ff9b52;
+  --chart-1: #c6ff3d;
+  --chart-2: #3a91dc;
+  --chart-3: #dc5f52;
+  --chart-4: #956ed2;
+  --chart-5: #009f99;
+  --sidebar: #121315;
+  --sidebar-foreground: #b9bcc3;
+  --sidebar-primary: #c6ff3d;
+  --sidebar-primary-foreground: #0b0c0d;
+  --sidebar-accent: #1c1e22;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #232428;
+  --sidebar-ring: #c6ff3d;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f3f4f1;
+  --foreground: #12161d;
+  --card: #ffffff;
+  --card-foreground: #12161d;
+  --popover: #ffffff;
+  --popover-foreground: #12161d;
+  --primary: #4d7c0f;
+  --primary-foreground: #ffffff;
+  --secondary: #eff0ec;
+  --secondary-foreground: #12161d;
+  --muted: #e7e9e3;
+  --muted-foreground: #646b77;
+  --accent: #eceee8;
+  --accent-foreground: #12161d;
+  --destructive: #d2362b;
+  --border: #e3e5e0;
+  --input: #d9dcd5;
+  --ring: #4d7c0f;
+  --pos: #13894a;
+  --sav: #a87800;
+  --s-duvida: #c2570c;
+  --chart-1: #5e8f00;
+  --chart-2: #2f7cc0;
+  --chart-3: #c44b3f;
+  --chart-4: #7d58bb;
+  --chart-5: #00857f;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #3b414c;
+  --sidebar-primary: #4d7c0f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f0f2ec;
+  --sidebar-accent-foreground: #12161d;
+  --sidebar-border: #e3e5e0;
+  --sidebar-ring: #4d7c0f;
+}
+
+@theme inline {
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+  --text-kpi: 1.375rem;
+  --text-kpi--line-height: calc(1.75 / 1.25);
+  --font-sans: "Geist Variable", -apple-system, "SF Pro Display", Inter, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-pos: var(--pos);
+  --color-sav: var(--sav);
+  --color-s-duvida: var(--s-duvida);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* rola igual, só sem a barra */
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 13px;
+    line-height: normal;
+  }
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  /* o preflight zera o peso dos títulos; os sem classe ficam em negrito, como no navegador */
+  :where(h1, h2, h3, h4, h5, h6) {
+    font-weight: 700;
+  }
+}

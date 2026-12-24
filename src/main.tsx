@@ -9,15 +9,17 @@ import { UpdateBanner } from "./ui/Atualizacao";
 import { bindOnboarding } from "./onboarding/state";
 import { ActingOwnerProvider } from "./cloud/actingOwner";
 import "./ui/theme"; // aplica o tema antes da primeira tela
-import "./theme.css";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "./index.css"; // Tailwind + tokens do shadcn
 
 // build sem as VITE_SUPABASE_*: aviso claro e a faixa do updater, para o app de mesa ainda receber a versão corrigida
 const ConfigAusente = () => (
   <>
     <UpdateBanner />
-    <main style={{ padding: 32 }}>
-      <h1>Configuração ausente</h1>
-      <p className="muted">Configuração ausente: VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY. Esta versão foi gerada sem o endereço do servidor.</p>
+    <main className="p-8">
+      <h1 className="text-xl font-bold text-foreground">Configuração ausente</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Configuração ausente: VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY. Esta versão foi gerada sem o endereço do servidor.</p>
     </main>
   </>
 );

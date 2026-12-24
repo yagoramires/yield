@@ -10,6 +10,13 @@ import { todayISO, useData } from '../../state/DataProvider'
 import { orcamentoImportSummary, saveSourceForm, validateSource, type SourceForm } from './build'
 import { Select } from '../../ui/Select'
 import { errText } from '../../domain/text'
+import { Money } from '@/components/Money'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 const num = (x: number) => String(x).replace('.', ',')
 const money = (c: number) => (c / 100).toFixed(2).replace('.', ',')
@@ -40,22 +47,24 @@ export function ImportarOrcamento() {
   }
 
   return (
-    <div className="card">
-      <b style={{ color: 'var(--strong)' }}>Importar orçamento (CSV)</b>
-      <div className="muted" style={{ margin: '4px 0 10px' }}>
-        Uma linha por item com as colunas <b>mes</b> (AAAA-MM), <b>tipo</b> (receita, fixa, variavel ou meta; variavel e meta viram o limite dos variáveis e a meta de investir do mês), <b>nome</b> e <b>valor</b>, separadas por ponto e vírgula.
-        Salve sua planilha nesse formato como CSV. Pode importar de novo: o que já existe no mês é pulado.
+    <Card className="gap-3 p-4">
+      <div>
+        <h2 className="text-sm font-semibold text-foreground">Importar orçamento (CSV)</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Uma linha por item com as colunas <b className="text-foreground">mes</b> (AAAA-MM), <b className="text-foreground">tipo</b> (receita, fixa, variavel ou meta; variavel e meta viram o limite dos variáveis e a meta de investir do mês), <b className="text-foreground">nome</b> e <b className="text-foreground">valor</b>, separadas por ponto e vírgula.
+          Salve sua planilha nesse formato como CSV. Pode importar de novo: o que já existe no mês é pulado.
+        </p>
       </div>
-      <pre className="t2" style={{ margin: '0 0 10px', whiteSpace: 'pre-wrap' }}>{ORCAMENTO_CSV_EXEMPLO}</pre>
-      <div className="btns">
-        <button className="b pri" disabled={busy} onClick={() => input.current?.click()}>Escolher arquivo…</button>
+      <pre className="rounded-md bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">{ORCAMENTO_CSV_EXEMPLO}</pre>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>Escolher arquivo…</Button>
         <CopyButton text={ORCAMENTO_CSV_EXEMPLO} label="Copiar exemplo" what="exemplo de CSV" />
       </div>
-      <input ref={input} type="file" accept=".csv,.txt" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
-      {busy && <div className="muted" style={{ marginTop: 8 }}>Importando…</div>}
-      {error && <div className="note" style={{ marginTop: 10 }}>{error}</div>}
-      {result && <div className="info" style={{ marginTop: 10 }}>Última importação<br />{result}</div>}
-    </div>
+      <Input ref={input} type="file" accept=".csv,.txt" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
+      {busy && <p className="text-xs text-muted-foreground">Importando…</p>}
+      {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+      {result && <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">Última importação<br />{result}</div>}
+    </Card>
   )
 }
 
@@ -104,51 +113,55 @@ export function FontesRenda() {
   }
 
   const field = (label: string, k: keyof SourceForm, w = 110) => (
-    <label className="field"><span>{label}</span><input className="in" style={{ width: w }} value={form![k]} onChange={set(k)} /></label>
+    <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">{label}<Input className="h-8" style={{ width: w }} value={form![k]} onChange={set(k)} /></Label>
   )
 
   return (
-    <div className="card">
-      <div className="bar"><b style={{ color: 'var(--strong)' }}>Fontes de renda</b><button className="b ghost" disabled={busy} onClick={() => open(null)}>+ Fonte de renda</button></div>
-      <div className="muted" style={{ margin: '4px 0 8px' }}>As entradas do orçamento podem usar uma fonte. Mudar uma fonte recalcula este mês e os próximos; meses que já passaram ficam como estão.</div>
-      {sources.length === 0 ? <div className="muted">Nenhuma fonte ainda.</div> : (
-        <div className="table-scroll" role="region" aria-label="Tabela com rolagem horizontal" tabIndex={0}><table>
-          <thead><tr><th>Fonte</th><th>Tipo</th><th className="r">Bruto</th><th className="r">Líquido/mês</th><th></th></tr></thead>
-          <tbody>
-            {sources.map(s => (
-              <tr key={s.id}>
-                <td>{s.name}</td>
-                <td><span className="pill">{KIND_LABEL[s.kind]}</span></td>
-                <td className={`r${s.grossCents == null ? ' t2' : ''}`}>{s.grossCents == null ? '—' : brl(s.grossCents)}</td>
-                <td className="r">{brl(sourceNet(s, month))}</td>
-                <td><span className="btns"><button className="b ghost" disabled={busy} onClick={() => open(s)}>editar</button><button className="b ghost" disabled={busy} onClick={() => { setDel(s); setForm(null); setMsg(null) }}>apagar</button></span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
+    <Card className="gap-3 p-4">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-foreground">Fontes de renda</h2><Button size="sm" variant="ghost" disabled={busy} onClick={() => open(null)}>+ Fonte de renda</Button></div>
+        <p className="mt-1 text-xs text-muted-foreground">As entradas do orçamento podem usar uma fonte. Mudar uma fonte recalcula este mês e os próximos; meses que já passaram ficam como estão.</p>
+      </div>
+      {sources.length === 0 ? <p className="text-xs text-muted-foreground">Nenhuma fonte ainda.</p> : (
+        <div className="overflow-hidden rounded-md border" role="region" aria-label="Tabela com rolagem horizontal" tabIndex={0}>
+          <Table className="min-w-[520px] text-sm">
+            <TableHeader><TableRow><TableHead>Fonte</TableHead><TableHead>Tipo</TableHead><TableHead className="text-right">Bruto</TableHead><TableHead className="text-right">Líquido/mês</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>
+              {sources.map(s => (
+                <TableRow key={s.id}>
+                  <TableCell>{s.name}</TableCell>
+                  <TableCell><Badge variant="outline" className="text-muted-foreground">{KIND_LABEL[s.kind]}</Badge></TableCell>
+                  <TableCell className="text-right">{s.grossCents == null ? <span className="text-muted-foreground">—</span> : <Money cents={s.grossCents} />}</TableCell>
+                  <TableCell className="text-right"><Money cents={sourceNet(s, month)} /></TableCell>
+                  <TableCell className="text-right"><span className="inline-flex gap-1"><Button size="xs" variant="ghost" disabled={busy} onClick={() => open(s)}>editar</Button><Button size="xs" variant="ghost" disabled={busy} onClick={() => { setDel(s); setForm(null); setMsg(null) }}>apagar</Button></span></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
       {del && (
-        <div className="note" style={{ marginTop: 10 }}>
+        <div className="rounded-md border border-s-duvida/30 bg-s-duvida/10 px-3 py-2.5 text-sm text-s-duvida">
           Apagar a fonte "{del.name}"? As entradas que usam essa fonte ficam com o último valor.
-          <div className="btns" style={{ marginTop: 8 }}>
-            <button className="b" disabled={busy} onClick={() => setDel(null)}>Cancelar</button>
-            <button className="b pri" disabled={busy} onClick={() => void apagar(del)}>Apagar</button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setDel(null)}>Cancelar</Button>
+            <Button size="sm" variant="destructive" disabled={busy} onClick={() => void apagar(del)}>Apagar</Button>
           </div>
         </div>
       )}
       {form && (
-        <div className="card" style={{ marginTop: 10, background: 'var(--well)' }}>
-          <div className="muted" style={{ marginBottom: 6 }}>{editing ? <>Editando <b style={{ color: 'var(--strong)' }}>{editing.name}</b></> : 'Nova fonte de renda'}</div>
-          <div className="row">
+        <div className="flex flex-col gap-2 rounded-lg border bg-background/50 p-3.5">
+          <p className="text-xs text-muted-foreground">{editing ? <>Editando <b className="text-foreground">{editing.name}</b></> : 'Nova fonte de renda'}</p>
+          <div className="flex flex-wrap items-end gap-3">
             {field('Nome', 'name', 180)}
-            <div className="field"><span>Tipo</span>
+            <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Tipo</span>
               <Select ariaLabel="Tipo" value={form.kind} onChange={v => setForm({ ...form, kind: v as SourceForm['kind'] })} options={(Object.keys(KIND_LABEL) as IncomeSource['kind'][]).map(k => ({ value: k, label: KIND_LABEL[k] }))} />
             </div>
             {form.kind === 'fixo' ? field('Líquido do mês (R$)', 'net') : field('Bruto (R$)', 'gross')}
           </div>
           {form.kind === 'pj' && (
             <>
-              <div className="row" style={{ marginTop: 6 }}>
+              <div className="flex flex-wrap items-end gap-3">
                 {field('Pró-labore (% do bruto)', 'proLabore', 90)}
                 {field('Imposto sobre o faturamento (DAS/IRPJ) %', 'irpj', 90)}
                 {field('INSS (% do pró-labore)', 'inss', 90)}
@@ -156,52 +169,52 @@ export function FontesRenda() {
                 {field('Outros descontos (R$)', 'outros', 90)}
               </div>
               {preview && (
-                <div className="info" style={{ marginTop: 8 }}>
-                  Líquido: <b style={{ color: 'var(--strong)' }}>R$ {brl(preview.netCents)}</b> (pró-labore {brl(preview.proLaboreCents)} · imposto {brl(preview.irpjCents)} · INSS {brl(preview.inssCents)} · contabilidade {brl(preview.contabilidadeCents)} · outros {brl(preview.outrosCents)})
+                <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
+                  Líquido: <b className="text-foreground">R$ {brl(preview.netCents)}</b> (pró-labore {brl(preview.proLaboreCents)} · imposto {brl(preview.irpjCents)} · INSS {brl(preview.inssCents)} · contabilidade {brl(preview.contabilidadeCents)} · outros {brl(preview.outrosCents)})
                 </div>
               )}
-              <div className="muted" style={{ marginTop: 6 }}>Simples Nacional (DAS), lucro presumido ou outro regime: informe a alíquota efetiva sobre o faturamento. Pró-labore 0 se você não retira pró-labore.</div>
+              <p className="text-xs text-muted-foreground">Simples Nacional (DAS), lucro presumido ou outro regime: informe a alíquota efetiva sobre o faturamento. Pró-labore 0 se você não retira pró-labore.</p>
             </>
           )}
           {form.kind === 'mei' && (
             <>
-              <div className="row" style={{ marginTop: 6 }}>
+              <div className="flex flex-wrap items-end gap-3">
                 {field('DAS do mês (R$)', 'das', 90)}
                 {field('Outros descontos (R$)', 'outros', 90)}
               </div>
               {preview && (
-                <div className="info" style={{ marginTop: 8 }}>
-                  Líquido: <b style={{ color: 'var(--strong)' }}>R$ {brl(preview.netCents)}</b> (DAS {brl(preview.dasCents)}{preview.outrosCents > 0 && ` · outros ${brl(preview.outrosCents)}`})
+                <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
+                  Líquido: <b className="text-foreground">R$ {brl(preview.netCents)}</b> (DAS {brl(preview.dasCents)}{preview.outrosCents > 0 && ` · outros ${brl(preview.outrosCents)}`})
                 </div>
               )}
-              <div className="muted" style={{ marginTop: 6 }}>O DAS do MEI é um valor fixo por mês (já inclui o INSS); confira o valor do ano no Portal do Empreendedor.</div>
+              <p className="text-xs text-muted-foreground">O DAS do MEI é um valor fixo por mês (já inclui o INSS); confira o valor do ano no Portal do Empreendedor.</p>
             </>
           )}
           {form.kind === 'clt' && (
             <>
-              <div className="row" style={{ marginTop: 6 }}>
+              <div className="flex flex-wrap items-end gap-3">
                 {field('Dependentes (IRRF)', 'dependents', 90)}
                 {field('Outros descontos (R$)', 'outros', 110)}
               </div>
               {clt && (
-                <div className="info" style={{ marginTop: 8 }}>
-                  Líquido: <b style={{ color: 'var(--strong)' }}>R$ {brl(clt.netCents)}</b> (INSS {brl(clt.inssCents)} · IRRF {brl(clt.irrfCents)}{clt.outrosCents > 0 && ` · outros ${brl(clt.outrosCents)}`}) · FGTS de {brl(clt.fgtsCents)} depositado pela empresa, fora do líquido
+                <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
+                  Líquido: <b className="text-foreground">R$ {brl(clt.netCents)}</b> (INSS {brl(clt.inssCents)} · IRRF {brl(clt.irrfCents)}{clt.outrosCents > 0 && ` · outros ${brl(clt.outrosCents)}`}) · FGTS de {brl(clt.fgtsCents)} depositado pela empresa, fora do líquido
                 </div>
               )}
-              <div className="muted" style={{ marginTop: 6 }}>
+              <p className="text-xs text-muted-foreground">
                 INSS e IRRF pelas tabelas de {tabelaAno}{tabelaAno === 2026 && ', com a isenção até R$ 5.000'}.{tabelaAno !== year && ` A tabela de ${year} ainda não está no app: usando a tabela de ${tabelaAno}.`} Outros descontos: plano de saúde, VT, VR… do seu holerite.
-              </div>
+              </p>
             </>
           )}
-          <div className="btns" style={{ marginTop: 8, justifyContent: 'flex-end' }}>
-            <button className="b ghost" disabled={busy} onClick={() => setForm(null)}>Cancelar</button>
-            <button className="b pri" disabled={busy} onClick={() => void salvar()}>{busy ? 'Salvando…' : 'Salvar'}</button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setForm(null)}>Cancelar</Button>
+            <Button size="sm" disabled={busy} onClick={() => void salvar()}>{busy ? 'Salvando…' : 'Salvar'}</Button>
           </div>
-          <div className="muted" style={{ marginTop: 6 }}>Tipo "valor fixo" pede só o líquido do mês (freela recorrente, aluguel recebido…). Apagar uma fonte mantém as entradas que a usavam, com o último valor.</div>
+          <p className="text-xs text-muted-foreground">Tipo "valor fixo" pede só o líquido do mês (freela recorrente, aluguel recebido…). Apagar uma fonte mantém as entradas que a usavam, com o último valor.</p>
         </div>
       )}
-      {error && <div className="note" style={{ marginTop: 10 }}>{error}</div>}
-      {msg && <div className="info" style={{ marginTop: 10 }}>{msg}</div>}
-    </div>
+      {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+      {msg && <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">{msg}</div>}
+    </Card>
   )
 }

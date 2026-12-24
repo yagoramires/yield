@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 
 /** Paradas do tour: o que existe na tela agora (seletores que não acham nada, ou acham algo escondido, saem). */
 export const STOPS = [
-  { sel: '[data-tour="abas"]', title: 'Suas abas', text: 'As telas que você escolheu no setup. Dá para ligar e desligar outras em Configurações › Abas do menu.' },
-  { sel: '.sidebar .sync-status', title: 'Sincronização', text: 'Quando os bancos, a Binance e as cotações foram lidos pela última vez. O botão ao lado lê tudo agora.' },
-  { sel: '.sidebar .logo-row [aria-pressed]', title: 'Ocultar valores', text: 'Esconde os valores da tela, para abrir o app perto de outras pessoas.' },
-  { sel: '[data-tour="config"]', title: 'Configurações', text: 'Contas conectadas, importações, seus dados e tudo o que você escolheu no setup.' },
+  { sel: '[data-tour="orcamento"]', title: 'Aqui fica o seu orçamento', text: 'Quanto entrou, quanto já foi de cada categoria e quanto vai sobrar no mês. Vermelho é quando passou do plano.' },
+  { sel: '[data-tour="lancamentos"]', title: 'Seus lançamentos', text: 'Tudo que passou nas contas e nos cartões, já com categoria. O que o Yield não soube classificar pede você.' },
+  { sel: '[data-tour="carteira"]', title: 'Sua carteira', text: 'Ações, FIIs, renda fixa e cripto pelo preço de hoje, com quanto saiu do seu bolso.' },
 ]
 
 type Box = { left: number; top: number; right: number; bottom: number }
@@ -46,7 +46,7 @@ export function Tour({ onDone }: { onDone(): void }) {
   useLayoutEffect(() => {
     if (!stop || !tip.current) return
     setPos(tipPosition(stop.box, { w: tip.current.offsetWidth, h: tip.current.offsetHeight }, { w: window.innerWidth, h: window.innerHeight }))
-    tip.current.querySelector<HTMLElement>('.b.pri')?.focus()
+    tip.current.querySelector<HTMLElement>('[data-tour-next]')?.focus()
   }, [stop?.title, boxes]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onDone() } }
@@ -58,17 +58,17 @@ export function Tour({ onDone }: { onDone(): void }) {
   const last = i >= stops.length - 1
   const pad = 4
   return (
-    <div className="tour" aria-live="polite">
-      <div className="tour-hl" style={{ left: stop.box.left - pad, top: stop.box.top - pad, width: stop.box.right - stop.box.left + pad * 2, height: stop.box.bottom - stop.box.top + pad * 2 }} />
-      <div ref={tip} className="tour-tip" role="dialog" aria-modal="true" aria-labelledby="tour-t" style={pos ?? { visibility: 'hidden' }}>
-        <div className="muted">{i + 1} de {stops.length}</div>
-        <b id="tour-t">{stop.title}</b>
-        <p>{stop.text}</p>
-        <div className="row">
-          <button className="b ghost sm" onClick={onDone}>Pular tour</button>
-          <span style={{ flex: 1 }} />
-          {i > 0 && <button className="b sm" onClick={() => setI(i - 1)}>Voltar</button>}
-          <button className="b pri sm" onClick={() => (last ? onDone() : setI(i + 1))}>{last ? 'Concluir' : 'Próximo'}</button>
+    <div className="fixed inset-0 z-60" aria-live="polite">
+      <div className="pointer-events-none fixed rounded-lg shadow-[0_0_0_9999px_rgb(0_0_0/0.55)] outline-2 outline-primary transition-all duration-200 motion-reduce:transition-none" style={{ left: stop.box.left - pad, top: stop.box.top - pad, width: stop.box.right - stop.box.left + pad * 2, height: stop.box.bottom - stop.box.top + pad * 2 }} />
+      <div ref={tip} className="fixed w-67.5 rounded-lg border border-primary/40 bg-popover px-3.5 py-3 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="tour-t" style={pos ?? { visibility: 'hidden' }}>
+        <div className="text-xs text-muted-foreground">{i + 1} de {stops.length}</div>
+        <b id="tour-t" className="text-sm font-semibold text-foreground">{stop.title}</b>
+        <p className="mt-1.5 mb-2.5 text-xs leading-snug text-muted-foreground">{stop.text}</p>
+        <div className="flex items-center gap-1.5">
+          <Button variant="ghost" size="sm" onClick={onDone}>Pular tour</Button>
+          <span className="flex-1" />
+          {i > 0 && <Button variant="outline" size="sm" onClick={() => setI(i - 1)}>Voltar</Button>}
+          <Button size="sm" data-tour-next onClick={() => (last ? onDone() : setI(i + 1))}>{last ? 'Concluir' : 'Próximo'}</Button>
         </div>
       </div>
     </div>

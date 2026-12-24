@@ -2,6 +2,13 @@ import { useEffect, useState } from 'react'
 import { clearBinanceCredentials, hasBinanceCredentials, setBinanceCredentials } from '../../cripto/secrets'
 import { useData } from '../../state/DataProvider'
 import { errText } from '../../domain/text'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { cn } from '@/lib/utils'
 
 /** Chave só de leitura da Binance, guardada no Vault do Supabase (do dono); o segredo só fica na tela enquanto é digitado. */
 export function Binance() {
@@ -34,45 +41,50 @@ export function Binance() {
   })
 
   return (
-    <div className="card" style={{ marginTop: 12 }}>
-      <h5 style={{ margin: 0 }}>Cripto <span className="muted">· saldos, só leitura</span></h5>
-      <div className="conn-list" style={{ marginTop: 8 }}>
-        <div className="conn-row">
-          <span className="conn-logo" aria-hidden>B</span>
-          <div className="grow">
-            <b>Binance</b>
-            <div className={saved && binance.error ? 'conn-err' : 'muted'}>{saved === null ? '…' : saved ? binance.error ?? 'Chave salva no cofre' : 'Não conectada'}</div>
-          </div>
-          {saved && (binance.error ? <span className="pill bad">erro</span> : <span className="pill ok">ok</span>)}
-          {saved && !confirm && <button className="b ghost sm" onClick={() => setConfirm(true)}>Remover chave</button>}
-          {saved === false && !connecting && <button className="b sm" onClick={() => setConnecting(true)}>Conectar</button>}
+    <Card className="gap-3 p-4">
+      <h2 className="text-sm font-semibold text-foreground">Cripto <span className="font-normal text-muted-foreground">· saldos, só leitura</span></h2>
+      <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-xs font-bold text-foreground" aria-hidden>B</span>
+        <div className="min-w-0 flex-1">
+          <b className="text-sm text-foreground">Binance</b>
+          <div className={cn('text-xs', saved && binance.error ? 'text-destructive' : 'text-muted-foreground')}>{saved === null ? '…' : saved ? binance.error ?? 'Chave salva no cofre' : 'Não conectada'}</div>
         </div>
+        {saved && (binance.error
+          ? <Badge variant="outline" className="border-destructive/40 text-destructive">erro</Badge>
+          : <Badge variant="outline" className="border-primary/40 text-primary">ok</Badge>)}
+        {saved && !confirm && <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>Remover chave</Button>}
+        {saved === false && !connecting && <Button size="sm" variant="outline" onClick={() => setConnecting(true)}>Conectar</Button>}
       </div>
-      {saved && confirm && (
-        <div className="note" style={{ marginTop: 8 }}>
-          Remover a chave da Binance? Os saldos saem do patrimônio.
-          <div className="btns" style={{ marginTop: 8 }}>
-            <button className="b" disabled={busy} onClick={() => setConfirm(false)}>Cancelar</button>
-            <button className="b pri" disabled={busy} onClick={() => void remove()}>Remover</button>
-          </div>
-        </div>
-      )}
+      <AlertDialog open={!!saved && confirm} onOpenChange={o => { if (!o && !busy) setConfirm(false) }}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover a chave da Binance?</AlertDialogTitle>
+            <AlertDialogDescription>Os saldos saem do patrimônio.</AlertDialogDescription>
+          </AlertDialogHeader>
+          {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+          <AlertDialogFooter>
+            <AlertDialogCancel size="sm" disabled={busy}>Cancelar</AlertDialogCancel>
+            {/* botão comum: o diálogo fica aberto até a remoção terminar */}
+            <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove()}>Remover</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {saved === false && connecting && <>
-        <ol className="muted" style={{ margin: '10px 0 8px', paddingLeft: 18 }}>
-          <li>No site da Binance, abra <b>Gerenciamento de API</b> e crie uma chave do tipo gerada pelo sistema.</li>
-          <li>Deixe ligado <b>só “Enable Reading”</b>. Nada de trade, saque ou transferência. <b>Não restrinja por IP</b>: a leitura sai dos servidores do Yield (Supabase), não do seu aparelho.</li>
+        <ol className="list-decimal space-y-1 pl-4.5 text-xs text-muted-foreground">
+          <li>No site da Binance, abra <b className="text-foreground">Gerenciamento de API</b> e crie uma chave do tipo gerada pelo sistema.</li>
+          <li>Deixe ligado <b className="text-foreground">só “Enable Reading”</b>. Nada de trade, saque ou transferência. <b className="text-foreground">Não restrinja por IP</b>: a leitura sai dos servidores do Yield (Supabase), não do seu aparelho.</li>
           <li>Cole a API Key e a Secret Key aqui. Elas ficam cifradas no cofre do servidor (Vault do Supabase) e a Secret Key nunca volta ao navegador; o Yield só lê saldos e recusa qualquer outra chamada.</li>
         </ol>
-        <div className="field">
-          <label className="field"><span>API Key</span><input className="in" autoComplete="off" autoFocus value={apiKey} onChange={e => setApiKey(e.target.value)} /></label>
-          <label className="field" style={{ marginTop: 6 }}><span>Secret Key</span><input className="in" type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} /></label>
-          <div className="btns" style={{ marginTop: 6 }}>
-            <button className="b" disabled={busy} onClick={() => { setConnecting(false); setApiKey(''); setSecret('') }}>Cancelar</button>
-            <button className="b pri" disabled={busy} onClick={() => void save()}>Salvar e ler saldos</button>
+        <div className="grid max-w-md gap-2">
+          <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">API Key<Input className="h-8" autoComplete="off" autoFocus value={apiKey} onChange={e => setApiKey(e.target.value)} /></Label>
+          <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Secret Key<Input className="h-8" type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} /></Label>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => { setConnecting(false); setApiKey(''); setSecret('') }}>Cancelar</Button>
+            <Button size="sm" disabled={busy} onClick={() => void save()}>Salvar e ler saldos</Button>
           </div>
         </div>
       </>}
-      {error && <div className="note" style={{ marginTop: 8 }}>{error}</div>}
-    </div>
+      {error && !confirm && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+    </Card>
   )
 }

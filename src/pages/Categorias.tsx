@@ -1,106 +1,116 @@
-import { CircleHelp, Pencil, Plus } from 'lucide-react'
-import { goalsFor } from '../domain/orcamento'
-import { useState } from 'react'
-import type { Category, Txn } from '../domain/records'
-import { monthTotals } from '../domain/gastos'
-import { addMonths, formatBRL, formatCents, monthOf } from '../domain/money'
-import { todayISO, useData } from '../state/DataProvider'
-import { categoryLook, CategoryIcon } from '../ui/CategoryIcon'
-import { barInfo, budgetByCategory, monthDelta, spentByCategory } from './categorias/build'
+import { CreditCard, Plus, Search } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { PageHeader } from '@/components/PageHeader'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
+import { PLAN_KINDS, type PlanCategory } from '../domain/categoriaPlano'
+import { fold } from '../domain/gastos'
+import { useData } from '../state/DataProvider'
+import { CategoryIcon } from '../ui/CategoryIcon'
 import { CategoriaPanel } from './categorias/CategoriaPanel'
-import { RegrasPanel } from './categorias/RegrasPanel'
-import { cutToDay } from './lancamentos/build'
-import { NO_FILTER } from '../domain/gastos'
-import { GastosHeader } from './lancamentos/GastosHeader'
-import { ico } from '../ui/palette'
-import { monthName } from '../domain/text'
+import { validateCategoryName } from './categorias/build'
+import { useCats } from './lancamentos/cats'
+import { errText, plural } from '../domain/text'
 
-type Side = { mode: 'regras' } | { mode: 'editar'; id: string } | { mode: 'criar' }
+const KIND_LABEL = { entrada: 'Entrada', fixo: 'fixo', variavel: 'variável', guardado: 'Guardado', fora: 'Fora do plano' } as const
 
-function Delta({ d, prev }: { d: number | null; prev: string }) {
-  if (d === null) return null
-  if (d === 0) return <span className="delta eq">= {prev}</span>
-  return <span className={`delta ${d > 0 ? 'up' : 'dn'}`}>{d > 0 ? '▲' : '▼'} {Math.abs(d)}%</span>
-}
+export function Categorias(_: { onOpenLancamentos(): void }) {
+  const { api, reload, gastos: { data, categorize: cat } } = useData()
+  const { kindOf } = useCats()
+  const [selected, setSelected] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [creating, setCreating] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
 
-export function Categorias({ onOpenLancamentos }: { onOpenLancamentos(): void }) {
-  const { gastos, orcamento } = useData()
-  const { data, categorize: cat, month, setFilter } = gastos
-  const [side, setSide] = useState<Side>({ mode: 'regras' })
+  const counts = new Map<string, number>()
+  for (const t of data.txns) { const id = cat(t)?.id; if (id) counts.set(id, (counts.get(id) ?? 0) + 1) }
+  const subsOf = (id: string) => data.categories.filter(c => c.parentId === id)
+  const rulesOf = (ids: string[]) => data.rules.filter(r => ids.includes(r.categoryId))
+  const family = (c: PlanCategory) => [c.id, ...subsOf(c.id).map(s => s.id)]
+  const match = (c: PlanCategory) => !q.trim() || [c, ...subsOf(c.id)].some(x => fold(x.name).includes(fold(q))) || rulesOf(family(c)).some(r => r.pattern.includes(fold(q)))
+  const order = (k: string) => PLAN_KINDS.findIndex(p => p.value === k)
+  const tops = data.categories.filter(c => !c.parentId)
+  const spending = tops.filter(c => ['fixo', 'variavel'].includes(kindOf(c))).sort((a, b) => order(kindOf(a)) - order(kindOf(b)))
+  const outside = tops.filter(c => !['fixo', 'variavel'].includes(kindOf(c)))
+  const current = data.categories.find(c => c.id === selected && !c.parentId) ?? spending[0] ?? tops[0]
+  const subCount = data.categories.filter(c => c.parentId).length
+  // fixa a escolhida: mudar o plano dela a tira da lista de gasto e o painel não deve pular para outra
+  useEffect(() => { if (!selected && current) setSelected(current.id) }, [selected, current])
 
-  const prev = addMonths(month, -1)
-  const prevShort = monthName(prev).slice(0, 3).toLowerCase()
-  const rows = spentByCategory(data.txns, data.accounts, cat, data.categories, month)
-  // no mês atual, o anterior entra só até o mesmo dia; senão o mês pela metade pareceria sempre mais barato
-  const today = todayISO()
-  const prevTxns = month === monthOf(today) ? cutToDay(data.txns, prev, Number(today.slice(8, 10))) : data.txns
-  const before = new Map(spentByCategory(prevTxns, data.accounts, cat, data.categories, prev).map(r => [r.category?.id ?? null, r.cents]))
-  const spent = monthTotals(data.txns, data.accounts, cat, month).spentCents
-  const spentBefore = monthTotals(prevTxns, data.accounts, cat, prev).spentCents
-  const budget = budgetByCategory(orcamento.data.lines, goalsFor(orcamento.data.goals, orcamento.data.months, month, data.categories), month)
-  const isSem = (t: Txn) => monthOf(t.date) === month && t.amountCents < 0 && cat(t) === null
-  const sem = { cents: rows.find(r => !r.category)?.cents ?? 0, count: data.txns.filter(isSem).length }
-  const spending = rows.filter((r): r is typeof r & { category: Category } => !!r.category && r.countsAsSpending)
-    .sort((a, b) => b.cents - a.cents || (before.get(b.category.id) ?? 0) - (before.get(a.category.id) ?? 0))
-  // sem gasto neste mês nem no anterior: viram etiquetas, para a grade mostrar só o que mexeu
-  const idle = (r: { category: Category; cents: number }) => r.cents === 0 && !before.get(r.category.id)
-  const tiles = spending.filter(r => !idle(r))
-  const off = rows.filter((r): r is typeof r & { category: Category } => !!r.category && !r.countsAsSpending)
-  const editing = side.mode === 'editar' ? data.categories.find(c => c.id === side.id) ?? null : null
+  const choose = (id: string) => {
+    setSelected(id)
+    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+  const create = async () => {
+    try {
+      const id = await api.gastosRepo.saveCategory(validateCategoryName(creating ?? '', data.categories), true)
+      await reload(); setCreating(null); setError(null); setSelected(id)
+    } catch (e) { setError(`Não foi possível criar a categoria: ${errText(e)}`) }
+  }
 
-  const openTxns = (categoryId: string) => { setFilter({ ...NO_FILTER, categoryId }); onOpenLancamentos() }
-  const edit = (id: string) => setSide({ mode: 'editar', id })
-
-  const tile = ({ category: c, cents }: { category: Category; cents: number }) => {
-    const { pct, over, caption } = barInfo(cents, budget.get(c.id), spent)
+  const item = (c: PlanCategory) => {
+    const k = kindOf(c)
+    const nSubs = subsOf(c.id).length, nRules = rulesOf(family(c)).length
+    const spend = k === 'fixo' || k === 'variavel'
     return (
-      <div key={c.id} className={`cat-tile ${editing?.id === c.id ? 'picked' : ''}`}>
-        <button className="tile-main" onClick={() => openTxns(c.id)} aria-label={`${c.name}: ${formatBRL(cents)} em ${monthName(month).toLowerCase()}, ${caption}. Abrir lançamentos`}>
-          <span className="tile-h"><CategoryIcon category={c} size={28} /><span className="tile-name">{c.name}</span>{!c.builtin && <span className="badge">sua</span>}</span>
-          <span className="tile-v"><b>{cents ? formatCents(cents) : '—'}</b><Delta d={monthDelta(cents, before.get(c.id) ?? 0)} prev={prevShort} /></span>
-          <span className="tile-bar"><i style={{ width: `${pct}%`, ...ico(over ? 'var(--negative)' : categoryLook(c).color) }} /></span>
-          <span className={`tile-cap ${over ? 'over' : ''}`}>{caption}</span>
-        </button>
-        <button className="icon-btn sq tile-edit" aria-label={`Editar ${c.name}`} onClick={() => edit(c.id)}><Pencil size={12} aria-hidden /></button>
-      </div>
+      <Button key={c.id} variant="ghost" aria-current={c.id === current?.id ? 'true' : undefined} onClick={() => choose(c.id)}
+        className={cn('h-auto w-full justify-start gap-3 rounded-lg border-l-2 border-transparent px-2.5 py-2 text-left font-normal', c.id === current?.id && 'border-primary bg-accent')}>
+        <CategoryIcon category={c} size={28} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-foreground">{c.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{spend ? `${plural(nSubs, 'subcategoria', 'subcategorias')} · ${plural(nRules, 'regra', 'regras')}` : KIND_LABEL[k]}</span>
+        </span>
+        {spend && <Badge variant="outline" className={cn('text-2xs font-normal', k === 'fixo' ? 'text-primary' : 'text-s-duvida')}>{KIND_LABEL[k]}</Badge>}
+      </Button>
     )
   }
 
-  const chipRow = (label: string, list: { category: Category; cents: number }[]) => list.length > 0 && (
-    <div className="off-chips"><span className="muted">{label}</span>
-      {list.map(({ category: c, cents }) => (
-        <span key={c.id} className={`off-chip ${editing?.id === c.id ? 'picked' : ''}`}>
-          <button className="off-main" onClick={() => openTxns(c.id)}><CategoryIcon category={c} size={13} bare />{c.name}{cents > 0 && <b>{formatCents(cents)}</b>}</button>
-          <button className="off-edit" aria-label={`Editar ${c.name}`} onClick={() => edit(c.id)}><Pencil size={11} aria-hidden /></button>
-        </span>
-      ))}
-    </div>
-  )
-
   return (
-    <>
-      <GastosHeader title="Categorias" />
-      <div className="cat-summary">
-        <span>Gasto do mês <b>{formatBRL(spent)}</b> <Delta d={monthDelta(spent, spentBefore)} prev={prevShort} />{monthDelta(spent, spentBefore) !== null && monthDelta(spent, spentBefore) !== 0 && <span className="muted"> vs {monthName(prev).toLowerCase()}</span>}</span>
-        <button className="b pri with-ico" onClick={() => setSide({ mode: 'criar' })}><Plus size={13} aria-hidden />Nova categoria</button>
-      </div>
-      <div className={`cat-cols ${side.mode !== 'regras' ? 'editing' : ''}`}>
-        <div className="cat-main">
-          {sem.cents > 0 && (
-            <div className="sem-alert"><CircleHelp size={15} aria-hidden />
-              <span>{formatBRL(sem.cents)} em {sem.count === 1 ? '1 compra' : `${sem.count} compras`} sem categoria</span>
-              <button className="link" onClick={() => openTxns('sem')}>Categorizar</button>
+    <div className="flex flex-col lg:h-full">
+      <PageHeader title="Categorias" subtitle={`${plural(spending.length, 'categoria de gasto', 'categorias de gasto')} · ${plural(subCount, 'subcategoria', 'subcategorias')} · ${plural(data.rules.length, 'regra', 'regras')}`}
+        actions={<Button onClick={() => { setCreating(''); setError(null) }}><Plus aria-hidden /><span className="max-sm:sr-only">Nova categoria</span></Button>} />
+      {/* lista longa ao lado do painel: a altura é a da tela e cada lado rola sozinho */}
+      <div className="grid items-stretch gap-4 lg:min-h-96 lg:flex-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-1">
+        <Card className="h-full min-w-0 gap-1 p-3">
+          <div className="relative mb-2">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input placeholder="Buscar categoria ou regra" aria-label="Buscar categoria ou regra" value={q} onChange={e => setQ(e.target.value)} className="pl-8" />
+          </div>
+          <ScrollArea className="min-h-0 flex-1"><div className="flex flex-col gap-1">
+          {spending.filter(match).map(item)}
+          {!q.trim() && (
+            <div className="flex items-center gap-3 px-2.5 py-2" title="Parcelas é um grupo automático: cada compra parcelada vira uma linha no plano">
+              <span className="flex size-7 items-center justify-center rounded-full bg-muted" aria-hidden><CreditCard className="size-3.5 text-muted-foreground" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-medium">Parcelas</span><span className="block truncate text-xs text-muted-foreground">uma por compra parcelada · automático</span></span>
+              <Badge variant="outline" className="text-2xs font-normal text-primary">fixo</Badge>
             </div>
           )}
-          <div className="cat-tiles">{tiles.map(tile)}</div>
-          {chipRow(`Sem gasto em ${monthName(month).toLowerCase()}:`, spending.filter(idle))}
-          {chipRow('Fora dos gastos:', off)}
-        </div>
-        <div className="cat-side">
-          {side.mode === 'regras' ? <RegrasPanel />
-            : <CategoriaPanel key={side.mode === 'editar' ? side.id : 'nova'} category={side.mode === 'editar' ? editing : null} onClose={() => setSide({ mode: 'regras' })} />}
+          {outside.filter(match).length > 0 && <p className="mt-3 px-2.5 text-xs text-muted-foreground">Fora dos gastos</p>}
+          {outside.filter(match).map(item)}
+          </div></ScrollArea>
+        </Card>
+        <div ref={panel} className="h-full min-w-0 scroll-mt-4">
+          {current && <CategoriaPanel key={current.id} category={current} counts={counts} onDeleted={() => setSelected(null)} />}
         </div>
       </div>
-    </>
+
+      <Dialog open={creating !== null} onOpenChange={o => { if (!o) setCreating(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>Nova categoria</DialogTitle></DialogHeader>
+          <Input autoFocus placeholder="Nome" aria-label="Nome da categoria" value={creating ?? ''} onChange={e => setCreating(e.target.value)} onKeyDown={e => e.key === 'Enter' && void create()} />
+          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreating(null)}>Cancelar</Button>
+            <Button onClick={() => void create()}>Criar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }

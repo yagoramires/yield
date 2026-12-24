@@ -1,6 +1,7 @@
 import { Gauge, Sparkles } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import { supabase } from '../cloud/supabase'
+import { Button } from '@/components/ui/button'
 
 export type ViewMode = 'simples' | 'avancado'
 
@@ -36,5 +37,5 @@ export function ModeToggle() {
   const m = useViewMode()
   const Icon = m === 'avancado' ? Gauge : Sparkles
   const label = m === 'avancado' ? 'Modo avançado (trocar para o modo simples)' : 'Modo simples (trocar para o modo avançado)'
-  return <button className="icon-btn sq" disabled={!m} aria-label={label} title={label} onClick={() => void setViewMode(m === 'avancado' ? 'simples' : 'avancado')}><Icon size={14} aria-hidden /></button>
+  return <Button variant="ghost" size="icon-sm" disabled={!m} aria-label={label} title={label} onClick={() => void setViewMode(m === 'avancado' ? 'simples' : 'avancado')}><Icon aria-hidden /></Button>
 }

@@ -6,7 +6,7 @@ const DONE = 'done'
 export interface Onboarding { setup: number | null; tour: boolean }
 
 export const TOUR_KEY = 'yield.tour'
-export const SETUP_STEPS = 3
+export const SETUP_STEPS = 4
 
 const OFF: Onboarding = { setup: null, tour: false }
 let uid: string | null = null

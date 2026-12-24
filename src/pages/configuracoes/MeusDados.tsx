@@ -4,6 +4,8 @@ import { deleteAccount } from '../../cloud/functions'
 import { supabase } from '../../cloud/supabase'
 import { BRT_OFFSET_MIN } from '../../domain/calendar'
 import { useData } from '../../state/DataProvider'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 
 const CONFIRM = 'APAGAR'
 /** Hoje em Brasília (YYYY-MM-DD) para o nome do arquivo. */
@@ -35,26 +37,25 @@ export function MeusDados() {
     await supabase.auth.signOut() // a conta já não existe: o token some e o app volta para o Login
   }
 
-  if (!isSelf) return <div className="card"><b style={{ color: 'var(--strong)' }}>Meus dados</b><div className="muted" style={{ marginTop: 4 }}>Volte para a sua conta para baixar ou apagar os seus dados.</div></div>
+  if (!isSelf) return <p className="text-sm text-muted-foreground">Volte para a sua conta para baixar ou apagar os seus dados.</p>
   return (
-    <div className="card">
-      <b style={{ color: 'var(--strong)' }}>Meus dados</b>
-      <div className="muted" style={{ margin: '4px 0 10px' }}>Os dados são seus: baixe uma cópia completa ou apague a conta.</div>
-      <div className="btns">
-        <button className="b" disabled={busy !== null} onClick={() => void download()}>{busy === 'export' ? 'Baixando…' : 'Baixar meus dados (JSON)'}</button>
-        {!asking && <button className="b ghost" disabled={busy !== null} onClick={() => setAsking(true)}>Apagar minha conta</button>}
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-muted-foreground">Os dados são seus: baixe uma cópia completa ou apague a conta.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void download()}>{busy === 'export' ? 'Baixando…' : 'Baixar meus dados (JSON)'}</Button>
+        {!asking && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setAsking(true)}>Apagar minha conta</Button>}
       </div>
       {asking && (
-        <div style={{ marginTop: 12 }}>
-          <div className="t2">Isso apaga a sua conta e todos os seus dados, sem volta. Para confirmar, digite {CONFIRM}.</div>
-          <div className="row" style={{ marginTop: 8 }}>
-            <input className="in" aria-label={`Digite ${CONFIRM}`} value={typed} onChange={e => setTyped(e.target.value)} />
-            <button className="b" disabled={typed !== CONFIRM || busy !== null} onClick={() => void remove()}>{busy === 'delete' ? 'Apagando…' : 'Apagar para sempre'}</button>
-            <button className="b ghost" disabled={busy !== null} onClick={() => { setAsking(false); setTyped('') }}>Cancelar</button>
+        <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3">
+          <p className="text-sm text-foreground">Isso apaga a sua conta e todos os seus dados, sem volta. Para confirmar, digite {CONFIRM}.</p>
+          <div className="flex flex-wrap gap-2">
+            <Input className="h-8 w-40" aria-label={`Digite ${CONFIRM}`} value={typed} onChange={e => setTyped(e.target.value)} />
+            <Button size="sm" variant="destructive" disabled={typed !== CONFIRM || busy !== null} onClick={() => void remove()}>{busy === 'delete' ? 'Apagando…' : 'Apagar para sempre'}</Button>
+            <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => { setAsking(false); setTyped('') }}>Cancelar</Button>
           </div>
         </div>
       )}
-      {error && <div className="pill bad" role="alert" style={{ marginTop: 8 }}>{error}</div>}
+      {error && <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
     </div>
   )
 }

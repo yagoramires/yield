@@ -1,7 +1,8 @@
 import type { Account, Category, CategoryRule, Txn } from '../../domain/records'
-import { fold, normalizeDescription, type MonthTotals, type TxnFilter } from '../../domain/gastos'
+import { fold, normalizeDescription, shortName, type TxnFilter } from '../../domain/gastos'
 import { addMonths, monthOf } from '../../domain/money'
 import type { Cents, ISODate, Month } from '../../domain/types'
+import { lastCategoryFor, suggestTransferCategory } from '../../domain/suggestTransferCategory'
 
 type Cat = (t: Txn) => Category | null
 
@@ -89,18 +90,6 @@ export function comparePreviousMonth(txns: Txn[], cat: Cat, month: Month, today:
   return { currentCents: cumulativeByDay(txns, cat, month)[day - 1], previousSameDayCents: prev[Math.min(day, prev.length) - 1], day }
 }
 
-/** Barras de "Por categoria": as `shown` maiores, o resto em "Outras (n)" e "Sem categoria" no fim. */
-export function categoryBars(byCategory: MonthTotals['byCategory'], shown: number): { label: string; cents: Cents; categoryId: string | 'sem' | null }[] {
-  const named = byCategory.filter(b => b.category)
-  const rest = named.slice(shown)
-  const none = byCategory.find(b => !b.category)
-  return [
-    ...named.slice(0, shown).map(b => ({ label: b.category!.name, cents: b.cents, categoryId: b.category!.id })),
-    ...(rest.length ? [{ label: `Outras (${rest.length})`, cents: rest.reduce((s, b) => s + b.cents, 0), categoryId: null }] : []),
-    ...(none ? [{ label: 'Sem categoria', cents: none.cents, categoryId: 'sem' as const }] : []),
-  ]
-}
-
 /** A regra que categorizou o lançamento, espelhando a ordem de `categorize` (escolha manual vence). */
 export function ruleFor(t: Txn, rules: CategoryRule[], overrides: Record<string, string>): CategoryRule | null {
   if (overrides[t.fingerprint]) return null
@@ -138,6 +127,9 @@ export function cleanDescription(description: string): { name: string; via: stri
   return { name: tidyName(rest) || rest.trim(), via: VIA[fold(head)] ?? head.trim() }
 }
 
+/** Nome da linha: o do cleanDescription; com " - " (Pix com CNPJ, agência…) fica a parte com cara de nome ("Pix para Nomad Pagamentos"). */
+export const txnName = (description: string): string => { const n = cleanDescription(description).name; return / - /.test(n) ? shortName(description) : n }
+
 /** "Banco Laranja ···1234", "Cartão Banco Laranja": o nome da conta só fica se for curto e citar o banco. */
 export function shortAccountLabel(a: Account | undefined): string {
   if (!a) return '—'
@@ -147,34 +139,44 @@ export function shortAccountLabel(a: Account | undefined): string {
   return tail4(a) ? `${n} ···${tail4(a)}` : n
 }
 
-export interface StripItem { id: string | 'sem'; name: string; cents: Cents; count: number; spending: boolean }
-
-/** Faixa de categorias do mês: "sem categoria" (só gasto, como o filtro), gasto por valor, e depois o que não é gasto (soma em módulo). */
-export function categoryStrip(txns: Txn[], cat: Cat, month: Month): StripItem[] {
-  const by = new Map<string, StripItem>()
-  for (const t of txns) {
-    if (monthOf(t.date) !== month) continue
-    const c = cat(t)
-    if (c === null && t.amountCents >= 0) continue
-    const spending = c === null || c.countsAsSpending
-    const id = c?.id ?? 'sem'
-    const item = by.get(id) ?? { id, name: c?.name ?? 'Sem categoria', cents: 0, count: 0, spending }
-    item.count++
-    item.cents += spending ? Math.max(0, -t.amountCents) : Math.abs(t.amountCents)
-    by.set(id, item)
-  }
-  const rank = (i: StripItem) => (i.id === 'sem' ? 0 : i.spending ? 1 : 2)
-  return [...by.values()].sort((a, b) => rank(a) - rank(b) || b.cents - a.cents)
-}
-
-const FORECAST_FROM_DAY = 5 // antes disso um gasto grande no dia 1 vira uma projeção absurda
-
-/** Quanto o mês fecha no ritmo de gasto até hoje; só para o mês atual, a partir do dia 5. */
-export function monthForecast(spentCents: Cents, month: Month, today: ISODate): Cents | null {
-  const day = Number(today.slice(8, 10))
-  if (monthOf(today) !== month || day < FORECAST_FROM_DAY) return null
-  return Math.round((spentCents * daysInMonth(month)) / day)
-}
-
 /** Sem os lançamentos de `month` depois do dia `day`: para comparar o mês atual (pela metade) com o anterior até o mesmo dia. */
 export const cutToDay = (txns: Txn[], month: Month, day: number): Txn[] => txns.filter(t => monthOf(t.date) !== month || Number(t.date.slice(8, 10)) <= day)
+
+// transferência para conta sua: Transferência (par entre contas, Pix com o seu nome) ou Investimento (caixinha, aplicação)
+const OWN_ACCOUNT = new Set(['transferencia', 'investimento'])
+
+export interface InboxItem { txn: Txn; transfer: boolean; lastId: string | null; suggestions: { categoryId: string; last: boolean }[] }
+
+/**
+ * Caixa "Pra categorizar" do mês: saídas sem categoria e transferências para conta sua que ninguém confirmou
+ * (`auto`: sem escolha à mão nem regra), que nunca viram Guardado sozinhas. Até 3 sugestões por item, a primeira
+ * é a última categoria usada para o mesmo destino; transferência sem histórico sugere "Transferência".
+ */
+export function inboxItems(txns: Txn[], month: Month, cat: Cat, auto: (t: Txn) => boolean, confirmed: (t: Txn) => string | null, spending: (id: string) => boolean): InboxItem[] {
+  // as mais usadas pela pessoa completam as sugestões das compras sem histórico
+  const used = new Map<string, number>()
+  for (const t of txns) { const id = confirmed(t); if (id && spending(id)) used.set(id, (used.get(id) ?? 0) + 1) }
+  const popular = [...used].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+  return txns
+    .filter(t => monthOf(t.date) === month && t.amountCents < 0)
+    .flatMap(t => {
+      const c = cat(t)
+      const transfer = c !== null && OWN_ACCOUNT.has(c.id) && auto(t)
+      if (c !== null && !transfer) return []
+      const first = transfer ? suggestTransferCategory(t, txns, confirmed) : null
+      const lastId = first ? (first.last ? first.categoryId : null) : lastCategoryFor(t, txns, confirmed)
+      const ids = transfer ? [first!.categoryId, 'transferencia', 'investimento'] : [...(lastId ? [lastId] : []), ...popular]
+      const suggestions = [...new Set(ids)].slice(0, 3).map(id => ({ categoryId: id, last: id === lastId }))
+      return [{ txn: t, transfer, lastId, suggestions }]
+    })
+    .sort((a, b) => b.txn.date.localeCompare(a.txn.date) || b.txn.amountCents - a.txn.amountCents)
+}
+
+/** O outro lado do par entre contas suas: mesma quantia ao contrário, na outra conta, apontando de volta, na data mais próxima. */
+export function pairedTxn(t: Txn, txns: Txn[], transfers: Map<string, { otherAccountId: string }>): Txn | null {
+  const link = transfers.get(t.id)
+  if (!link) return null
+  const days = (x: Txn) => Math.abs(Date.parse(x.date) - Date.parse(t.date))
+  return txns.filter(x => x.accountId === link.otherAccountId && x.amountCents === -t.amountCents && transfers.get(x.id)?.otherAccountId === t.accountId)
+    .sort((a, b) => days(a) - days(b))[0] ?? null
+}

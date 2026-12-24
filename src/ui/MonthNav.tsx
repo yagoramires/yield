@@ -1,5 +1,9 @@
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { addMonths } from '../domain/money'
 import type { Month } from '../domain/types'
 
@@ -11,49 +15,42 @@ const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${Str
 export function MonthNav({ month, onChange, disabled }: { month: Month; onChange(m: Month): void; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const [year, setYear] = useState(Number(month.slice(0, 4)))
-  const box = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!open) return
-    // abriu: o foco vai para o mês escolhido, para seguir no teclado
-    const grid = box.current?.querySelector('.month-grid')
-    ;(grid?.querySelector<HTMLButtonElement>('.sel') ?? grid?.querySelector<HTMLButtonElement>('button'))?.focus()
-    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
-    // Esc no documento, em captura: fecha mesmo com o foco fora (no macOS clicar não dá foco) e não chega à tela
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); trigger.current?.focus() } }
-    document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', esc, true)
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc, true) }
-  }, [open])
   useEffect(() => { if (disabled) setOpen(false) }, [disabled]) // salvando: nada de trocar de mês pelo popover
-  const close = () => { setOpen(false); trigger.current?.focus() }
-  const pick = (m: Month) => { close(); if (m !== month) onChange(m) }
+  const pick = (m: Month) => { setOpen(false); if (m !== month) onChange(m) }
   const now = thisMonth()
 
+  const icon = 'size-7 text-muted-foreground'
+
   return (
-    // saiu com Tab: fecha, senão o popover fica aberto sobre a tela
-    <div className="month-nav" ref={box} onBlur={e => { if (open && e.relatedTarget && !box.current?.contains(e.relatedTarget as Node)) setOpen(false) }}>
-      <button className="icon-btn sq" aria-label="Mês anterior" disabled={disabled} onClick={() => onChange(addMonths(month, -1))}><ChevronLeft size={14} aria-hidden /></button>
-      <button ref={trigger} className="month-btn" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => { setYear(Number(month.slice(0, 4))); setOpen(!open) }}>
-        {label(month)}<ChevronDown size={12} aria-hidden />
-      </button>
-      <button className="icon-btn sq" aria-label="Próximo mês" disabled={disabled} onClick={() => onChange(addMonths(month, 1))}><ChevronRight size={14} aria-hidden /></button>
-      {open && (
-        <div className="date-pop month-pop" role="dialog" aria-label="Escolher mês">
-          <div className="date-head">
-            <button type="button" aria-label="Ano anterior" onClick={() => setYear(y => y - 1)}><ChevronLeft size={14} aria-hidden /></button>
-            <b>{year}</b>
-            <button type="button" aria-label="Próximo ano" onClick={() => setYear(y => y + 1)}><ChevronRight size={14} aria-hidden /></button>
+    <div className="inline-flex items-center gap-1">
+      <Button variant="ghost" size="icon-sm" aria-label="Mês anterior" disabled={disabled} onClick={() => onChange(addMonths(month, -1))}><ChevronLeft aria-hidden /></Button>
+      <Popover open={open} onOpenChange={o => { if (o) setYear(Number(month.slice(0, 4))); setOpen(o) }}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="sm" className="min-w-34 font-semibold text-foreground" aria-haspopup="dialog" disabled={disabled}>
+            {label(month)}<ChevronDown className="size-3 text-muted-foreground" aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        {/* abriu: o foco vai para o mês escolhido; Esc fecha só o popover, não chega à tela */}
+        <PopoverContent align="start" className="w-[min(232px,calc(100vw-32px))] p-2.5" aria-label="Escolher mês"
+          onOpenAutoFocus={e => { const el = (e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('[aria-current="date"]'); if (el) { e.preventDefault(); el.focus() } }}
+          onEscapeKeyDown={e => e.stopPropagation()}>
+          <div className="mb-2 flex items-center gap-0.5">
+            <Button type="button" variant="ghost" size="icon-xs" className={icon} aria-label="Ano anterior" onClick={() => setYear(y => y - 1)}><ChevronLeft aria-hidden /></Button>
+            <b className="flex-1 text-center text-sm font-semibold text-foreground">{year}</b>
+            <Button type="button" variant="ghost" size="icon-xs" className={icon} aria-label="Próximo ano" onClick={() => setYear(y => y + 1)}><ChevronRight aria-hidden /></Button>
           </div>
-          <div className="month-grid">
+          <ToggleGroup type="multiple" value={[month]} rovingFocus={false} spacing={1} className="grid w-full grid-cols-3 gap-1">
             {SHORT.map((n, i) => {
               const m = `${year}-${String(i + 1).padStart(2, '0')}`
-              return <button key={m} type="button" className={[m === month && 'sel', m === now && 'today'].filter(Boolean).join(' ')} aria-current={m === month ? 'date' : undefined} onClick={() => pick(m)}>{n}</button>
+              return <ToggleGroupItem key={m} value={m} aria-current={m === month ? 'date' : undefined} onClick={() => pick(m)}
+                className={cn('h-8.5 px-0 text-xs font-normal capitalize hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  m === now && 'ring-1 ring-muted-foreground ring-inset', m === month && 'font-semibold data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90')}>{n}</ToggleGroupItem>
             })}
-          </div>
-          {now !== month && <div className="date-foot"><button type="button" className="link" onClick={() => pick(now)}>Ir para este mês</button></div>}
-        </div>
-      )}
+          </ToggleGroup>
+          {now !== month && <div className="mt-2 border-t pt-2"><Button type="button" variant="link" size="xs" onClick={() => pick(now)}>Ir para este mês</Button></div>}
+        </PopoverContent>
+      </Popover>
+      <Button variant="ghost" size="icon-sm" aria-label="Próximo mês" disabled={disabled} onClick={() => onChange(addMonths(month, 1))}><ChevronRight aria-hidden /></Button>
     </div>
   )
 }

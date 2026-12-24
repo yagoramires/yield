@@ -1,62 +1,71 @@
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { useState } from 'react'
+import { Money } from '@/components/Money'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { Txn } from '../domain/records'
-import { pluggyCategoryId } from '../domain/categoriasPluggy'
-import { monthTotals, normalizeDescription } from '../domain/gastos'
-import { companyCreditHints, ownerMention } from '../domain/transferencias'
-import { formatBRL, formatCents } from '../domain/money'
-import { EditedBy } from '../ui/EditedBy'
+import { monthTotals, normalizeDescription, NO_FILTER } from '../domain/gastos'
+import { companyCreditHints } from '../domain/transferencias'
+import { formatBRL } from '../domain/money'
 import { useData } from '../state/DataProvider'
 import { CategoryIcon } from '../ui/CategoryIcon'
-import { categoryStrip, cleanDescription, filterTxns, groupByDay, ruleFor, shortAccountLabel, suggestRulePattern } from './lancamentos/build'
-import { NO_FILTER, type TxnFilter } from '../domain/gastos'
+import { cleanDescription, txnName, filterTxns, groupByDay, inboxItems, pairedTxn, ruleFor, shortAccountLabel, suggestRulePattern } from './lancamentos/build'
 import { CategoryPicker } from './lancamentos/CategoryPicker'
+import { CategoryPill, useCats } from './lancamentos/cats'
 import { GastosHeader, GastosVazio } from './lancamentos/GastosHeader'
+import { Inbox } from './lancamentos/Inbox'
+import { EditedBy } from '../ui/EditedBy'
 import type { SectionId } from './configuracoes/secoes'
-import { errText } from '../domain/text'
+import { errText, plural } from '../domain/text'
 
-const signed = (c: number) => (c < 0 ? `−${formatCents(-c)}` : c > 0 ? `+${formatCents(c)}` : '—')
 const dayTitle = (iso: string) => {
   const s = new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
   return s[0].toUpperCase() + s.slice(1)
 }
+const signed = (c: number) => <Money cents={c} sign={c < 0 ? '−' : '+'} tone={c > 0 ? 'pos' : undefined} />
 const HINT_KEY = 'yield.dicaEmpresaDispensada'
-const KINDS: [TxnFilter['accountKind'], string][] = [['todas', 'Tudo'], ['conta', 'Contas'], ['cartao', 'Cartões']]
+type Kind = 'tudo' | 'saidas' | 'entradas'
 
 export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId): void }) {
   const { api, reload, gastos } = useData()
   const { data, categorize: cat, transfers, prepaid, month, filter, setFilter } = gastos
-  const [picking, setPicking] = useState<string | null>(null)
+  const { byId, spendCat, kindOf, label } = useCats()
+  const [kind, setKind] = useState<Kind>('tudo')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hintOff, setHintOff] = useState(() => { try { return localStorage.getItem(HINT_KEY) === '1' } catch { return false } })
   if (!data.txns.length) return <><GastosHeader title="Lançamentos" /><GastosVazio onOpenSettings={onOpenSettings} /></>
 
-  const totals = monthTotals(data.txns, data.accounts, cat, month)
-  const left = totals.incomeCents - totals.spentCents
-  const list = filterTxns(data.txns, data.accounts, cat, month, filter)
-  const strip = categoryStrip(data.txns, cat, month)
-  const out = list.reduce((s, t) => s + Math.min(0, t.amountCents), 0)
-  const inc = list.reduce((s, t) => s + Math.max(0, t.amountCents), 0)
   const accounts = new Map(data.accounts.map(a => [a.id, a]))
-  const filtered = filter.accountKind !== 'todas' || filter.categoryId !== null || filter.search !== ''
-  const toggle = (id: string | null) => setFilter({ ...filter, categoryId: filter.categoryId === id ? null : id })
-  const open = (id: string | null) => { setPicking(id); setError(null) }
+  const confirmed = (t: Txn) => data.overrides[t.fingerprint] ?? ruleFor(t, data.rules, data.overrides)?.categoryId ?? null
+  const inbox = inboxItems(data.txns, month, cat, t => confirmed(t) === null, confirmed, id => !!byId.get(id)?.countsAsSpending)
+  const inMonth = data.txns.filter(t => t.date.slice(0, 7) === month)
+  const saved = inMonth.reduce((s, t) => { const c = cat(t); return s + (t.amountCents < 0 && c && kindOf(c) === 'guardado' ? -t.amountCents : 0) }, 0)
+  const totals = monthTotals(data.txns, data.accounts, spendCat, month)
+  const list = filterTxns(data.txns, data.accounts, cat, month, filter).filter(t => kind === 'tudo' || (kind === 'saidas') === (t.amountCents < 0))
+  const filteredCat = filter.categoryId === 'sem' ? 'Sem categoria' : filter.categoryId ? label(byId.get(filter.categoryId) ?? null) : null
   // sem "sua empresa" configurada, o que a PJ paga cai em Transferência (o nome dela costuma conter o do titular)
   const pjCredits = hintOff ? [] : companyCreditHints(data.txns, data.accounts, cat, data.companyNames)
   const dismissHint = () => { try { localStorage.setItem(HINT_KEY, '1') } catch { /* sem storage: vale só nesta tela */ } setHintOff(true) }
 
-  // "fazer isso sempre" grava a regra no lugar da escolha manual (e apaga uma antiga), para a compra seguir a regra.
+  // "sempre" grava a regra no lugar da escolha manual (e apaga uma antiga), para a compra seguir a regra.
   const pick = async (t: Txn, categoryId: string, always: boolean) => {
-    if (!always && cat(t)?.id === categoryId) return open(null)
     setBusy(true)
     try {
       if (always) {
         await api.gastosRepo.saveRule(suggestRulePattern(t.description), categoryId)
         await api.gastosRepo.setOverride(t.fingerprint, null)
-      } else await api.gastosRepo.setOverride(t.fingerprint, categoryId)
+      } else {
+        await api.gastosRepo.setOverride(t.fingerprint, categoryId)
+        // com escolha à mão o par entre contas se desfaz: o outro lado fica Transferência para não virar entrada
+        const other = pairedTxn(t, data.txns, transfers)
+        if (other && !data.overrides[other.fingerprint]) await api.gastosRepo.setOverride(other.fingerprint, 'transferencia')
+      }
       await reload()
-      open(null)
+      setError(null)
     } catch (e) { setError(`Não foi possível salvar a categoria: ${errText(e)}`) }
     setBusy(false)
   }
@@ -64,83 +73,69 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
   const row = (t: Txn) => {
     const c = cat(t)
     const off = c !== null && !c.countsAsSpending && c.id !== 'receita' // fatura, transferência, investimento
-    const rule = ruleFor(t, data.rules, data.overrides)
-    const tr = !rule && !data.overrides[t.fingerprint] && c?.id === 'transferencia' ? transfers.get(t.id) : undefined
-    const between = tr && `${tr.outgoing ? 'para' : 'de'} ${shortAccountLabel(accounts.get(tr.otherAccountId))}, entre suas contas`
-    const auto = !rule && !between && !data.overrides[t.fingerprint]
-    const company = auto && c?.id === 'receita' && accounts.get(t.accountId)?.kind === 'conta' && ownerMention(t.description, data.ownerNames, data.companyNames) === 'empresa' && 'da sua empresa'
-    const byPluggy = auto && !company && c && pluggyCategoryId(t.pluggyCategory, t.amountCents) === c.id
-    const { name, via } = cleanDescription(t.description)
-    const meta = [via, shortAccountLabel(accounts.get(t.accountId)), t.installment && `parcela ${t.installment}${prepaid.has(t.id) ? ' antecipada' : ''}`, t.pending && 'pendente', rule && `regra "${rule.pattern}"`, between, company, byPluggy && 'categoria da Pluggy', off && 'não conta como gasto']
+    const { via } = cleanDescription(t.description), name = txnName(t.description)
+    const meta = [via, shortAccountLabel(accounts.get(t.accountId)), t.installment && `parcela ${t.installment}${prepaid.has(t.id) ? ' antecipada' : ''}`, t.pending && 'pendente', off && 'não conta como gasto'].filter(Boolean).join(' · ')
     const pattern = suggestRulePattern(t.description)
     return (
-      <div key={t.id} className={`lrow ${off ? 'off' : ''}`}>
-        <CategoryIcon category={c} />
-        <div className="lmid">
-          <div className="lname" title={t.description}>{name}</div>
-          <div className="lsub">
-            <button className={`catlink ${c ? '' : 'none'}`} aria-expanded={picking === t.id} aria-label={`Categoria de ${name}: ${c?.name ?? 'sem categoria'}`} onClick={() => open(picking === t.id ? null : t.id)}>{c?.name ?? 'Escolher categoria'}</button>
-            {meta.filter(Boolean).map((m, i) => <span key={i}>· {m}</span>)}
-            <EditedBy updatedBy={t.updatedBy} />
-          </div>
+      <div key={t.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:grid-cols-[28px_minmax(0,1fr)_auto_auto]">
+        <span className="row-span-2 sm:row-span-1"><CategoryIcon category={c} size={28} /></span>
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium" title={t.description}>{name}</div>
+          <div className="truncate text-xs text-muted-foreground">{meta} <EditedBy updatedBy={t.updatedBy} /></div>
         </div>
-        <div className={`lval ${t.amountCents > 0 ? 'up' : ''}`}>{signed(t.amountCents)}</div>
-        {picking === t.id && (
-          <CategoryPicker categories={data.categories} current={c?.id ?? null} pattern={pattern} busy={busy} error={error}
+        <span className="col-start-2 row-start-2 justify-self-start sm:col-start-3 sm:row-start-1 sm:justify-self-end">
+          <CategoryPicker current={c?.id ?? null} pattern={pattern} disabled={busy} onPick={(id, always) => void pick(t, id, always)}
             reach={pattern ? data.txns.filter(o => o.id !== t.id && !data.overrides[o.fingerprint] && normalizeDescription(o.description).includes(pattern)).length : 0}
-            onPick={(id, always) => void pick(t, id, always)} onClose={() => open(null)} />
-        )}
+            trigger={<Button variant="ghost" size="sm" className="h-auto max-w-56 p-0 hover:bg-transparent" aria-label={`Categoria de ${name}: ${label(c ? byId.get(c.id) ?? c : null)}. Trocar`}>
+              <CategoryPill category={c ? byId.get(c.id) ?? c : null} byId={byId} className="hover:bg-accent" />
+            </Button>} />
+        </span>
+        <span className="col-start-3 row-start-1 text-right text-sm font-semibold sm:col-start-4">{signed(t.amountCents)}</span>
       </div>
     )
   }
 
   return (
     <>
-      <GastosHeader title="Lançamentos" />
-      <div className="kpis">
-        <div className="k"><div className="muted">Gasto</div><div className="v">{formatBRL(totals.spentCents)}</div></div>
-        <div className="k"><div className="muted">Entradas</div><div className="v up">{formatBRL(totals.incomeCents)}</div></div>
-        <div className="k"><div className="muted">Sobrou</div><div className={`v ${left < 0 ? 'dn' : ''}`}>{formatBRL(left)}</div></div>
-      </div>
-
+      <GastosHeader title="Lançamentos" subtitle={<>{plural(inMonth.length, 'lançamento', 'lançamentos')} · gastos {formatBRL(totals.spentCents)}{saved > 0 && <> · guardado {formatBRL(saved)}</>} · entradas {formatBRL(totals.incomeCents)}</>} />
+      {error && <div role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">{error}</div>}
       {pjCredits.length > 0 && (
-        <div className="note" style={{ marginBottom: 10 }}>
+        <div className="mb-3 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           {pjCredits.length === 1 ? '1 Pix/TED recebido de empresa está' : `${pjCredits.length} Pix/TED recebidos de empresa estão`} como Transferência (por exemplo, "{cleanDescription(pjCredits[0].description).name}").
           {' '}Se for a sua empresa, informe o nome ou o CNPJ dela em Configurações › Contas conectadas para contar como Receita.
-          {' '}<button className="link" onClick={() => onOpenSettings('contas')}>Abrir Configurações</button> · <button className="link" onClick={dismissHint}>dispensar</button>
+          {' '}<Button variant="link" size="xs" className="h-auto p-0" onClick={() => onOpenSettings('contas')}>Abrir Configurações</Button> · <Button variant="link" size="xs" className="h-auto p-0 text-muted-foreground" onClick={dismissHint}>dispensar</Button>
         </div>
       )}
-      <div className="lan-tools">
-        <label className="search-box"><Search size={14} aria-hidden />
-          <input placeholder="buscar" aria-label="Buscar descrição" value={filter.search} onChange={e => setFilter({ ...filter, search: e.target.value })} />
-        </label>
-        <div className="seg" role="group" aria-label="Tipo de conta">
-          {KINDS.map(([k, l]) => <button key={k} className={filter.accountKind === k ? 'on' : ''} aria-pressed={filter.accountKind === k} onClick={() => setFilter({ ...filter, accountKind: k })}>{l}</button>)}
+
+      <Inbox items={inbox} byId={byId} label={label} accounts={accounts} busy={busy} onPick={(t, id, always) => void pick(t, id, always)} />
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-48 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input placeholder="Buscar" aria-label="Buscar descrição" value={filter.search} onChange={e => setFilter({ ...filter, search: e.target.value })} className="pl-8" />
         </div>
-        {filtered && <button className="link" onClick={() => setFilter(NO_FILTER)}>limpar filtros</button>}
-        <div className="lan-total" aria-live="polite">
-          <span className="muted">{list.length === 1 ? '1 lançamento' : `${list.length} lançamentos`}</span>
-          {/* sem filtro os cartões do topo já dizem o mês; aqui somaria fatura e transferência junto */}
-          {filtered && out < 0 && <span>saiu <b>{formatBRL(-out)}</b></span>}
-          {filtered && inc > 0 && <span>entrou <b className="up">{formatBRL(inc)}</b></span>}
-        </div>
-      </div>
-      <div className="cat-strip" role="group" aria-label="Filtrar por categoria">
-        <button className={`cc ${filter.categoryId === null ? 'on' : ''}`} aria-pressed={filter.categoryId === null} onClick={() => setFilter({ ...filter, categoryId: null })}>Todas</button>
-        {strip.map(i => (
-          <button key={i.id} className={`cc ${i.id === 'sem' ? 'warn' : ''} ${i.spending ? '' : 'quiet'} ${filter.categoryId === i.id ? 'on' : ''}`} aria-pressed={filter.categoryId === i.id} onClick={() => toggle(i.id)}>
-            <CategoryIcon category={i.id === 'sem' ? null : data.categories.find(k => k.id === i.id) ?? null} size={13} bare />{i.name}{i.id === 'sem' && <b>{i.count}</b>}
-          </button>
-        ))}
+        <ToggleGroup type="single" variant="outline" value={kind} onValueChange={v => v && setKind(v as Kind)} aria-label="Tipo de lançamento">
+          <ToggleGroupItem value="tudo" className="px-3">Tudo</ToggleGroupItem>
+          <ToggleGroupItem value="saidas" className="px-3">Saídas</ToggleGroupItem>
+          <ToggleGroupItem value="entradas" className="px-3">Entradas</ToggleGroupItem>
+        </ToggleGroup>
+        {(filteredCat || filter.accountKind !== 'todas') && (
+          <Badge variant="secondary" className="h-7 gap-1">
+            {filteredCat ?? (filter.accountKind === 'conta' ? 'Contas' : 'Cartões')}
+            <Button variant="ghost" size="icon-xs" className="size-4" aria-label="Limpar filtro" onClick={() => setFilter({ ...NO_FILTER, search: filter.search })}><X aria-hidden /></Button>
+          </Badge>
+        )}
       </div>
 
-      {list.length === 0 ? <div className="info">{filtered ? 'Nenhum lançamento com esses filtros neste mês.' : 'Nenhum lançamento neste mês.'}</div> : (
-        groupByDay(list, cat).map(g => (
-          <section key={g.date} className="day-card" aria-label={dayTitle(g.date)}>
-            <div className="day-h"><span>{dayTitle(g.date)}</span><span>{signed(g.totalCents)}</span></div>
-            {g.txns.map(row)}
-          </section>
-        ))
+      {list.length === 0 ? <Card className="p-5 text-sm text-muted-foreground">{filter.search || kind !== 'tudo' || filteredCat ? 'Nenhum lançamento com esses filtros neste mês.' : 'Nenhum lançamento neste mês.'}</Card> : (
+        <Card className="gap-0 py-1">
+          {groupByDay(list, spendCat).map(g => (
+            <section key={g.date} aria-label={dayTitle(g.date)} className="border-b last:border-b-0">
+              <div className="flex justify-between px-4 pt-3 pb-1 text-xs text-muted-foreground"><span>{dayTitle(g.date)}</span>{g.totalCents !== 0 && <Money cents={g.totalCents} sign={g.totalCents < 0 ? '−' : '+'} />}</div>
+              <div className="divide-y divide-border/60">{g.txns.map(row)}</div>
+            </section>
+          ))}
+        </Card>
       )}
     </>
   )

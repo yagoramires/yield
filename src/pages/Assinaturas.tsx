@@ -1,107 +1,146 @@
-import { BellOff, List, Trash2, Undo2 } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { useState } from 'react'
-import { formatBRL, formatCents, monthOf } from '../domain/money'
+import { KpiCard } from '@/components/KpiCard'
+import { Money } from '@/components/Money'
+import { PageHeader } from '@/components/PageHeader'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Progress } from '@/components/ui/progress'
+import { cn } from '@/lib/utils'
+import { formatBRL, monthOf } from '../domain/money'
 import type { Subscription } from '../domain/assinaturas'
+import { normalizeDescription, NO_FILTER } from '../domain/gastos'
 import { todayISO, useData } from '../state/DataProvider'
 import { nextCharges, totalsOfSubscriptions } from './categorias/build'
-import { cleanDescription, shortAccountLabel } from './lancamentos/build'
-import { NO_FILTER } from '../domain/gastos'
-import { NextCharges } from './assinaturas/NextCharges'
-import { ico, TINT } from '../ui/palette'
-import { brDay, errText } from '../domain/text'
+import { shortAccountLabel, txnName } from './lancamentos/build'
+import { useCats } from './lancamentos/cats'
+import { errText, plural } from '../domain/text'
 
-const COLORS = [TINT.coral, TINT.violeta, TINT.verde, TINT.azul, TINT.turquesa, TINT.areia, TINT.ambar, TINT.rosa]
-// cor fixa por nome, para a mesma assinatura ter sempre a mesma cor
-const colorOf = (name: string) => COLORS[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length]
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+const dayMonth = (iso: string) => `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`
+// detectada há pouco (até 3 cobranças) e sem resposta: pergunta se é assinatura
+const NEW_UP_TO = 3
 
 export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }) {
   const { api, reload, gastos } = useData()
-  const { data, subscriptions: subs, setFilter, setMonth } = gastos
-  const [confirming, setConfirming] = useState<string | null>(null)
+  const { data, categorize: cat, subscriptions: subs, setFilter, setMonth } = gastos
+  const { byId, label } = useCats()
+  const [removing, setRemoving] = useState<Subscription | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const today = todayISO()
   const t = totalsOfSubscriptions(subs)
-  const soon = nextCharges(subs, today)
+  const next = nextCharges(subs, today, 400).list[0]
   const accounts = new Map(data.accounts.map(a => [a.id, a]))
-  const date = (d: string) => (d.slice(0, 4) === today.slice(0, 4) ? brDay(d) : `${brDay(d)}/${d.slice(0, 4)}`)
-  const when = (d: string) => (d === today ? 'hoje' : d < today ? `atrasada (${date(d)})` : `próxima ${date(d)}`)
+  const nameOf = (s: Subscription) => txnName(s.name)
+  const fresh = subs.find(s => s.active && s.charges <= NEW_UP_TO && !(data.confirmedSubs ?? []).includes(s.merchantKey))
 
-  const remove = async (s: Subscription) => {
+  const run = async (what: string, fn: () => Promise<unknown>) => {
     setBusy(true)
-    try { await api.gastosRepo.dismissSubscription(s.merchantKey); await reload(); setConfirming(null); setError(null) } catch (e) { setError(`Não foi possível excluir "${cleanDescription(s.name).name}": ${errText(e)}`) }
-    setBusy(false)
-  }
-  const cancel = async (s: Subscription, day: string | null) => {
-    setBusy(true)
-    try { await api.gastosRepo.setSubscriptionCanceled(data.canceledSubs, s.merchantKey, day); await reload(); setError(null) } catch (e) { setError(`Não foi possível mudar "${cleanDescription(s.name).name}": ${errText(e)}`) }
+    try { await fn(); await reload(); setError(null) } catch (e) { setError(`${what}: ${errText(e)}`) }
     setBusy(false)
   }
   const openTxns = (s: Subscription) => { setMonth(monthOf(s.lastDate)); setFilter({ ...NO_FILTER, search: s.name }); onOpenLancamentos() }
+  const categoryOf = (s: Subscription) => {
+    const desc = s.merchantKey.slice(s.merchantKey.indexOf('|') + 1)
+    const last = data.txns.find(x => x.accountId === s.accountId && x.date === s.lastDate && normalizeDescription(x.description) === desc)
+    const c = last ? cat(last) : null
+    return c ? label(byId.get(c.id) ?? c) : null
+  }
 
-  const row = (s: Subscription) => {
-    const name = cleanDescription(s.name).name
-    const color = colorOf(name)
-    const avatar = <div className="sub-av" style={ico(color)} aria-hidden>{name.charAt(0).toUpperCase()}</div>
-    if (confirming === s.merchantKey) return (
-      <div key={s.merchantKey} className="srow confirm" role="alert">
-        {avatar}
-        <div className="lmid"><div>Excluir <b style={{ color: 'var(--strong)' }}>{name}</b> das assinaturas?</div>
-          <div className="lsub">Ela não volta a aparecer aqui. Os lançamentos continuam em Lançamentos.</div>
-          {error && <div className="note" style={{ marginTop: 6 }}>{error}</div>}</div>
-        <span className="btns">
-          <button className="b" autoFocus disabled={busy} onClick={() => setConfirming(null)}>Cancelar</button>
-          <button className="b danger" disabled={busy} onClick={() => void remove(s)}>{busy ? 'Excluindo…' : 'Excluir'}</button>
-        </span>
-      </div>
-    )
-    const share = s.active && t.monthlyCents > 0 ? Math.round((s.monthlyCents / t.monthlyCents) * 100) : null
+  const card = (s: Subscription) => {
+    const name = nameOf(s)
+    const share = s.active && t.yearlyCents > 0 ? Math.round((s.yearlyCents / t.yearlyCents) * 100) : null
+    const where = categoryOf(s)
     return (
-      <div key={s.merchantKey} className="srow">
-        {avatar}
-        <div className="lmid">
-          <div className="sname"><span className="lname">{name}</span>
-            {s.previousAmountCents !== null && <span className="badge up-price">subiu de {formatCents(s.previousAmountCents)}</span>}
-            {s.period === 'anual' && <span className="badge">anual</span>}</div>
-          <div className="lsub">{[s.period === 'mensal' ? 'Mensal' : 'Anual', shortAccountLabel(accounts.get(s.accountId)), s.active ? when(s.nextDate) : s.canceledAt ? `cancelada em ${date(s.canceledAt)} · última cobrança ${date(s.lastDate)}` : `última em ${date(s.lastDate)}`].join(' · ')}</div>
-          {share !== null && <div className="share" aria-label={`${share}% do total por mês`}><div><i style={{ width: `${share}%`, background: color }} /></div><span>{share}%</span></div>}
+      <Card key={s.merchantKey} className={cn('h-full min-w-0 gap-3 p-4', !s.active && 'opacity-70')}>
+        <div className="flex items-start gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-sm font-semibold text-foreground" aria-hidden>{name.charAt(0).toUpperCase()}</span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{name}</div>
+            <div className="truncate text-xs text-muted-foreground">{where ?? shortAccountLabel(accounts.get(s.accountId))}</div>
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Mais ações de ${name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => openTxns(s)}>Ver lançamentos</DropdownMenuItem>
+              {s.active && <DropdownMenuItem disabled={busy} onSelect={() => void run(`Não foi possível cancelar "${name}"`, () => api.gastosRepo.setSubscriptionCanceled(data.canceledSubs, s.merchantKey, today))}>Cancelei</DropdownMenuItem>}
+              {s.canceledAt && <DropdownMenuItem disabled={busy} onSelect={() => void run(`Não foi possível desfazer "${name}"`, () => api.gastosRepo.setSubscriptionCanceled(data.canceledSubs, s.merchantKey, null))}>Desfazer cancelamento</DropdownMenuItem>}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(s)}>Excluir</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-        <div className="sact">
-          <button className="icon-btn sq" title="Ver lançamentos" aria-label={`Ver lançamentos de ${name}`} onClick={() => openTxns(s)}><List size={14} aria-hidden /></button>
-          {s.active && <button className="icon-btn sq" title="Cancelei" aria-label={`Marcar ${name} como cancelada`} disabled={busy} onClick={() => void cancel(s, today)}><BellOff size={14} aria-hidden /></button>}
-          {s.canceledAt && <button className="icon-btn sq" title="Desfazer cancelamento" aria-label={`Desfazer cancelamento de ${name}`} disabled={busy} onClick={() => void cancel(s, null)}><Undo2 size={14} aria-hidden /></button>}
-          <button className="icon-btn sq del" title="Excluir" aria-label={`Excluir ${name}`} onClick={() => { setConfirming(s.merchantKey); setError(null) }}><Trash2 size={14} aria-hidden /></button>
+        <div>
+          <div><Money cents={s.yearlyCents} className="text-xl font-semibold" /> <span className="text-xs text-muted-foreground">por ano</span></div>
+          <div className="truncate text-xs text-muted-foreground">
+            {s.period === 'mensal' ? `${formatBRL(s.amountCents)} por mês` : 'uma vez por ano'}
+            {' · '}{s.active ? (s.nextDate < today ? `atrasada (${dayMonth(s.nextDate)})` : `próxima ${dayMonth(s.nextDate)}`) : s.canceledAt ? `cancelada em ${dayMonth(s.canceledAt)}` : `última em ${dayMonth(s.lastDate)}`}
+          </div>
         </div>
-        <div className="lval">{formatCents(s.amountCents)}<small>/ {s.period === 'mensal' ? 'mês' : 'ano'}</small></div>
-      </div>
+        {share !== null && <div className="flex flex-col gap-1.5"><Progress value={share} className="h-1.5" aria-label={`${share}% do total`} /><span className="text-xs text-muted-foreground">{share}% do que você gasta com assinaturas</span></div>}
+        {s.active && (
+          <div className="mt-auto border-t pt-3 text-xs">
+            {s.previousAmountCents !== null
+              ? <span className="text-s-duvida">Subiu de {formatBRL(s.previousAmountCents)} pra {formatBRL(s.amountCents)} (+{Math.round(((s.amountCents - s.previousAmountCents) / s.previousAmountCents) * 100)}%)</span>
+              : <span className="text-muted-foreground">Cancelar economiza <b className="text-foreground">{formatBRL(s.yearlyCents)}</b> por ano</span>}
+          </div>
+        )}
+      </Card>
     )
   }
 
-  const active = subs.filter(s => s.active), stopped = subs.filter(s => !s.active)
+  const active = subs.filter(s => s.active).sort((a, b) => b.yearlyCents - a.yearlyCents), stopped = subs.filter(s => !s.active)
   return (
     <>
-      <h1>Assinaturas</h1>
-      <div className="muted page-description">Cobranças que se repetem todo mês ou todo ano. Compras parceladas não entram.</div>
-      {error && !confirming && <div className="note" style={{ marginTop: 10 }}>{error}</div>}
+      <PageHeader title="Assinaturas" subtitle={subs.length ? `${plural(t.active, 'ativa', 'ativas')} · ${formatBRL(t.monthlyCents)} por mês · ${formatBRL(t.yearlyCents)} por ano` : 'Cobranças que se repetem todo mês ou todo ano. Compras parceladas não entram.'} />
+      {error && <div role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">{error}</div>}
       {subs.length === 0 ? (
-        <div className="info" style={{ marginTop: 14 }}>Nenhuma cobrança repetida encontrada ainda. Elas aparecem depois de 3 meses de lançamentos.</div>
+        <Card className="p-5 text-sm text-muted-foreground">Nenhuma cobrança repetida encontrada ainda. Elas aparecem depois de 3 meses de lançamentos.</Card>
       ) : (
-        <>
-          <div className="kpis">
-            <div className="k"><div className="muted">Por mês</div><div className="v">{formatBRL(t.monthlyCents)}</div><div className="s muted">{t.active === 1 ? '1 ativa' : `${t.active} ativas`}</div></div>
-            <div className="k"><div className="muted">Por ano</div><div className="v">{formatBRL(t.yearlyCents)}</div><div className="s muted">anuais incluídas</div></div>
-            <div className="k"><div className="muted">Próximos 30 dias</div><div className="v">{formatBRL(soon.totalCents)}</div><div className="s muted">{soon.list.length === 1 ? '1 cobrança' : `${soon.list.length} cobranças`}</div></div>
+        <div className="flex flex-col gap-4">
+          <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
+            <KpiCard label="Por mês" value={<Money cents={t.monthlyCents} className="max-sm:text-lg" />} sub="anuais divididas por 12" />
+            <KpiCard label="Por ano" value={<Money cents={t.yearlyCents} className="max-sm:text-lg" />} sub={plural(t.active, 'assinatura', 'assinaturas')} />
+            <KpiCard className="col-span-2 lg:col-span-1" label="Próxima cobrança" value={next ? dayMonth(next.nextDate) : '—'} sub={next ? `${nameOf(next)} · ${formatBRL(next.amountCents)}` : 'nenhuma ativa'} />
           </div>
-          {soon.list.length > 0 && (
-            <>
-              <div className="sec-h"><span>Próximas cobranças</span></div>
-              <NextCharges list={soon.list.slice(0, 5)} today={today} />
-            </>
+
+          {fresh && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-sav/40 bg-sav/5 p-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-sm font-semibold" aria-hidden>{nameOf(fresh).charAt(0).toUpperCase()}</span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium">{nameOf(fresh)} parece uma assinatura nova</div>
+                <div className="text-xs text-muted-foreground">{formatBRL(fresh.amountCents)} {fresh.period === 'mensal' ? `todo dia ${Number(fresh.lastDate.slice(8, 10))}` : 'por ano'} · {plural(fresh.charges, 'cobrança seguida', 'cobranças seguidas')} {shortAccountLabel(accounts.get(fresh.accountId)).startsWith('Cartão') ? 'no' : 'na'} {shortAccountLabel(accounts.get(fresh.accountId))}</div>
+              </div>
+              <div className="flex gap-2 max-sm:w-full">
+                <Button size="sm" disabled={busy} onClick={() => void run('Não foi possível confirmar', () => api.gastosRepo.confirmSubscription(fresh.merchantKey))}>É assinatura</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run('Não foi possível dispensar', () => api.gastosRepo.dismissSubscription(fresh.merchantKey))}>Não é</Button>
+              </div>
+            </div>
           )}
-          {active.length > 0 && <><div className="sec-h"><span>Ativas · {active.length}</span><span>mais caras primeiro</span></div><div className="day-card">{active.map(row)}</div></>}
-          {stopped.length > 0 && <><div className="sec-h"><span>Canceladas e paradas · {stopped.length}</span><span>marcadas "cancelei" ou sem cobrança há mais de 45 dias (mensais) ou 400 dias (anuais)</span></div><div className="day-card stopped">{stopped.map(row)}</div></>}
-        </>
+
+          {active.length > 0 && <div className="grid items-stretch gap-4 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">{active.map(card)}</div>}
+          {stopped.length > 0 && <>
+            <h2 className="mt-2 text-sm font-semibold">Canceladas e paradas · {stopped.length} <span className="font-normal text-muted-foreground">marcadas "cancelei" ou sem cobrança há mais de 45 dias (mensais) ou 400 dias (anuais)</span></h2>
+            <div className="grid items-stretch gap-4 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">{stopped.map(card)}</div>
+          </>}
+        </div>
       )}
+
+      <AlertDialog open={!!removing} onOpenChange={o => { if (!o) setRemoving(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir {removing ? nameOf(removing) : ''} das assinaturas?</AlertDialogTitle>
+            <AlertDialogDescription>Ela não volta a aparecer aqui. Os lançamentos continuam em Lançamentos.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => { const s = removing; setRemoving(null); if (s) void run(`Não foi possível excluir "${nameOf(s)}"`, () => api.gastosRepo.dismissSubscription(s.merchantKey)) }}>Excluir</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { invite } from '../../cloud/functions'
 import { useSession } from '../../cloud/session'
 import { supabase } from '../../cloud/supabase'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 
 interface Link { user_id: string; gestor_id: string; status: 'pending' | 'active' }
 
@@ -55,49 +59,50 @@ export function Acompanhamento() {
   const unlink = () => run('unlink', async () => { await must(supabase.from('links').delete().eq('user_id', me!)); setConfirm(false) },
     mine?.status === 'pending' ? 'Não foi possível recusar o convite.' : 'Não foi possível desvincular.')
 
+  const MUTED = 'text-sm text-muted-foreground'
+  const ALERT = 'rounded-md border border-sav/40 bg-sav/10 px-3 py-2 text-sm text-foreground'
   return (
-    <div className="card">
-      <b style={{ color: 'var(--strong)' }}>Acompanhamento</b>
-      {links === null ? <div className="muted" style={{ marginTop: 4 }}>{error ?? '…'}</div> : (
+    <div className="flex flex-col gap-3">
+      {links === null ? <p className={MUTED}>{error ?? '…'}</p> : (
         <>
           {mine ? (
-            <div className="row" style={{ marginTop: 8 }}>
-              <span className="t2">{mine.status === 'active' ? `Acompanhado por ${name(mine.gestor_id)}` : `${name(mine.gestor_id)} quer acompanhar suas finanças`}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm text-foreground">{mine.status === 'active' ? `Acompanhado por ${name(mine.gestor_id)}` : `${name(mine.gestor_id)} quer acompanhar suas finanças`}</span>
               {!confirm && (
-                <div className="btns">
-                  {mine.status === 'pending' && <button className="b pri" disabled={!!busy} onClick={() => void run('accept', () => must(supabase.from('links').update({ status: 'active' }).eq('user_id', me!)), 'Não foi possível aceitar o convite.')}>Aceitar</button>}
-                  <button className="b ghost" disabled={!!busy} onClick={() => setConfirm(true)}>{mine.status === 'pending' ? 'Recusar' : 'Desvincular'}</button>
+                <div className="flex flex-wrap gap-2">
+                  {mine.status === 'pending' && <Button size="sm" disabled={!!busy} onClick={() => void run('accept', () => must(supabase.from('links').update({ status: 'active' }).eq('user_id', me!)), 'Não foi possível aceitar o convite.')}>Aceitar</Button>}
+                  <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setConfirm(true)}>{mine.status === 'pending' ? 'Recusar' : 'Desvincular'}</Button>
                 </div>
               )}
             </div>
-          ) : !isGestor && <div className="muted" style={{ marginTop: 4 }}>Ninguém acompanha suas finanças. Quem tem conta de gestor pode convidar você pelo seu e-mail.</div>}
+          ) : !isGestor && <p className={MUTED}>Ninguém acompanha suas finanças. Quem tem conta de gestor pode convidar você pelo seu e-mail.</p>}
           {mine && confirm && (
-            <div className="note" style={{ marginTop: 8 }}>
+            <div className={ALERT}>
               {mine.status === 'pending' ? `Recusar o convite de ${name(mine.gestor_id)}?` : `${name(mine.gestor_id)} deixa de ver e editar seus dados. Para voltar, precisa de um convite novo.`}
-              <div className="btns" style={{ marginTop: 8 }}>
-                <button className="b" disabled={!!busy} onClick={() => setConfirm(false)}>Cancelar</button>
-                <button className="b pri" disabled={!!busy} onClick={() => void unlink()}>{mine.status === 'pending' ? 'Recusar' : 'Desvincular'}</button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setConfirm(false)}>Cancelar</Button>
+                <Button size="sm" variant="destructive" disabled={!!busy} onClick={() => void unlink()}>{mine.status === 'pending' ? 'Recusar' : 'Desvincular'}</Button>
               </div>
             </div>
           )}
 
           {isGestor && (
             <>
-              <div className="muted" style={{ margin: '4px 0 10px' }}>Convide pelo e-mail quem você vai acompanhar. A pessoa entra no Yield com esse e-mail e aceita o convite aqui.</div>
-              <form onSubmit={send}>
-                <label className="field"><span>Nome</span><input className="in" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
-                <label className="field" style={{ marginTop: 6 }}><span>E-mail</span><input className="in" type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></label>
-                <div className="btns" style={{ marginTop: 6 }}><button className="b pri" disabled={!!busy}>{busy === 'invite' ? 'Enviando…' : 'Convidar'}</button></div>
+              <p className={MUTED}>Convide pelo e-mail quem você vai acompanhar. A pessoa entra no Yield com esse e-mail e aceita o convite aqui.</p>
+              <form onSubmit={send} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <div className="flex flex-col gap-1.5"><Label htmlFor="ac-nome">Nome</Label><Input id="ac-nome" className="h-8" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
+                <div className="flex flex-col gap-1.5"><Label htmlFor="ac-email">E-mail</Label><Input id="ac-email" className="h-8" type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+                <Button size="sm" disabled={!!busy}>{busy === 'invite' ? 'Enviando…' : 'Convidar'}</Button>
               </form>
-              {sent && <div className="muted" style={{ marginTop: 6 }}>Convite enviado para {sent}.</div>}
+              {sent && <p className={MUTED}>Convite enviado para {sent}.</p>}
               {invited.length > 0 && (
-                <div className="conn-list" style={{ marginTop: 10 }}>
+                <div className="divide-y rounded-lg border">
                   {invited.map(l => (
-                    <div className="conn-row" key={l.user_id}>
-                      <span className="grow">{name(l.user_id)}</span>
-                      {l.status === 'active' ? <span className="pill ok">ativo</span> : <>
-                        <span className="pill warn">pendente</span>
-                        <button className="b ghost sm" disabled={!!busy} onClick={() => void run(`cancel:${l.user_id}`, () => must(supabase.from('links').delete().eq('user_id', l.user_id)), 'Não foi possível cancelar o convite.')}>Cancelar convite</button>
+                    <div className="flex items-center gap-2 px-3 py-2" key={l.user_id}>
+                      <span className="min-w-0 flex-1 truncate text-sm">{name(l.user_id)}</span>
+                      {l.status === 'active' ? <Badge variant="outline" className="border-primary/40 text-primary">ativo</Badge> : <>
+                        <Badge variant="outline" className="border-sav/40 text-sav">pendente</Badge>
+                        <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void run(`cancel:${l.user_id}`, () => must(supabase.from('links').delete().eq('user_id', l.user_id)), 'Não foi possível cancelar o convite.')}>Cancelar convite</Button>
                       </>}
                     </div>
                   ))}
@@ -105,7 +110,7 @@ export function Acompanhamento() {
               )}
             </>
           )}
-          {error && <div className="note" style={{ marginTop: 8 }}>{error}</div>}
+          {error && <div role="alert" className={ALERT}>{error}</div>}
         </>
       )}
     </div>

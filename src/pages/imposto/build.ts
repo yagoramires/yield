@@ -68,9 +68,9 @@ export const openCounts = (rows: DarfRow[]) => ({
 // Prejuízo comum e de FII nunca se compensam entre si: sempre separados (positivos).
 export const lossCarry = (t: TaxMonth): { comum: Cents; fii: Cents } => ({ comum: Math.abs(t.comum.lossOutCents), fii: Math.abs(t.fii.lossOutCents) })
 
-// Mês isento = o lucro de ações foi isentado (vendas <= R$ 20 mil e lucro > 0, ver computeTax).
-export const exemptSales = (tax: TaxMonth[], year: string): Cents =>
-  tax.filter(t => t.month.startsWith(year) && t.comum.exemptProfitCents > 0).reduce((a, t) => a + t.stockSalesCents, 0)
+// Prejuízo descontado no mês: o que entrou menos o que sobrou, em cada pote (mês com prejuízo novo não desconta nada).
+export const prejuizoUsado = (t: TaxMonth): Cents =>
+  [t.comum, t.fii].reduce((s, p) => s + Math.max(0, Math.abs(p.lossInCents) - Math.abs(p.lossOutCents)), 0)
 
 export const isEmptyMonth = (r: ImpostoRow): boolean =>
   r.tax.stockSalesCents === 0 && r.tax.comum.resultCents === 0 && r.tax.fii.resultCents === 0 && r.darf.darfCents === 0 && !r.darf.payment

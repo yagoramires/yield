@@ -1,22 +1,59 @@
-import { useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { DARF_CODE, type DarfStatus } from '../domain/darf'
 import { formatBRL, formatCents, editCents } from '../domain/money'
-import { useData } from '../state/DataProvider'
-import { buildOpeningLoss, buildPayment, dayTradeMonths, incompleteWarnings, exemptSales, groupByYear, irrfToDeclare, isEmptyMonth, lastDayOfMonth, lossCarry, openCounts, type ImpostoRow, type OpeningLossForm, type PaymentForm } from './imposto/build'
+import { todayISO, useData } from '../state/DataProvider'
+import { buildOpeningLoss, buildPayment, dayTradeMonths, incompleteWarnings, groupByYear, irrfToDeclare, isEmptyMonth, lastDayOfMonth, lossCarry, openCounts, prejuizoUsado, type ImpostoRow, type OpeningLossForm, type PaymentForm } from './imposto/build'
+import { CopyButton } from './declaracao/Copy'
 import { DateField } from '../ui/DateField'
 import { brDate, errText } from '../domain/text'
+import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { KpiCard } from '@/components/KpiCard'
+import { Money } from '@/components/Money'
+import { PageHeader } from '@/components/PageHeader'
 
 const SICALC = 'https://sicalc.receita.economia.gov.br/sicalc/principal'
 const MON = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 const monLabel = (m: string) => `${MON[Number(m.slice(5)) - 1]}/${m.slice(2, 4)}`
 const NOTA_SEM_NOTA = 'Comprou antes do período do relatório da B3? Lance a compra em Notas › Operação sem nota (data, quantidade e preço médio) ou a nota da corretora, se tiver.'
-const dash = (c: number, f: (c: number) => string = formatCents) => (c === 0 ? '—' : f(c))
-const STATUS: Record<DarfStatus, { label: string; cls: string }> = {
-  sem_imposto: { label: 'sem imposto', cls: '' }, acumulado: { label: 'acumulado (< R$ 10)', cls: '' }, a_vencer: { label: 'a vencer', cls: '' },
+const MON_LONG = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+const ISENCAO_CENTS = 2_000_000
+// quadrado do mês: pago verde, a pagar amarelo, sem imposto apagado, futuro tracejado
+type Estado = 'pago' | 'pagar' | 'falta' | 'nada' | 'futuro'
+const SQUARE: Record<Estado, string> = {
+  pago: 'border-pos/40 bg-pos/10 text-pos dark:border-pos/40 dark:bg-pos/10', pagar: 'border-s-duvida/40 bg-s-duvida/10 text-s-duvida dark:border-s-duvida/40 dark:bg-s-duvida/10',
+  falta: 'border-destructive/40 text-destructive dark:border-destructive/40', nada: 'text-muted-foreground', futuro: 'border-dashed text-muted-foreground dark:border-dashed',
+}
+const LEGEND: [Estado, string][] = [['pagar', 'A pagar'], ['pago', 'Pago'], ['nada', 'Sem imposto'], ['falta', 'Falta nota'], ['futuro', 'Ainda não chegou']]
+const squareText = (st: Estado, r: ImpostoRow | undefined) => {
+  if (!r || st === 'futuro') return '—'
+  if (st === 'pago' || st === 'pagar') return formatCents(r.darf.darfCents)
+  if (st === 'falta') return 'falta nota'
+  if (r.tax.comum.exemptProfitCents > 0) return 'isento'
+  if (r.tax.comum.resultCents < 0 || r.tax.fii.resultCents < 0) return 'prejuízo'
+  if (r.darf.status === 'acumulado') return '< R$ 10'
+  return isEmptyMonth(r) ? '—' : 'sem imposto'
+}
+const TONE = { none: 'text-muted-foreground', bad: 'border-destructive/40 text-destructive', ok: 'border-pos/40 text-pos', warn: 'border-s-duvida/40 text-s-duvida' }
+const STATUS: Record<DarfStatus, { label: string; cls: keyof typeof TONE }> = {
+  sem_imposto: { label: 'sem imposto', cls: 'none' }, acumulado: { label: 'acumulado (< R$ 10)', cls: 'none' }, a_vencer: { label: 'a vencer', cls: 'none' },
   em_aberto: { label: 'em aberto', cls: 'bad' }, pago: { label: 'pago', cls: 'ok' }, pago_a_menor: { label: 'pago a menor', cls: 'warn' },
 }
+const NOTE = 'rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive'
+const WARN = 'rounded-md border border-s-duvida/30 bg-s-duvida/10 px-3 py-2 text-sm text-s-duvida'
+const INFO = 'rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground'
+const FIELD = 'grid gap-1.5 text-xs font-normal text-muted-foreground'
+const Pill = ({ tone, children }: { tone: keyof typeof TONE; children: ReactNode }) => <Badge variant="outline" className={TONE[tone]}>{children}</Badge>
 
-export function Imposto() {
+/** `embedded`: dentro de "Imposto de Renda", que já tem o título. */
+export function Imposto({ embedded = false }: { embedded?: boolean }) {
   const { data, derived, api, reload } = useData()
   const [opening, setOpening] = useState<OpeningLossForm | null>(null) // formulário do prejuízo inicial aberto
   const [openingError, setOpeningError] = useState<string | null>(null)
@@ -27,15 +64,26 @@ export function Imposto() {
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
 
+  const [yearSel, setYearSel] = useState<string | null>(null)
+  const [mes, setMes] = useState<string | null>(null) // mês aberto embaixo dos quadrados
+
   const { darfs, tax, replay } = derived
-  const groups = groupByYear(tax, darfs.rows).map(g => ({ ...g, rows: g.rows.filter(r => !isEmptyMonth(r)) })).filter(g => g.rows.length > 0)
+  // anos do mais novo para o mais antigo; só os que tiveram alguma venda
+  const allGroups = groupByYear(tax, darfs.rows).filter(g => g.rows.some(r => !isEmptyMonth(r)))
+  const yearIdx = Math.max(0, allGroups.findIndex(g => g.year === yearSel))
+  const group = allGroups[yearIdx]
+  const byMonth = new Map((group?.rows ?? []).map(r => [r.darf.month, r]))
+  const nowMonth = todayISO().slice(0, 7)
+  const estado = (m: string, r: ImpostoRow | undefined): Estado =>
+    m > nowMonth ? 'futuro' : !r ? 'nada' : r.darf.status === 'pago' ? 'pago' : r.darf.darfCents > 0 ? 'pagar' : r.tax.incomplete ? 'falta' : 'nada'
+  // aberto: o escolhido; senão o DARF a pagar mais recente; senão o último mês com venda
+  const sel = (mes && byMonth.get(mes)) || group?.rows.find(r => estado(r.darf.month, r) === 'pagar') || group?.rows.find(r => !isEmptyMonth(r))
+  const paidYear = (group?.rows ?? []).reduce((s, r) => s + (r.darf.payment?.principalCents ?? 0), 0)
+  const dueYear = (group?.rows ?? []).filter(r => r.darf.status !== 'pago').reduce((s, r) => s + (r.darf.status === 'pago_a_menor' ? r.darf.complementCents : r.darf.darfCents), 0)
   const dtMonths = dayTradeMonths(replay.warnings)
-  const loss = (r: ImpostoRow) => { const l = lossCarry(r.tax); return l.comum + l.fii === 0 ? '—' : <>comum {formatCents(l.comum)}<br />FII {formatCents(l.fii)}</> }
-  const exempt = (r: ImpostoRow) => r.tax.comum.exemptProfitCents
+  const confirmTitle = confirm === 'opening' ? 'Remover o prejuízo informado?' : confirm?.startsWith('o-') ? 'Desfazer este pagamento?' : confirm ? `Desfazer o pagamento de ${monLabel(confirm)}?` : ''
+  const confirmAction = () => { if (confirm === 'opening') void saveOpening(null); else if (confirm) void undo(confirm.replace(/^o-/, '')) }
   const counts = openCounts(darfs.rows)
-  const latest = tax[tax.length - 1]
-  const latestLoss = latest ? lossCarry(latest) : { comum: 0, fii: 0 }
-  const year = groups[0]?.year ?? ''
   const plural = (n: number) => `${n} ${n === 1 ? 'mês' : 'meses'}`
 
   const startPay = (r: ImpostoRow) => {
@@ -64,146 +112,177 @@ export function Imposto() {
   }
 
   return (
-    <>
-      <div className="bar"><h1>Imposto</h1></div>
-      <div className="note" style={{ marginTop: 10 }}>Cobre só renda variável na B3 (ações, FIIs, ETFs e BDRs). Cripto e dólar não entram. Day trade não é apurado.</div>
-      {error && <div className="note" style={{ marginTop: 10 }}>{error}</div>}
-
-      <div className="kpis">
-        <div className="k" style={{ borderColor: darfs.openCents > 0 ? 'var(--neg-line)' : undefined }}>
-          <div className="muted">DARF em aberto</div>
-          <div className={`v ${darfs.openCents > 0 ? 'dn' : ''}`}>{formatBRL(darfs.openCents)}</div>
-          <div className="s muted">{plural(counts.complete)} em aberto · código {DARF_CODE}</div>
-        </div>
-        <div className="k">
-          <div className="muted">Em meses com notas faltando</div>
-          <div className="v">{formatBRL(darfs.openIncompleteCents)}</div>
-          <div className="s muted">{plural(counts.incomplete)} · valor pode estar errado</div>
-        </div>
-        <div className="k">
-          <div className="muted">Prejuízo a compensar</div>
-          <div className="v">{formatBRL(latestLoss.comum + latestLoss.fii)}</div>
-          <div className="s muted">comum {formatBRL(latestLoss.comum)} · FII {formatBRL(latestLoss.fii)}</div>
-        </div>
-        <div className="k">
-          <div className="muted">Vendas de ações isentas em {year}</div>
-          <div className="v">{formatBRL(exemptSales(tax, year))}</div>
-          <div className="s muted">meses abaixo de R$ 20 mil com lucro</div>
-        </div>
-      </div>
-      <div className="card" style={{ marginBottom: 10 }}>
-        <div className="bar">
-          <b style={{ color: 'var(--strong)' }}>Prejuízo de antes do relatório da B3</b>
-          {!opening && <button className="b ghost" onClick={startOpening}>{data.openingLoss ? 'editar' : 'Informar'}</button>}
-        </div>
-        <div className="muted" style={{ margin: '4px 0 0' }}>
-          {data.openingLoss
-            ? <>Em {monLabel(data.openingLoss.month)}: comum {data.openingLoss.comumCents === null ? 'o calculado' : formatBRL(data.openingLoss.comumCents)} · FII {data.openingLoss.fiiCents === null ? 'o calculado' : formatBRL(data.openingLoss.fiiCents)}. Entra como prejuízo a compensar nesse mês e vai sendo usado pelos lucros seguintes.</>
-            : <>A Negociação da B3 só cobre os últimos anos. Se você já tinha prejuízo a compensar antes disso, informe o saldo uma vez (da última declaração, ficha Renda Variável, ou da sua planilha) e o mês a partir do qual ele vale.</>}
-        </div>
-        {opening && (
-          <>
-            <div className="row" style={{ margin: '10px 0' }}>
-              <label className="field"><span>Mês (mm/aaaa)</span><input className="in" style={{ width: 90 }} placeholder="01/2019" value={opening.month} onChange={e => setOpening({ ...opening, month: e.target.value })} /></label>
-              <label className="field"><span>Comum: ações, ETFs, BDRs (R$)</span><input className="in" style={{ width: 120 }} inputMode="decimal" value={opening.comum} onChange={e => setOpening({ ...opening, comum: e.target.value })} /></label>
-              <label className="field"><span>FII (R$)</span><input className="in" style={{ width: 120 }} inputMode="decimal" value={opening.fii} onChange={e => setOpening({ ...opening, fii: e.target.value })} onKeyDown={e => e.key === 'Enter' && void saveOpening(opening)} /></label>
-            </div>
-            <div className="muted" style={{ marginBottom: 8 }}>O valor substitui o prejuízo que o Yield calculou até esse mês. Comum e FII são compensados separados, como na Receita.</div>
-            {openingError && <div className="note" style={{ marginBottom: 8 }}>{openingError}</div>}
-            <div className="btns">
-              {data.openingLoss && (confirm === 'opening'
-                ? <span>Remover o prejuízo informado? <button className="link dn" onClick={() => void saveOpening(null)}>Remover</button> <button className="link" onClick={() => setConfirm(null)}>Cancelar</button></span>
-                : <button className="b ghost" onClick={() => setConfirm('opening')}>Remover</button>)}
-              <button className="b" onClick={() => setOpening(null)}>Cancelar</button><button className="b pri" onClick={() => void saveOpening(opening)}>Salvar</button>
-            </div>
-          </>
-        )}
-      </div>
+    <div className="flex flex-col gap-4">
+      {!embedded && <PageHeader title="Imposto" className="mb-0" />}
+      <div className={WARN}>Cobre só renda variável na B3 (ações, FIIs, ETFs e BDRs). Cripto e dólar não entram. Day trade não é apurado.</div>
+      {error && <div role="alert" className={NOTE}>{error}</div>}
+      {darfs.openCents + darfs.openIncompleteCents > 0 && (
+        <div className={NOTE}>DARF em aberto: {formatBRL(darfs.openCents)} em {plural(counts.complete)}{counts.incomplete > 0 && <> · mais {formatBRL(darfs.openIncompleteCents)} em {plural(counts.incomplete)} com notas faltando (o valor pode estar errado)</>}. Código {DARF_CODE}.</div>
+      )}
       {darfs.orphanPayments.map(p => (
-        <div className="note" key={p.month} style={{ marginBottom: 8 }}>
+        <div className={NOTE} key={p.month}>
           Pagamento sem DARF correspondente — revise: {monLabel(p.month)}, pago em {brDate(p.paidAt)}, principal {formatBRL(p.principalCents)}.{' '}
-          {confirm === `o-${p.month}` ? (
-            <span>Desfazer este pagamento? <button className="link dn" onClick={() => void undo(p.month)}>Desfazer</button> <button className="link" onClick={() => setConfirm(null)}>Cancelar</button></span>
-          ) : <button className="link" onClick={() => setConfirm(`o-${p.month}`)}>desfazer</button>}
+          <Button variant="link" size="xs" className="h-auto p-0 text-destructive underline" onClick={() => setConfirm(`o-${p.month}`)}>desfazer</Button>
         </div>
       ))}
 
-      {groups.length === 0 ? <div className="info">Nenhuma venda apurada ainda. Lance notas ou importe a Negociação da B3 em Configurações.</div> : groups.map(g => (
-        <div key={g.year}>
-          <h5>{g.year}</h5>
-          <div className="table-scroll" role="region" aria-label="Tabela com rolagem horizontal" tabIndex={0}><table>
-            <thead><tr>
-              <th>Mês</th><th className="r">Vendas ações</th><th className="r">Resultado comum</th><th className="r">Isento</th><th className="r">Prejuízo a compensar</th>
-              <th className="r">IR comum</th><th className="r">Resultado FII</th><th className="r">IR FII</th><th className="r">IRRF usado</th><th className="r">DARF</th><th>Vence</th><th>Situação</th><th />
-            </tr></thead>
-            <tbody>
-              {g.rows.map(r => {
-                const d = r.darf, t = r.tax, m = d.month
-                const urgent = d.status === 'em_aberto' || d.status === 'pago_a_menor'
-                const result = (c: number) => (c === 0 ? '—' : <span className={c > 0 ? 'up' : 'dn'}>{c > 0 ? '+' : ''}{formatCents(c)}</span>)
-                return [
-                  <tr key={m} className={urgent ? 'hl' : ''}>
-                    <td>{monLabel(m)}</td><td className="r">{dash(t.stockSalesCents)}</td><td className="r">{result(t.comum.resultCents)}</td>
-                    <td className="r">{dash(exempt(r))}</td><td className="r">{loss(r)}</td><td className="r">{formatCents(t.comum.taxDueCents)}</td>
-                    <td className="r">{result(t.fii.resultCents)}</td><td className="r">{formatCents(t.fii.taxDueCents)}</td>
-                    <td className="r">{formatCents(t.comum.irrfUsedCents + t.fii.irrfUsedCents)}</td>
-                    <td className={`r ${urgent ? 'dn' : ''}`}>{d.darfCents > 0 ? formatCents(d.darfCents) : '—'}</td>
-                    <td className={urgent ? 'dn' : ''}>{d.dueDate ? brDate(d.dueDate) : '—'}</td>
-                    <td>
-                      <span className={`pill ${STATUS[d.status].cls}`}>{d.status === 'pago' && d.payment ? `pago ${brDate(d.payment.paidAt).slice(0, 5)}` : d.status === 'pago_a_menor' ? `pago a menor: falta ${formatCents(d.complementCents)}` : STATUS[d.status].label}</span>
-                      {t.incomplete && <> <span className="pill warn">incompleto</span></>}
-                      {dtMonths.has(m) && <> <span className="pill warn">day trade</span></>}
-                    </td>
-                    <td className="r t2">
-                      {d.darfCents > 0 && d.status !== 'pago' && <button className="b" onClick={() => startPay(r)}>{d.status === 'pago_a_menor' ? 'Complementar' : 'Marcar como pago'}</button>}
-                      {d.payment && (confirm === m ? (
-                        <span> Desfazer o pagamento de {monLabel(m)}? <button className="link dn" onClick={() => void undo(m)}>Desfazer</button> <button className="link" onClick={() => setConfirm(null)}>Cancelar</button></span>
-                      ) : <> <button className="link" onClick={() => setConfirm(m)}>desfazer</button></>)}
-                    </td>
-                  </tr>,
-                  (t.incomplete || dtMonths.has(m)) && (
-                    <tr key={`${m}-w`}><td colSpan={13}>
-                      {t.incomplete && <div className="note">
-                        Posição insuficiente em {incompleteWarnings(replay.warnings, m).map(w => `${w.ticker} (${w.kind === 'evento_sem_posicao' ? 'evento sem posição, ' : ''}${brDate(w.date).slice(0, 5)})`).join(', ')}: faltam notas antes destas datas. {NOTA_SEM_NOTA}
-                      </div>}
-                      {dtMonths.has(m) && <div className="note" style={{ marginTop: t.incomplete ? 4 : 0 }}>
-                        Day trade em {replay.warnings.filter(w => w.kind === 'day_trade' && w.date.startsWith(m)).map(w => `${w.ticker} (${brDate(w.date).slice(0, 5)})`).join(', ')}: não apurado aqui, o imposto pode estar errado.
-                      </div>}
-                    </td></tr>
-                  ),
-                  open === m && (
-                    <tr key={`${m}-f`}><td colSpan={13}>
-                      <div className="card">
-                        <b style={{ color: 'var(--strong)' }}>DARF {monLabel(m)} · código {DARF_CODE}</b>
-                        <div className="t2" style={{ margin: '6px 0' }}>
+      {!group ? <div className={INFO}>Nenhuma venda apurada ainda. Lance notas ou importe a Negociação da B3 em Configurações.</div> : (
+        <>
+          <Card>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Button variant="ghost" size="icon-sm" aria-label="Ano anterior" disabled={yearIdx >= allGroups.length - 1} onClick={() => { setYearSel(allGroups[yearIdx + 1].year); setMes(null) }}><ChevronLeft aria-hidden /></Button>
+                <CardTitle className="font-mono text-sm tabular-nums">{group.year}</CardTitle>
+                <Button variant="ghost" size="icon-sm" aria-label="Próximo ano" disabled={yearIdx <= 0} onClick={() => { setYearSel(allGroups[yearIdx - 1].year); setMes(null) }}><ChevronRight aria-hidden /></Button>
+              </div>
+              <span className="truncate font-mono text-xs tabular-nums text-muted-foreground">pago {formatBRL(paidYear)} · a pagar {formatBRL(dueYear)}</span>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <div className="grid auto-rows-fr grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-12">
+                {MON.map((label, i) => {
+                  const m = `${group.year}-${String(i + 1).padStart(2, '0')}`
+                  const r = byMonth.get(m)
+                  const st = estado(m, r)
+                  return (
+                    <Button key={m} variant="outline" disabled={!r || st === 'futuro' || isEmptyMonth(r)} aria-pressed={sel?.darf.month === m} aria-label={`${label}: ${squareText(st, r)}`}
+                      className={cn('h-full min-w-0 flex-col items-stretch gap-0.5 px-1.5 py-2 text-left font-normal', SQUARE[st], sel?.darf.month === m && 'ring-2 ring-ring')}
+                      onClick={() => setMes(m)}>
+                      <span className="truncate text-xs">{label.toLowerCase()}</span>
+                      <span className="truncate font-mono text-2xs tabular-nums">{squareText(st, r)}</span>
+                    </Button>
+                  )
+                })}
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                {LEGEND.map(([st, label]) => <span key={st} className="flex items-center gap-1.5"><Badge variant="outline" className={cn('size-3 p-0', SQUARE[st])} aria-hidden />{label}</span>)}
+              </div>
+            </CardContent>
+          </Card>
+
+          {sel && (() => {
+            const d = sel.darf, t = sel.tax, m = d.month
+            const urgent = d.status === 'em_aberto' || d.status === 'pago_a_menor'
+            const l = lossCarry(t)
+            const lossUsed = prejuizoUsado(t)
+            const sales = t.stockSalesCents
+            const line = (label: ReactNode, value: ReactNode) => <div className="flex min-w-0 items-center justify-between gap-3 border-t py-1.5 text-sm first:border-t-0"><span className="min-w-0 truncate text-muted-foreground">{label}</span><span className="shrink-0 font-mono tabular-nums text-foreground">{value}</span></div>
+            const signed = (c: number) => (c === 0 ? '—' : <span className={c > 0 ? 'text-pos' : 'text-destructive'}>{c > 0 ? '+' : ''}{formatCents(c)}</span>)
+            return (
+              <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+                <Card className="h-full min-w-0">
+                  <CardHeader className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <CardDescription className="truncate text-xs">{MON_LONG[Number(m.slice(5)) - 1]} de {m.slice(0, 4)}</CardDescription>
+                      <Money cents={d.darfCents} className={cn('truncate text-kpi font-semibold tracking-tight', urgent ? 'text-destructive' : 'text-foreground')} />
+                      <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                        <span className="truncate">DARF código {DARF_CODE}{d.dueDate && ` · vence ${brDate(d.dueDate)}`}</span>
+                        <CopyButton text={DARF_CODE} what="código do DARF" />
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                      <Pill tone={STATUS[d.status].cls}>{d.status === 'pago' && d.payment ? `pago ${brDate(d.payment.paidAt).slice(0, 5)}` : d.status === 'pago_a_menor' ? `falta ${formatCents(d.complementCents)}` : STATUS[d.status].label}</Pill>
+                      {t.incomplete && <Pill tone="warn">incompleto</Pill>}
+                      {dtMonths.has(m) && <Pill tone="warn">day trade</Pill>}
+                    </div>
+                  </CardHeader>
+                  <CardContent className="flex flex-1 flex-col gap-3">
+                    <div className="flex flex-col">
+                      {line('Resultado ações, ETFs e BDRs', signed(t.comum.resultCents))}
+                      {line('Resultado FII', signed(t.fii.resultCents))}
+                      {line('Prejuízo descontado', lossUsed === 0 ? '—' : `−${formatCents(lossUsed)}`)}
+                      {line(`IR comum ${formatCents(t.comum.taxDueCents)} · FII ${formatCents(t.fii.taxDueCents)}`, `IRRF −${formatCents(t.comum.irrfUsedCents + t.fii.irrfUsedCents)}`)}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex min-w-0 items-center justify-between gap-3 text-sm"><span className="truncate text-muted-foreground">Vendas de ações no mês</span><span className="shrink-0 font-mono tabular-nums text-foreground">{formatBRL(sales)} <span className="text-xs text-muted-foreground">de R$ 20.000</span></span></div>
+                      <Progress value={Math.min(100, sales / (ISENCAO_CENTS / 100))} aria-label="Isenção de R$ 20 mil usada" className="h-1.5 bg-muted" />
+                    </div>
+                    <div className={INFO}>ETF, FII e BDR não têm a isenção de R$ 20 mil: o lucro paga sempre (15%, FII 20%). A isenção vale só para vendas de ações.</div>
+                    {t.incomplete && <div className={WARN}>
+                      Posição insuficiente em {incompleteWarnings(replay.warnings, m).map(w => `${w.ticker} (${w.kind === 'evento_sem_posicao' ? 'evento sem posição, ' : ''}${brDate(w.date).slice(0, 5)})`).join(', ')}: faltam notas antes destas datas. {NOTA_SEM_NOTA}
+                    </div>}
+                    {dtMonths.has(m) && <div className={WARN}>
+                      Day trade em {replay.warnings.filter(w => w.kind === 'day_trade' && w.date.startsWith(m)).map(w => `${w.ticker} (${brDate(w.date).slice(0, 5)})`).join(', ')}: não apurado aqui, o imposto pode estar errado.
+                    </div>}
+                    {open === m ? (
+                      <div className="flex flex-col gap-2.5 rounded-lg border p-4">
+                        <p className="text-sm text-muted-foreground">
                           Período de apuração {brDate(lastDayOfMonth(m))} · principal {formatBRL(d.darfCents)} · vencimento {d.dueDate ? brDate(d.dueDate) : '—'}
                           {d.status === 'em_aberto' && <><br />Pagamento em atraso: calcule multa e juros no SicalcWeb da Receita</>}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">SicalcWeb: <span className="font-mono break-all select-all">{SICALC}</span> <Button size="xs" variant="outline" onClick={() => void copy()}>Copiar link</Button> {copied && <span>{copied}</span>}</div>
+                        <div className="flex flex-wrap items-end gap-3">
+                          <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Data do pagamento</span><DateField ariaLabel="Data do pagamento" value={form.paidAt} onChange={v => setForm({ ...form, paidAt: v })} /></div>
+                          <Label className={FIELD}>Principal<Input className="h-8 w-28" inputMode="decimal" value={form.principal} onChange={e => setForm({ ...form, principal: e.target.value })} /></Label>
+                          <Label className={FIELD}>Total pago (com multa e juros)<Input className="h-8 w-28" inputMode="decimal" value={form.total} onChange={e => setForm({ ...form, total: e.target.value })} onKeyDown={e => e.key === 'Enter' && void pay(m)} /></Label>
                         </div>
-                        <div className="t2">SicalcWeb: <span style={{ userSelect: 'all' }}>{SICALC}</span> <button className="b" onClick={() => void copy()}>Copiar link</button> {copied && <span>{copied}</span>}</div>
-                        <div className="row" style={{ margin: '10px 0' }}>
-                          <div className="field"><span>Data do pagamento</span><DateField ariaLabel="Data do pagamento" value={form.paidAt} onChange={v => setForm({ ...form, paidAt: v })} /></div>
-                          <label className="field"><span>Principal</span><input className="in" style={{ width: 100 }} inputMode="decimal" value={form.principal} onChange={e => setForm({ ...form, principal: e.target.value })} /></label>
-                          <label className="field"><span>Total pago (com multa e juros)</span><input className="in" style={{ width: 100 }} inputMode="decimal" value={form.total} onChange={e => setForm({ ...form, total: e.target.value })} onKeyDown={e => e.key === 'Enter' && void pay(m)} /></label>
-                        </div>
-                        {formError && <div className="note" style={{ marginBottom: 8 }}>{formError}</div>}
-                        <div className="btns"><button className="b" onClick={() => setOpen(null)}>Cancelar</button><button className="b pri" onClick={() => void pay(m)}>Salvar</button></div>
+                        {formError && <div role="alert" className={NOTE}>{formError}</div>}
+                        <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setOpen(null)}>Cancelar</Button><Button size="sm" onClick={() => void pay(m)}>Salvar</Button></div>
                       </div>
-                    </td></tr>
-                  ),
-                ]
-              })}
-            </tbody>
-          </table></div>
-        </div>
-      ))}
-
-      {irrfToDeclare(tax).length > 0 && (
-        <>
-          <h5>IRRF a informar na declaração</h5>
-          <div className="row">{irrfToDeclare(tax).map(x => <span key={x.year} className="t2">{x.year} <b style={{ color: 'var(--strong)' }}>{formatBRL(x.cents)}</b></span>)}</div>
+                    ) : (
+                      <div className="mt-auto flex flex-wrap items-center justify-end gap-2">
+                        {d.darfCents > 0 && <CopyButton text={editCents(d.darfCents)} label="Copiar valor" what="valor do DARF" />}
+                        {d.payment && <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setConfirm(m)}>Desfazer pagamento</Button>}
+                        {d.darfCents > 0 && d.status !== 'pago' && <Button size="sm" onClick={() => startPay(sel)}>{d.status === 'pago_a_menor' ? 'Complementar' : 'Marcar como pago'}</Button>}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+                <div className="grid h-full min-w-0 auto-rows-fr items-stretch gap-4">
+                  <KpiCard label="Isenção usada no mês" value={<Money cents={sales} />} progress={sales / (ISENCAO_CENTS / 100)}
+                    sub={sales > ISENCAO_CENTS ? 'passou de R$ 20 mil: o lucro de ações paga 15%' : `dá pra vender mais ${formatBRL(ISENCAO_CENTS - sales)} em ações sem imposto`} />
+                  <KpiCard label="Prejuízo acumulado" value={<Money cents={l.comum + l.fii} />} sub={`ações e ETF ${formatBRL(l.comum)} · FII ${formatBRL(l.fii)} · um não desconta o outro`} />
+                </div>
+              </div>
+            )
+          })()}
         </>
       )}
-      <div className="info" style={{ marginTop: 10 }}>Marcar como pago pede a data e o valor pago (principal; multa e juros à parte, se pagou atrasado). Complementar substitui o pagamento do mês: informe o principal total pago.</div>
-    </>
+
+      {irrfToDeclare(tax).length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold text-foreground">IRRF a informar na declaração</h2>
+          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">{irrfToDeclare(tax).map(x => <span key={x.year}>{x.year} <Money cents={x.cents} className="font-semibold text-foreground" /></span>)}</div>
+        </section>
+      )}
+      <Card>
+        <CardHeader className="flex items-center justify-between gap-2">
+          <CardTitle className="text-sm">Prejuízo de antes do relatório da B3</CardTitle>
+          {!opening && <Button size="sm" variant="ghost" onClick={startOpening}>{data.openingLoss ? 'editar' : 'Informar'}</Button>}
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-sm text-muted-foreground">
+            {data.openingLoss
+              ? <>Em {monLabel(data.openingLoss.month)}: comum {data.openingLoss.comumCents === null ? 'o calculado' : formatBRL(data.openingLoss.comumCents)} · FII {data.openingLoss.fiiCents === null ? 'o calculado' : formatBRL(data.openingLoss.fiiCents)}. Entra como prejuízo a compensar nesse mês e vai sendo usado pelos lucros seguintes.</>
+              : <>A Negociação da B3 só cobre os últimos anos. Se você já tinha prejuízo a compensar antes disso, informe o saldo uma vez (da última declaração, ficha Renda Variável, ou da sua planilha) e o mês a partir do qual ele vale.</>}
+          </p>
+          {opening && (
+            <>
+              <div className="flex flex-wrap items-end gap-3">
+                <Label className={FIELD}>Mês (mm/aaaa)<Input className="h-8 w-24" placeholder="01/2019" value={opening.month} onChange={e => setOpening({ ...opening, month: e.target.value })} /></Label>
+                <Label className={FIELD}>Comum: ações, ETFs, BDRs (R$)<Input className="h-8 w-32" inputMode="decimal" value={opening.comum} onChange={e => setOpening({ ...opening, comum: e.target.value })} /></Label>
+                <Label className={FIELD}>FII (R$)<Input className="h-8 w-32" inputMode="decimal" value={opening.fii} onChange={e => setOpening({ ...opening, fii: e.target.value })} onKeyDown={e => e.key === 'Enter' && void saveOpening(opening)} /></Label>
+              </div>
+              <p className="text-xs text-muted-foreground">O valor substitui o prejuízo que o Yield calculou até esse mês. Comum e FII são compensados separados, como na Receita.</p>
+              {openingError && <div role="alert" className={NOTE}>{openingError}</div>}
+              <div className="flex flex-wrap gap-2">
+                {data.openingLoss && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setConfirm('opening')}>Remover</Button>}
+                <Button size="sm" variant="outline" onClick={() => setOpening(null)}>Cancelar</Button><Button size="sm" onClick={() => void saveOpening(opening)}>Salvar</Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+      <div className={INFO}>Marcar como pago pede a data e o valor pago (principal; multa e juros à parte, se pagou atrasado). Complementar substitui o pagamento do mês: informe o principal total pago.</div>
+
+      <AlertDialog open={confirm !== null} onOpenChange={o => { if (!o) setConfirm(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>{confirmTitle}</AlertDialogTitle></AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={confirmAction}>{confirm === 'opening' ? 'Remover' : 'Desfazer'}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   )
 }

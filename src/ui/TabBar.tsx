@@ -3,30 +3,37 @@ import { visibleRoutes, type Route } from './routes'
 import { useModules } from './prefs'
 import { useViewMode } from './mode'
 import { useActingOwner } from '../cloud/actingOwner'
+import { Button } from '@/components/ui/button'
+import { useSidebar } from '@/components/ui/sidebar'
+import { cn } from '@/lib/utils'
 
 const SHORT: Partial<Record<Route, string>> = { orcamento: 'Orçamento', 'gastos-resumo': 'Gastos' }
 const MAX = 6 // até aqui cabem todos; acima disso, 4 + "Mais" (abre o menu completo)
+const TAB = 'h-14 min-w-0 flex-1 flex-col gap-1 rounded-none px-0.5 text-xs font-normal text-muted-foreground hover:bg-transparent aria-[current=page]:text-primary [&_svg]:size-4.5'
 
-/** Barra de abas fixa embaixo no celular (CSS esconde acima de 768px). */
-export function TabBar({ route, onNavigate, menuOpen, onMore }: { route: Route; onNavigate: (r: Route) => void; menuOpen: boolean; onMore: () => void }) {
+/** Barra de abas fixa embaixo no celular (some a partir de md, onde o menu lateral fica sempre à vista). */
+export function TabBar({ route, onNavigate }: { route: Route; onNavigate: (r: Route) => void }) {
   const { enabled } = useModules()
   const { isGestor } = useActingOwner()
   const mode = useViewMode()
-  const all = visibleRoutes(mode ?? 'simples', isGestor === true).filter(g => enabled(g.module)).flatMap(g => g.items).filter(i => i.route && !i.disabled)
+  const { openMobile, setOpenMobile } = useSidebar()
+  const all = visibleRoutes(mode ?? 'simples', isGestor === true).flatMap(g => g.items).filter(i => enabled(i.module))
+  // no avançado o Orçamento se chama Início e assim fica; no simples ele já vem como "Orçamento"
+  const label = (r: Route, l: string) => (l === 'Início' ? l : SHORT[r] ?? l)
   const more = all.length > MAX
   const items = more ? all.slice(0, 4) : all
   const inMore = more && !items.some(i => i.route === route) // tela aberta mora no "Mais"
   return (
-    <nav className="tabbar" aria-label="Abas">
-      {items.map(({ route: r, label, icon: Icon }) => (
-        <button key={r} className={r === route ? 'tab on' : 'tab'} aria-current={r === route ? 'page' : undefined} onClick={() => r && onNavigate(r)}>
-          <Icon size={18} aria-hidden /><span>{(r && SHORT[r]) ?? label}</span>
-        </button>
+    <nav aria-label="Abas" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden">
+      {items.map(({ route: r, label: l, icon: Icon }) => (
+        <Button key={r} variant="ghost" className={TAB} aria-current={r === route ? 'page' : undefined} onClick={() => onNavigate(r)}>
+          <Icon aria-hidden /><span className="max-w-full truncate">{label(r, l)}</span>
+        </Button>
       ))}
       {more && (
-        <button className={menuOpen || inMore ? 'tab on' : 'tab'} aria-current={inMore ? 'page' : undefined} aria-controls="app-navigation" aria-expanded={menuOpen} onClick={onMore}>
-          <Ellipsis size={18} aria-hidden /><span>Mais</span>
-        </button>
+        <Button variant="ghost" className={cn(TAB, openMobile && 'text-primary')} aria-current={inMore ? 'page' : undefined} aria-controls="app-navigation" aria-expanded={openMobile} onClick={() => setOpenMobile(!openMobile)}>
+          <Ellipsis aria-hidden /><span>Mais</span>
+        </Button>
       )}
     </nav>
   )

@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { supabase } from './supabase'
 import type { Route } from '../ui/routes'
 import { loadViewMode } from '../ui/mode'
+import { Button } from '@/components/ui/button'
+import { BANNER } from '../ui/Atualizacao'
 
 export interface ActingOwner {
   owner: string // de quem são os dados na tela: quem entrou ou a pessoa que o gestor abriu
@@ -54,9 +56,9 @@ export function ViewingAs() {
   const { isSelf, ownerName, back } = useActingOwner()
   if (isSelf) return null
   return (
-    <div className="info update-banner" role="status">
-      <b>Vendo como {ownerName}</b>
-      <span className="btns"><button className="b" onClick={() => { openOn('pessoas'); back() }}>Voltar para mim</button></span>
+    <div className={BANNER} role="status">
+      <b className="font-semibold text-foreground">Vendo como {ownerName}</b>
+      <Button size="sm" variant="outline" onClick={() => { openOn('pessoas'); back() }}>Voltar para mim</Button>
     </div>
   )
 }

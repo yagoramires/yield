@@ -1,173 +1,161 @@
-import { ArrowDownRight, ArrowUpRight, CircleHelp, PiggyBank, Target } from 'lucide-react'
-import { Sections } from '../ui/Sections'
-import { goalsFor } from '../domain/orcamento'
-import { monthTotals } from '../domain/gastos'
-import { addMonths, monthOf } from '../domain/money'
+import { ChevronRight } from 'lucide-react'
+import { Area, AreaChart, ReferenceDot, XAxis, YAxis } from 'recharts'
+import { Money } from '@/components/Money'
+import { StackedBar } from '@/components/StackedBar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { ChartContainer } from '@/components/ui/chart'
+import { cn } from '@/lib/utils'
+import { monthTotals, NO_FILTER } from '../domain/gastos'
+import { addMonths, formatBRL, monthOf } from '../domain/money'
+import type { Cents } from '../domain/types'
 import { todayISO, useData } from '../state/DataProvider'
-import { categoryLook, CategoryIcon } from '../ui/CategoryIcon'
-import { BarChart, LineChart } from '../ui/charts'
-import { useHideValues } from '../ui/HideValues'
-import { barInfo, biggestChanges, budgetByCategory, nextCharges, spentByCategory } from './categorias/build'
-import { categoryBars, cleanDescription, comparePreviousMonth, cutToDay, cumulativeByDay, monthForecast, spentByMonth, topSpending } from './lancamentos/build'
-import { NO_FILTER } from '../domain/gastos'
-import { NextCharges } from './assinaturas/NextCharges'
+import { categoryLook } from '../ui/CategoryIcon'
+import { SemDados, temSerie } from '../ui/charts'
+import { biggestChanges } from './categorias/build'
+import { txnName, comparePreviousMonth, cutToDay, spentByMonth, topSpending } from './lancamentos/build'
+import { useCats } from './lancamentos/cats'
 import { GastosHeader, GastosVazio } from './lancamentos/GastosHeader'
-import { monthProgress, spendingPlan } from './orcamento/build'
-import { ico } from '../ui/palette'
 import type { SectionId } from './configuracoes/secoes'
-import { brDay, monthName } from '../domain/text'
+import { monthName } from '../domain/text'
 
-export function ResumoGastos({ onOpenLancamentos, onOpenAssinaturas, onOpenSettings }: { onOpenLancamentos(): void; onOpenAssinaturas(): void; onOpenSettings(at?: SectionId): void }) {
-  const { gastos, orcamento } = useData()
-  const { data, categorize: cat, month, setMonth, setFilter, subscriptions } = gastos
-  const { brl, cents, short } = useHideValues()
-  if (!data.txns.length) return <><GastosHeader title="Resumo" /><GastosVazio onOpenSettings={onOpenSettings} /></>
+const WHERE_SHOWN = 7
+
+/** Linha dos últimos meses, com o ponto do mês escolhido. */
+function Sparkline({ values, at }: { values: Cents[]; at: number }) {
+  if (!temSerie(values)) return <SemDados className="h-11" />
+  const data = values.map((v, i) => ({ i, v }))
+  return (
+    <ChartContainer config={{}} className="aspect-auto h-11 w-full" aria-hidden>
+      <AreaChart data={data} margin={{ top: 4, right: 4, bottom: 4, left: 4 }} accessibilityLayer={false}>
+        <XAxis dataKey="i" type="number" domain={['dataMin', 'dataMax']} hide />
+        <YAxis domain={['dataMin', 'dataMax']} hide />
+        <Area dataKey="v" type="linear" stroke="var(--muted-foreground)" strokeWidth={1.5} fill="var(--muted-foreground)" fillOpacity={0.1} isAnimationActive={false} />
+        {data[at] && <ReferenceDot x={at} y={data[at].v} r={3.5} fill="var(--primary)" stroke="none" />}
+      </AreaChart>
+    </ChartContainer>
+  )
+}
+
+export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLancamentos(): void; onOpenAssinaturas(): void; onOpenSettings(at?: SectionId): void }) {
+  const { gastos } = useData()
+  const { data, month, setFilter } = gastos
+  const { byId, spendCat, label } = useCats()
+  if (!data.txns.length) return <><GastosHeader title="Resumo de gastos" /><GastosVazio onOpenSettings={onOpenSettings} /></>
 
   const today = todayISO()
   const thisMonth = monthOf(today)
   const isCurrent = month === thisMonth
   const prev = addMonths(month, -1)
   const [cur, prevName] = [monthName(month).toLowerCase(), monthName(prev).toLowerCase()]
-  const totals = monthTotals(data.txns, data.accounts, cat, month)
-  const cmp = comparePreviousMonth(data.txns, cat, month, today)
+  const totals = monthTotals(data.txns, data.accounts, spendCat, month)
+  const cmp = comparePreviousMonth(data.txns, spendCat, month, today)
   const diff = cmp.currentCents - cmp.previousSameDayCents
-  const left = totals.incomeCents - totals.spentCents
-
-  const lines = orcamento.data.lines.filter(l => l.month === month)
-  const goalsOf = (m: string) => goalsFor(orcamento.data.goals, orcamento.data.months, m, data.categories)
-  const planned = spendingPlan(lines, data.categories, goalsOf(month)).plannedCents
-  const budget = budgetByCategory(orcamento.data.lines, goalsOf(month), month)
-  const forecast = monthForecast(totals.spentCents, month, today)
-  const progress = monthProgress(month, today)
-
-  const curLine = cumulativeByDay(data.txns, cat, month)
-  const prevLine = cumulativeByDay(data.txns, cat, prev)
-  const n = Math.max(curLine.length, prevLine.length)
-  const curShown = isCurrent ? curLine.map((v, i) => (i < cmp.day ? v : null)) : curLine
-  const open = (f: Partial<typeof NO_FILTER>) => { setFilter({ ...NO_FILTER, ...f }); onOpenLancamentos() }
-  // A janela fica nos 6 meses até hoje; só anda para trás quando o mês escolhido sai dela.
-  const months = spentByMonth(data.txns, cat, month < addMonths(thisMonth, -5) ? addMonths(month, 5) : thisMonth, 6)
-  const top = topSpending(data.txns, cat, month, 5)
-  const sem = totals.byCategory.find(b => !b.category)
-  const semCount = data.txns.filter(t => monthOf(t.date) === month && t.amountCents < 0 && cat(t) === null).length
-  const soon = nextCharges(subscriptions, today).list.slice(0, 3)
-  const byId = new Map(data.categories.map(c => [c.id, c]))
-  const plannedFor = (m: string) => spendingPlan(orcamento.data.lines.filter(l => l.month === m), data.categories, goalsOf(m)).plannedCents
   // No mês atual compara com o anterior até o mesmo dia; senão um mês pela metade pareceria sempre mais barato.
   const prevTxns = isCurrent ? cutToDay(data.txns, prev, cmp.day) : data.txns
-  const spendMap = (txns: typeof data.txns, m: string) => new Map(spentByCategory(txns, data.accounts, cat, data.categories, m).flatMap(r => (r.category && r.countsAsSpending ? [[r.category.id, r.cents] as const] : [])))
-  const changes = biggestChanges(spendMap(data.txns, month), spendMap(prevTxns, prev), 2)
+  const spendMap = (txns: typeof data.txns, m: string) => new Map(monthTotals(txns, data.accounts, spendCat, m).byCategory.flatMap(b => (b.category ? [[b.category.id, b.cents] as const] : [])))
+  const changes = biggestChanges(spendMap(data.txns, month), spendMap(prevTxns, prev), 5)
+  const [up, down] = [changes.filter(c => c.deltaCents > 0), changes.filter(c => c.deltaCents < 0)]
+  const cause = diff > 0 ? up[0] : down[0]
+  // A janela fica nos 6 meses até hoje; só anda para trás quando o mês escolhido sai dela.
+  const months = spentByMonth(data.txns, spendCat, month < addMonths(thisMonth, -5) ? addMonths(month, 5) : thisMonth, 6)
+  const avg = Math.round(months.reduce((s, m) => s + m.cents, 0) / months.length)
+  const top = topSpending(data.txns, spendCat, month, 5)
+  const open = (f: Partial<typeof NO_FILTER>) => { setFilter({ ...NO_FILTER, ...f }); onOpenLancamentos() }
+
+  // "Pra onde foi": por categoria de cima (a sub soma na dela)
+  const where = new Map<string, { label: string; value: number; color: string }>()
+  for (const b of totals.byCategory) {
+    const c = b.category ? byId.get(b.category.id) : undefined
+    const topCat = c?.parentId ? byId.get(c.parentId) ?? c : c
+    const key = topCat?.id ?? 'sem'
+    const item = where.get(key) ?? { label: topCat?.name ?? 'Sem categoria', value: 0, color: categoryLook(topCat ?? null).color }
+    item.value += b.cents
+    where.set(key, item)
+  }
+  const sorted = [...where.values()].sort((a, b) => b.value - a.value)
+  const rest = sorted.slice(WHERE_SHOWN).reduce((s, x) => s + x.value, 0)
+  const segments = [...sorted.slice(0, WHERE_SHOWN), ...(rest ? [{ label: `Outras (${sorted.length - WHERE_SHOWN})`, value: rest, color: 'var(--muted-foreground)' }] : [])]
+
+  const changeCard = (title: string, list: typeof changes, tone: 'up' | 'down') => (
+    <Card className="h-full min-w-0 gap-1 p-4">
+      <div className="mb-1 flex items-baseline justify-between"><h2 className="text-sm font-semibold">{title}</h2><span className="text-xs text-muted-foreground">vs {prevName}</span></div>
+      {list.length === 0 ? <p className="py-2 text-xs text-muted-foreground">Nada {tone === 'up' ? 'subiu' : 'caiu'} mais de R$ 10.</p> : (
+        <div className="divide-y">
+          {list.map(ch => {
+            const c = byId.get(ch.id)
+            const parent = c?.parentId ? byId.get(c.parentId) : undefined
+            return (
+              <Button key={ch.id} variant="ghost" className="h-auto w-full justify-between gap-2 rounded-none px-0 py-2 font-normal hover:bg-transparent hover:underline" onClick={() => open({ categoryId: ch.id })}>
+                <span className="min-w-0 truncate text-left text-sm">{c?.name ?? ch.id}{parent && <span className="ml-2 text-xs text-muted-foreground">{parent.name}</span>}</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <Badge variant="outline" className={cn('border-transparent text-2xs', tone === 'up' ? 'bg-destructive/15 text-destructive' : 'bg-pos/15 text-pos')}>
+                    {ch.pct === null ? 'novo' : `${ch.pct > 0 ? '+' : '−'}${Math.round(Math.abs(ch.pct) * 100)}%`}
+                  </Badge>
+                  <Money cents={ch.deltaCents} sign={tone === 'up' ? '+' : '−'} tone={tone === 'up' ? 'destructive' : 'pos'} className="text-sm" />
+                </span>
+              </Button>
+            )
+          })}
+        </div>
+      )}
+    </Card>
+  )
 
   return (
     <>
-      <GastosHeader title="Resumo" />
-      {sem && sem.cents > 0 && (
-        <div className="sem-alert" style={{ marginTop: 12 }}><CircleHelp size={15} aria-hidden />
-          <span>{brl(sem.cents)} em {semCount === 1 ? '1 compra' : `${semCount} compras`} sem categoria — os números ficam mais certos depois de categorizar</span>
-          <button className="link" onClick={() => open({ categoryId: 'sem' })}>Categorizar</button>
-        </div>
-      )}
-      <div className="kpis">
-        <div className="k"><div className="muted k-l"><ArrowDownRight size={12} aria-hidden />Gasto no mês</div><div className="v">{brl(totals.spentCents)}</div>
-          <div className="s muted">{diff === 0 ? `igual a ${prevName}` : <><span className={diff > 0 ? 'dn' : 'up'}>{diff > 0 ? '▲' : '▼'} {brl(Math.abs(diff))}</span> a {diff > 0 ? 'mais' : 'menos'} que {prevName}</>} até o dia {cmp.day}</div></div>
-        <div className="k"><div className="muted k-l"><ArrowUpRight size={12} aria-hidden />Entradas</div><div className="v up">{brl(totals.incomeCents)}</div><div className="s muted">receita do mês</div></div>
-        <div className="k"><div className="muted k-l"><PiggyBank size={12} aria-hidden />Sobrou</div><div className={`v ${left < 0 ? 'dn' : ''}`}>{brl(left)}</div>
-          <div className="s muted">{totals.incomeCents > 0 ? `${Math.round((left / totals.incomeCents) * 100)}% do que entrou` : 'entradas − gasto'}</div></div>
-        <div className="k"><div className="muted k-l"><Target size={12} aria-hidden />Orçamento</div>
-          {planned > 0 ? <>
-            <div className="v">{brl(totals.spentCents)} <span className="k-of">de {cents(planned)}</span></div>
-            <div className="meter" aria-hidden><i style={{ width: `${Math.min(100, (totals.spentCents / planned) * 100)}%`, background: totals.spentCents > planned ? 'var(--negative)' : undefined }} />{isCurrent && <b style={{ left: `${progress * 100}%` }} />}</div>
-            <div className="s muted">{forecast !== null ? <>no ritmo atual fecha em <b className={forecast > planned ? 'dn' : ''}>{brl(forecast)}</b> · traço = hoje</> : totals.spentCents > planned ? `passou ${brl(totals.spentCents - planned)}` : `sobraram ${brl(planned - totals.spentCents)}`}</div>
-          </> : <>
-            <div className="v muted-v">sem orçamento</div>
-            <div className="s muted">{forecast !== null ? <>no ritmo atual {cur} fecha em <b>{brl(forecast)}</b></> : `nenhum orçamento para ${cur}`}</div>
-          </>}
-        </div>
-      </div>
-      <Sections page="gastos-resumo" items={[
-        { id: 'mudancas', label: 'O que mais mudou', wide: true, node: changes.length > 0 && (
-        <div className="card changes">
-          <div className="bar"><h5 style={{ margin: 0 }}>O que mais mudou vs {prevName}{isCurrent ? ` até o dia ${cmp.day}` : ''}</h5><span className="muted">clique para ver os lançamentos</span></div>
-          <div className="change-chips">
-            {changes.map(ch => {
-              const c = byId.get(ch.id) ?? null
-              return (
-                <button key={ch.id} className="change-chip" onClick={() => open({ categoryId: ch.id })}>
-                  <CategoryIcon category={c} size={22} />{c?.name ?? ch.id}
-                  <b className={ch.deltaCents > 0 ? 'dn' : 'up'}>{ch.deltaCents > 0 ? '▲' : '▼'} {brl(Math.abs(ch.deltaCents))}</b>
-                  {ch.pct !== null && <span className="muted">{ch.pct > 0 ? '+' : '−'}{Math.round(Math.abs(ch.pct) * 100)}%</span>}
-                </button>
-              )
-            })}
+      <GastosHeader title="Resumo de gastos" subtitle={isCurrent ? `resumo de gastos · até o dia ${cmp.day}` : 'resumo de gastos · mês fechado'} />
+      <div className="flex flex-col gap-4">
+        <Card className="flex-col gap-4 p-5 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-muted-foreground">Em {cur} você gastou</p>
+            <Money cents={totals.spentCents} className="mt-1 block text-3xl font-bold tracking-tight sm:text-4xl" />
+            <p className="mt-2 text-xs text-muted-foreground">
+              {diff === 0 ? `Igual a ${prevName} até o mesmo dia.` : <>
+                <b className={diff > 0 ? 'text-destructive' : 'text-pos'}>{formatBRL(Math.abs(diff))} a {diff > 0 ? 'mais' : 'menos'}</b> que {prevName} {isCurrent ? 'até o mesmo dia' : 'inteiro'}
+                {cmp.previousSameDayCents > 0 && ` (${diff > 0 ? '+' : '−'}${Math.round((Math.abs(diff) / cmp.previousSameDayCents) * 100)}%)`}.
+                {cause && <> {diff > 0 ? 'A maior parte veio de' : 'A maior queda foi em'} <b className="text-foreground">{label(byId.get(cause.id) ?? null)}</b>.</>}
+              </>}
+            </p>
           </div>
+          <div className="w-full shrink-0 sm:w-48">
+            <Sparkline values={months.map(m => m.cents)} at={months.findIndex(m => m.month === month)} />
+            <div className="flex justify-between text-2xs text-muted-foreground"><span>{monthName(months[0].month).slice(0, 3).toLowerCase()}</span><span>{monthName(months[5].month).slice(0, 3).toLowerCase()}</span></div>
+            <div className="text-2xs text-muted-foreground">média {formatBRL(avg)}</div>
+          </div>
+        </Card>
+
+        <div className="grid items-stretch gap-4 md:grid-cols-2">
+          {changeCard('Subiu', up, 'up')}
+          {changeCard('Caiu', down, 'down')}
         </div>
-      ) },
-        { id: 'acumulado', label: 'Gasto acumulado no mês', node: (
-        <div className="card stretch">
-          <div className="bar"><h5 style={{ margin: 0 }}>Gasto acumulado no mês</h5><span className="muted">tracejado = {prevName}</span></div>
-          <LineChart fill
-            series={[{ label: cur, values: curShown }, { label: prevName, values: prevLine, dashed: true }]}
-            xLabels={Array.from({ length: n }, (_, i) => String(i + 1))} xTicks={[0, 10, 20, n - 1]} tipTitle={i => `dia ${i + 1}`}
-            marker={isCurrent ? cmp.day - 1 : undefined} format={cents} tickFormat={short}
-            ariaLabel={`Gasto acumulado: ${cur} ${brl(cmp.currentCents)} até o dia ${cmp.day}; ${prevName} ${brl(cmp.previousSameDayCents)} no mesmo dia e ${brl(prevLine[prevLine.length - 1])} no fim do mês`} />
-        </div>) },
-        { id: 'categorias', label: 'Por categoria', node: (
-        <div className="card">
-          <div className="bar"><h5 style={{ margin: 0 }}>Por categoria</h5><span className="muted">clique para ver os lançamentos</span></div>
-          {totals.byCategory.length === 0 ? <div className="muted" style={{ marginTop: 6 }}>Nenhum gasto neste mês.</div> : (
-            <div className="sum-rows">
-              {categoryBars(totals.byCategory, 5).map(b => {
-                const c = b.categoryId && b.categoryId !== 'sem' ? byId.get(b.categoryId) ?? null : null
-                const look = b.categoryId === null ? { id: 'outros', icon: null, color: null } : c
-                const info = barInfo(b.cents, c ? budget.get(c.id) : undefined, totals.spentCents)
-                const go = b.categoryId === null ? undefined : () => open({ categoryId: b.categoryId })
-                return (
-                  <button key={b.categoryId ?? 'outras'} className="sum-row" disabled={!go} onClick={go}>
-                    <CategoryIcon category={look} size={28} />
-                    <span className="lmid"><span className="sum-name">{b.label}</span>
-                      <span className="tile-bar"><i style={{ width: `${info.pct}%`, ...ico(info.over ? 'var(--negative)' : categoryLook(look).color) }} /></span>
-                      <span className={`sum-cap ${info.over ? 'dn' : ''}`}>{b.categoryId === 'sem' ? `${semCount} ${semCount === 1 ? 'compra' : 'compras'}` : info.caption}</span></span>
-                    <span className="sum-val">{cents(b.cents)}</span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>) },
-        { id: 'por-mes', label: 'Gasto por mês', node: (
-        <div className="card stretch">
-          <div className="bar"><h5 style={{ margin: 0 }}>Gasto por mês</h5><span className="muted">clique num mês para ver o resumo dele{months.some(m => plannedFor(m.month) > 0) ? ' · traço = orçamento' : ''}{months.some(m => m.month === thisMonth) ? ` · ${monthName(thisMonth).toLowerCase()} até hoje (listrado)` : ''}</span></div>
-          <BarChart fill format={brl} valueLabel={short} selected={months.some(m => m.month === month) ? months.findIndex(m => m.month === month) : null} onSelect={i => setMonth(months[i].month)} ariaLabel={`Gasto por mês: ${months.map(m => `${monthName(m.month).toLowerCase()} ${brl(m.cents)}`).join('; ')}`}
-            bars={months.map(m => {
-              const partial = m.month === thisMonth
-              const target = plannedFor(m.month) || undefined
-              return { label: monthName(m.month).slice(0, 3).toLowerCase(), values: [m.cents], partial, target, tip: `${monthName(m.month)} ${m.month.slice(0, 4)}${partial ? ' até hoje' : ''}` }
-            })} />
-        </div>) },
-        { id: 'maiores', label: 'Maiores gastos do mês', node: (
-        <div className="card">
-          <div className="bar"><h5 style={{ margin: 0 }}>Maiores gastos do mês</h5><span className="muted">clique para ver em Lançamentos</span></div>
-          {top.length === 0 ? <div className="muted" style={{ marginTop: 6 }}>Nenhum gasto neste mês.</div> : (
-            <div className="sum-rows">
+
+        <Card className="gap-3 p-4">
+          <div className="flex items-baseline justify-between gap-2"><h2 className="text-sm font-semibold">Pra onde foi o dinheiro</h2><span className="text-xs text-muted-foreground max-sm:hidden">por categoria</span></div>
+          {segments.length === 0 ? <p className="text-xs text-muted-foreground">Nenhum gasto neste mês.</p> : <StackedBar segments={segments} format={v => <Money cents={v} />} />}
+        </Card>
+
+        <Card className="gap-1 p-4">
+          <div className="mb-1 flex items-center justify-between"><h2 className="text-sm font-semibold">Maiores gastos do mês</h2>
+            <Button variant="ghost" size="sm" className="text-xs" onClick={() => open({})}>Ver lançamentos<ChevronRight aria-hidden /></Button></div>
+          {top.length === 0 ? <p className="text-xs text-muted-foreground">Nenhum gasto neste mês.</p> : (
+            <div className="divide-y">
               {top.map(t => {
-                const c = cat(t)
+                const c = spendCat(t)
                 return (
-                  <button key={t.id} className="sum-row" onClick={() => open({ search: t.description })}>
-                    <CategoryIcon category={c} size={28} />
-                    <span className="lmid"><span className="sum-name" title={t.description}>{cleanDescription(t.description).name}</span><span className="muted">{c?.name ?? 'Sem categoria'} · {brDay(t.date)}{t.pending ? ' · pendente' : ''}</span></span>
-                    <span className="sum-val">−{cents(-t.amountCents)}</span>
-                  </button>
+                  <Button key={t.id} variant="ghost" className="h-auto w-full justify-between gap-3 rounded-none px-0 py-2 font-normal hover:bg-transparent hover:underline" onClick={() => open({ search: t.description })}>
+                    <span className="min-w-0 truncate text-left text-sm" title={t.description}>{txnName(t.description)}
+                      <span className="ml-2 text-xs text-muted-foreground">{label(c ? byId.get(c.id) ?? c : null)} · dia {t.date.slice(8, 10)}{t.pending ? ' · pendente' : ''}</span></span>
+                    <Money cents={-t.amountCents} className="text-sm font-semibold" />
+                  </Button>
                 )
               })}
             </div>
           )}
-          {soon.length > 0 && <>
-            <div className="bar" style={{ marginTop: 12 }}><h5 style={{ margin: 0 }}>Próximas cobranças</h5><button className="link muted" onClick={onOpenAssinaturas}>assinaturas</button></div>
-            <NextCharges list={soon} today={today} three format={cents} />
-          </>}
-        </div>) },
-      ]} />
-      <div className="muted" style={{ marginTop: 8 }}>Pagamento de fatura, transferências e investimentos não entram no gasto.</div>
+        </Card>
+        <p className="text-xs text-muted-foreground">Pagamento de fatura, transferências, investimentos e o que vai para Guardado não entram no gasto.</p>
+      </div>
     </>
   )
 }

@@ -3,7 +3,8 @@ import type { Broker, Issuer, RfMove, RfPosition } from './records'
 import type { TaxMonth } from './tax'
 import type { CorporateEvent, DarfPayment, Dividend, Trade } from './types'
 import { normalizeBroker } from './ledger'
-import { BEM_CODES, bensDoAno, discriminacao, discriminacaoRf, lucroIsentoDoAno, pendencias, RF_CODES, rendaFixaDoAno, rendaVariavelDoAno, rendimentosDoAno, rendimentosRfDoAno } from './declaracao'
+import { comConhecidos } from './cnpjConhecidos'
+import { BEM_CODES, bensDoAno, camposDoItem, camposDoRendimento, itemFeito, discriminacao, discriminacaoRf, emissorDoBem, lucroIsentoDoAno, pendencias, RF_CODES, rendaFixaDoAno, rendaVariavelDoAno, rendimentosDoAno, rendimentosRfDoAno } from './declaracao'
 
 let seq = 0
 const tr = (ticker: string, side: 'C' | 'V', qty: number, priceCents: number, tradeDate: string, o: Partial<Trade> = {}): Trade =>
@@ -53,6 +54,24 @@ describe('bensDoAno', () => {
   })
 })
 
+describe('emissorDoBem', () => {
+  it('sem cadastro usa a lista conhecida; TRXF11 sai "conferir", WEGE3 sai com o CNPJ e "ok"; o cadastro da pessoa manda', () => {
+    const vazio = new Map<string, Issuer>()
+    expect(emissorDoBem('TRXF11', vazio).status).toBe('conferir')
+    expect(emissorDoBem('WEGE3', vazio)).toMatchObject({ issuer: { cnpj: '84.429.695/0001-11' }, status: 'ok' })
+    const meu = new Map<string, Issuer>([['TRXF11', { ticker: 'TRXF11', name: 'TRX', cnpj: A }]])
+    expect(emissorDoBem('TRXF11', meu)).toMatchObject({ issuer: { cnpj: A }, status: 'ok' })
+    expect(emissorDoBem('ZZZZ3', vazio)).toEqual({ issuer: undefined, status: 'conferir' })
+    // mudança de ticker: o cadastro da pessoa pelo ticker antigo ganha da lista conhecida
+    const antigo = new Map<string, Issuer>([['TRXF12', { ticker: 'TRXF12', name: 'TRX', cnpj: A }]])
+    expect(emissorDoBem('TRXF11', antigo, ['TRXF12'])).toMatchObject({ issuer: { cnpj: A }, status: 'ok' })
+  })
+  it('CNPJ a conferir não preenche sozinho: TRXF11 sem cadastro segue pendente, WEGE3 não', () => {
+    const bens = bensDoAno([tr('WEGE3', 'C', 10, 3800, '2025-02-01'), tr('TRXF11', 'C', 10, 10000, '2025-02-01', { assetType: 'FII' })], [], 2025)
+    expect(pendencias(bens, [], comConhecidos(new Map()), new Map([['ALFA', { code: 'ALFA', name: 'Alfa', cnpj: A }]])).tickers).toEqual(['TRXF11'])
+  })
+})
+
 describe('discriminacao', () => {
   const issuer: Issuer = { ticker: 'AAAA3', name: 'EMPRESA EXEMPLO S.A.', cnpj: A }
   const brokers = new Map<string, Broker>([['ALFA', { code: 'ALFA', name: 'CORRETORA ALFA S.A.', cnpj: A }]])
@@ -68,7 +87,7 @@ describe('discriminacao', () => {
     expect(discriminacao({ ...bem, qty: 0, costCents: 0 }, 2025, issuer, brokers)).toBe('Posição zerada em 31/12/2025. Em 31/12/2024: 100 Ações de EMPRESA EXEMPLO S.A. - Ticker: AAAA3')
   })
   it('códigos da Receita por classe', () => {
-    expect([BEM_CODES['Ação'].grupo, BEM_CODES['Ação'].codigo, BEM_CODES.FII.codigo, BEM_CODES.ETF.codigo, BEM_CODES.BDR.grupo]).toEqual(['03', '01', '03', '09', '04'])
+    expect([BEM_CODES['Ação'].grupo, BEM_CODES['Ação'].codigo, BEM_CODES.FII.codigo, BEM_CODES.ETF.codigo, BEM_CODES['ETF RF'].codigo, BEM_CODES.BDR.grupo]).toEqual(['03', '01', '03', '06', '08', '04'])
   })
 })
 
@@ -80,7 +99,7 @@ describe('rendimentos e renda variável', () => {
       dv('BBBB11', 'Rendimento', '2025-06-01', 700), dv('AAAA3', 'Dividendo', '2024-12-31', 9999)], 2025, issuers, () => 'Ação')
     expect(r).toEqual([
       { linha: '09', payerKey: A, name: 'EMPRESA EXEMPLO', cnpj: A, tickers: ['AAAA3', 'AAAA4'], cents: 1500 },
-      { linha: '26', payerKey: 'BBBB11', name: null, cnpj: null, tickers: ['BBBB11'], cents: 700 },
+      { linha: '99', payerKey: 'BBBB11', name: null, cnpj: null, tickers: ['BBBB11'], cents: 700 },
       { linha: '10', payerKey: A, name: 'EMPRESA EXEMPLO', cnpj: A, tickers: ['AAAA3'], cents: 300 },
     ])
   })
@@ -149,5 +168,47 @@ describe('renda fixa da B3', () => {
     expect(rendimentosRfDoAno(moves, [], 2025).map(r => [r.linha, r.name, r.cnpj, r.cents])).toEqual([
       ['06', 'Tesouro Direto', null, 9000], ['06', 'BANCO LARANJA S/A', null, 4000], ['12', 'BANCO LARANJA S/A', null, 5000],
     ])
+  })
+})
+
+describe('camposDoItem', () => {
+  const fii = { ticker: 'HGLG11', oldTickers: [], assetType: 'FII' as const, qtyPrev: 150, costPrevCents: 2313000, qty: 175, costCents: 123456, brokers: [] }
+  it('FII na ordem do programa: grupo, código, CNPJ, discriminação e as duas situações, já formatados', () => {
+    const c = camposDoItem(fii, 2025, { issuer: { ticker: 'HGLG11', name: 'Pátria Log FII', cnpj: '11728688000147' }, status: 'ok' }, new Map())
+    expect(c.map(x => x.campo)).toEqual(['Grupo', 'Código', 'CNPJ', 'Discriminação', 'Situação em 31/12/2024', 'Situação em 31/12/2025'])
+    expect(c.map(x => x.valor)).toEqual(['07 – Fundos', '03 – Fundos de Investimento Imobiliário (FII)', '11.728.688/0001-47',
+      '175 Cotas de Pátria Log FII ao custo de R$ 7,0546 cada - Ticker: HGLG11', '23.130,00', '1.234,56'])
+    expect(c[2].ondeColar).toBe('Bens e Direitos › Novo › CNPJ')
+    expect(c.some(x => x.conferir)).toBe(false)
+  })
+  it('CNPJ a conferir aparece com o aviso e não entra na discriminação', () => {
+    const c = camposDoItem(fii, 2025, { issuer: { ticker: 'HGLG11', name: 'X', cnpj: A }, status: 'conferir' }, new Map())
+    expect(c[2]).toMatchObject({ valor: A, conferir: true })
+    expect(c[3].valor).toContain('[razão social não cadastrada]')
+    expect(c[3].conferir).toBe(true)
+  })
+  it('ETF: código 07-06 não confirmado vem com "conferir"; FII não', () => {
+    const emissor = { issuer: { ticker: 'BOVA11', name: 'X', cnpj: A }, status: 'ok' as const }
+    expect(camposDoItem({ ...fii, assetType: 'ETF' }, 2025, emissor, new Map())[1]).toMatchObject({ campo: 'Código', valor: expect.stringContaining('06'), conferir: true })
+    expect(camposDoItem(fii, 2025, emissor, new Map())[1].conferir).toBeUndefined()
+  })
+  it('rendimento sem CNPJ confirmado mostra o sugerido com "conferir"', () => {
+    const r = { linha: '99' as const, payerKey: 'TRXF11', name: null, cnpj: null, tickers: ['TRXF11'], cents: 123456 }
+    const c = camposDoRendimento(r, { ticker: 'TRXF11', name: 'TRX', cnpj: A })
+    expect(c.map(x => [x.campo, x.valor])).toEqual([['Tipo de rendimento', '99 – Outros (rendimentos de FII)'], ['CNPJ da fonte pagadora', A], ['Nome da fonte pagadora', 'TRX'], ['Valor', '1.234,56']])
+    expect(c[1].conferir).toBe(true)
+    expect(c[2].conferir).toBe(true) // nome veio da lista, como o CNPJ
+    const ok = camposDoRendimento({ ...r, name: 'TRX', cnpj: A })
+    expect(ok.map(x => x.valor).slice(1, 3)).toEqual([A, 'TRX'])
+    expect(ok.some(x => x.conferir)).toBe(false)
+    const rf = camposDoRendimento({ ...r, name: 'Tesouro Direto', cnpj: null })
+    expect(rf[2].conferir).toBeUndefined() // nome do próprio relatório, sem CNPJ: não é "não confirmado"
+  })
+  it('item só fica pronto com todo campo copiado; campo vazio (sem CNPJ) nunca conta como feito', () => {
+    const campos = [{ campo: 'Grupo', valor: '07', ondeColar: '' }, { campo: 'CNPJ', valor: '', ondeColar: '' }]
+    expect(itemFeito('b|X', campos, new Set(['b|X|Grupo']))).toBe(false)
+    expect(itemFeito('b|X', campos.slice(0, 1), new Set(['b|X|Grupo']))).toBe(true)
+    expect(itemFeito('b|X', campos.slice(0, 1), new Set(['b|Y|Grupo']))).toBe(false)
+    expect(itemFeito('b|X', [{ ...campos[0], conferir: true }], new Set(['b|X|Grupo']))).toBe(false)
   })
 })
