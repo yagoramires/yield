@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useData } from '../state/DataProvider'
 import { AporteTab } from './aportar/AporteTab'
 import { MetasTab } from './aportar/MetasTab'
+import { PerguntasTab } from './aportar/PerguntasTab'
 import { carteiraClasses } from './carteira/build'
 
 export function Aportar({ onOpenCarteira }: { onOpenCarteira(ticker?: string): void }) {
@@ -37,7 +38,7 @@ export function Aportar({ onOpenCarteira }: { onOpenCarteira(ticker?: string): v
         </TabsList>
         <TabsContent value="aporte"><AporteTab onOpenCarteira={onOpenCarteira} onOpenMetas={() => setTab('metas')} /></TabsContent>
         <TabsContent value="metas"><MetasTab /></TabsContent>
-        <TabsContent value="perguntas"><p className="text-sm text-muted-foreground">Em breve.</p></TabsContent>
+        <TabsContent value="perguntas"><PerguntasTab /></TabsContent>
       </Tabs>
     </>
   )

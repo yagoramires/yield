@@ -1,7 +1,7 @@
 import { PERFIS } from '../../domain/perfis'
 import { PERGUNTAS_PADRAO } from '../../domain/diagrama'
 import type { Portfolio } from '../../domain/portfolio'
-import { avisosPerfil, lerMetas, notasDaCarteira, validarAporte } from './build'
+import { avisosPerfil, lerMetas, notasDaCarteira, novaPerguntaId, validarAporte, validarPergunta } from './build'
 
 test('avisosPerfil: meta sem posição e posição sem meta', () => {
   expect(avisosPerfil(PERFIS[2].metas, ['Ação', 'FII', 'ETF', 'renda_fixa'])).toEqual({ semPosicao: ['exterior', 'cripto'], semMeta: ['ETF'] })
@@ -41,4 +41,24 @@ test('lerMetas: tolerância de 0,01 na soma', () => {
   expect(aviso('50', '50,01', '')).toBe(false)
   expect(aviso('50', '49,98', '')).toBe(true)
   expect(aviso('50', '50,02', '')).toBe(true)
+})
+
+test('validarPergunta apara os espaços das pontas', () => {
+  expect(validarPergunta({ criterio: '  Dívida ', texto: ' É baixa?\n' })).toEqual({ criterio: 'Dívida', texto: 'É baixa?' })
+})
+
+test('validarPergunta recusa vazio e critério com mais de 24 caracteres', () => {
+  expect(() => validarPergunta({ criterio: '  ', texto: 'x' })).toThrow('critério')
+  expect(() => validarPergunta({ criterio: 'x', texto: ' \n' })).toThrow('pergunta')
+  expect(() => validarPergunta({ criterio: 'a'.repeat(25), texto: 'x' })).toThrow('24')
+  expect(validarPergunta({ criterio: ` ${'a'.repeat(24)} `, texto: 'x' }).criterio).toHaveLength(24)
+})
+
+test('novaPerguntaId segue <modelo>-<n> e não repete, nem o id de uma pergunta removida', () => {
+  vi.useFakeTimers({ now: 1000 })
+  const existentes = [{ id: 'fii-1000', criterio: 'a', texto: 'a' }, { id: 'fii-1001', criterio: 'b', texto: 'b' }]
+  expect(novaPerguntaId('fii', existentes)).toBe('fii-1002')
+  vi.setSystemTime(2000)
+  expect(novaPerguntaId('fii', [])).toBe('fii-2000')
+  vi.useRealTimers()
 })

@@ -1,4 +1,4 @@
-import { modeloDe, notaDe, respostasDoTicker } from '../../domain/diagrama'
+import { modeloDe, notaDe, respostasDoTicker, type Modelo, type Pergunta } from '../../domain/diagrama'
 import type { Portfolio } from '../../domain/portfolio'
 import type { Cents } from '../../domain/types'
 import type { Dataset } from '../../db/repo'
@@ -15,6 +15,21 @@ export function notasDaCarteira(p: Portfolio, d: Pick<Dataset, 'perguntas' | 're
 
 export function validarAporte(texto: string): Cents {
   return parseMoney(texto.replace('R$', '').trim(), 'Aporte')
+}
+
+export function validarPergunta(i: { criterio: string; texto: string }): { criterio: string; texto: string } {
+  const criterio = i.criterio.trim(), texto = i.texto.trim()
+  if (!criterio) throw new Error('Informe o critério.')
+  if (criterio.length > 24) throw new Error('O critério tem no máximo 24 caracteres.')
+  if (!texto) throw new Error('Escreva a pergunta.')
+  return { criterio, texto }
+}
+
+export function novaPerguntaId(modelo: Modelo, existentes: Pergunta[]): string {
+  // Parte do relógio: id de pergunta removida não volta, senão a nova herdaria as respostas dela.
+  let n = Date.now()
+  while (existentes.some(q => q.id === `${modelo}-${n}`)) n++
+  return `${modelo}-${n}`
 }
 
 /** Lê os campos de % das metas. Campo vazio é classe sem meta; 0 ou fora de 0..100 não vira meta. */
