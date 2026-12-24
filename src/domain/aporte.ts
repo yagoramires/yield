@@ -61,10 +61,14 @@ export function sugerirAporte(p: Portfolio, metas: Partial<Record<ClassKey, numb
   const bolsa = carteiraItems(p, []).flatMap(i => (i.kind === 'bolsa' ? [i] : []))
   const atual = new Map(carteiraClasses(p).map(c => [c.key, c.valueCents]))
   const porCusto = new Set<ClassKey>()
-  for (const { cls, row } of bolsa) {
-    if (row.valueCents !== null) continue
+  const semCotacao = [
+    ...bolsa.map(i => ({ cls: i.cls, valueCents: i.row.valueCents, costCents: i.row.costCents })),
+    ...p.crypto.map(c => ({ cls: 'cripto' as const, ...c })),
+    ...p.manual.map(m => ({ cls: m.assetClass, ...m })),
+  ].filter(i => i.valueCents === null)
+  for (const { cls, costCents } of semCotacao) {
     porCusto.add(cls)
-    atual.set(cls, atual.get(cls)! + row.costCents)
+    atual.set(cls, atual.get(cls)! + (costCents ?? 0))
   }
 
   const keys = new Set([...atual.keys(), ...(Object.keys(metas) as ClassKey[]).filter(k => metas[k]! > 0)])

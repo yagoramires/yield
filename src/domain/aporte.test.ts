@@ -67,6 +67,14 @@ describe('sugerirAporte', () => {
     const s = run(P([row('AAAA3', 'Ação', null, 0, 50000)]), { Ação: 100 }, 100)
     expect(classe(s, 'Ação')).toMatchObject({ atualCents: 50000, porCusto: true, pctAtual: 1 })
   })
+  it('cripto e manual sem cotação também entram pelo custo', () => {
+    const s = run(P([], {
+      crypto: [{ asset: 'BTC', qty: 1, valueCents: null, costCents: 3000 }, { asset: 'ETH', qty: 1, valueCents: null, costCents: null }],
+      manual: [{ id: 'd', name: 'Dólar', assetClass: 'dolar', valueCents: null, costCents: 1000, usdCents: null, usdCostCents: null }],
+    }), { cripto: 100 }, 100)
+    expect(classe(s, 'cripto')).toMatchObject({ atualCents: 3000, porCusto: true })
+    expect(classe(s, 'dolar')).toMatchObject({ atualCents: 1000, porCusto: true })
+  })
   it('nível 2 sem nenhuma nota: pesos iguais entre os ativos com cotação', () => {
     const s = run(P([row('A11', 'FII', 100), row('B11', 'FII', 100), row('C11', 'FII', null)]), { FII: 100 }, 1000)
     expect(classe(s, 'FII').ativos.map(a => [a.ticker, a.valorCents, a.elegivel])).toEqual([['A11', 500, 'ok'], ['B11', 500, 'ok'], ['C11', 0, 'sem_cotacao']])
@@ -76,9 +84,9 @@ describe('sugerirAporte', () => {
     expect(classe(s, 'ETF').ativos.map(a => a.valorCents)).toEqual([50, 50])
   })
   it('nível 2 com nota: só nota > 0 recebe, os outros ficam fora do total', () => {
-    const rows = [row('A', 'Ação', 100), row('B', 'Ação', 100), row('C', 'Ação', 100, 50), row('D', 'Ação', 100, 50)]
+    const rows = [row('A', 'Ação', 100, 3), row('B', 'Ação', 100), row('C', 'Ação', 100, 50), row('D', 'Ação', 100, 50)]
     const s = run(P(rows), { Ação: 100 }, 400, [['A', 3], ['B', 1], ['C', null], ['D', -2]])
-    expect(classe(s, 'Ação').ativos.map(a => [a.valorCents, a.elegivel])).toEqual([[300, 'ok'], [100, 'ok'], [0, 'sem_nota'], [0, 'nota_baixa']])
+    expect(classe(s, 'Ação').ativos.map(a => [a.valorCents, a.elegivel])).toEqual([[225, 'ok'], [175, 'ok'], [0, 'sem_nota'], [0, 'nota_baixa']])
   })
   it.each([
     ['sem cotação', null, []],
