@@ -1,11 +1,11 @@
-import type { Broker, Issuer, RfMove, RfPosition } from './records'
-import { CNPJ_CONHECIDOS } from './cnpjConhecidos'
-import { normalizeBroker } from './ledger'
-import { editCents } from './money'
-import { replay } from './ledger'
-import { nameOf, rfInstitution, rfOpenByKey } from './rendaFixa'
-import type { TaxMonth } from './tax'
-import type { AssetType, Cents, CorporateEvent, DarfPayment, Dividend, Month, Trade } from './types'
+import type { Broker, Issuer, RfMove, RfPosition } from './records.ts'
+import { CNPJ_CONHECIDOS } from './cnpjConhecidos.ts'
+import { normalizeBroker } from './ledger.ts'
+import { editCents } from './money.ts'
+import { replay } from './ledger.ts'
+import { nameOf, rfInstitution, rfOpenByKey } from './rendaFixa.ts'
+import type { TaxMonth } from './tax.ts'
+import type { AssetType, Cents, CorporateEvent, DarfPayment, Dividend, Month, Trade } from './types.ts'
 
 /**
  * "11222333000181" ou "11.222.333/0001-81" → "11.222.333/0001-81". Aceita o CNPJ alfanumérico (IN RFB 2.229/2024):

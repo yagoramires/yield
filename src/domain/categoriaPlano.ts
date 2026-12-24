@@ -1,4 +1,4 @@
-import type { Category } from './records'
+import type { Category } from './records.ts'
 
 /** Como a categoria entra no plano do mês (coluna `categories.plan_kind`; NULL = inferir). */
 export type PlanKind = 'fixo' | 'variavel' | 'guardado' | 'fora'

@@ -20,11 +20,12 @@ jobs:
         with:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
-      # shell padrão (pwsh): o build do OpenSSL acha o Strawberry Perl, não o Perl do Git Bash
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
         with:
           # build de teste: sem os arquivos do updater, que pedem a chave privada (só o Release assina)
           args: --config '{"bundle":{"createUpdaterArtifacts":false}}'

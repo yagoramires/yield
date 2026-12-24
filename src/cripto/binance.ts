@@ -1,5 +1,3 @@
-import type { Swap } from './aportado'
-
 export const BINANCE_BASE = 'https://api.binance.com'
 const ACCOUNT = '/api/v3/account'
 const EARN = ['/sapi/v1/simple-earn/flexible/position', '/sapi/v1/simple-earn/locked/position']
@@ -8,19 +6,22 @@ const CONVERT = '/sapi/v1/convert/tradeFlow'
 const TRADES = '/api/v3/myTrades'
 const ALLOWED = new Set([ACCOUNT, ...EARN, FIAT, CONVERT, TRADES].map(p => `GET ${p}`))
 
+/** Uma troca do histórico: recebeu `getQty` de `get` pagando `payQty` de `pay` (comprar BTC com real: get BTC, pay BRL). */
+export interface Swap { time: number; get: string; getQty: number; pay: string; payQty: number }
+
 export class BinanceError extends Error {
   constructor(message: string, public kind: 'chave' | 'rede' | 'resposta') { super(message); this.name = 'BinanceError' }
 }
 
-// Única porta de saída: o Yield só lê saldos da Binance. Lança antes de qualquer fetch.
+// Única porta de saída: o yield só lê saldos da Binance. Lança antes de qualquer fetch.
 export function binanceRequest(method: string, url: string): URL {
   let u: URL
-  try { u = new URL(url, BINANCE_BASE) } catch { throw new BinanceError('Chamada não permitida: o Yield só lê dados da Binance', 'resposta') }
-  if (u.origin !== BINANCE_BASE || !ALLOWED.has(`${method} ${u.pathname}`)) throw new BinanceError('Chamada não permitida: o Yield só lê dados da Binance', 'resposta')
+  try { u = new URL(url, BINANCE_BASE) } catch { throw new BinanceError('Chamada não permitida: o yield só lê dados da Binance', 'resposta') }
+  if (u.origin !== BINANCE_BASE || !ALLOWED.has(`${method} ${u.pathname}`)) throw new BinanceError('Chamada não permitida: o yield só lê dados da Binance', 'resposta')
   return u
 }
 
-/** GET da URL (sem assinatura) assinado no Rust com a chave salva (comando `binance_get`): a secret não chega ao JavaScript. */
+/** GET da URL (sem assinatura), assinado na Edge Function `binance` com a chave do dono no Vault: a secret não chega ao navegador. */
 export type BinanceSend = (url: string) => Promise<Response>
 
 async function signedGet(path: string, send: BinanceSend, now: () => number, params = ''): Promise<Response> {

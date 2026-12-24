@@ -1,20 +1,20 @@
-import { Download, LayoutList, Link2, Moon, RefreshCw, Search, ShieldCheck, Smartphone, TrendingUp, Upload, User, Wallet, type LucideIcon } from 'lucide-react'
+import { Database, LayoutList, Link2, LogOut, Moon, RefreshCw, Search, ShieldCheck, TrendingUp, Upload, User, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useData } from '../state/DataProvider'
 import { refreshLine } from './configuracoes/build'
-import { Backup } from './configuracoes/Backup'
-import { AtualizacaoCard } from '../ui/Atualizacao'
+import { AtualizacaoCard, isDesktop } from '../ui/Atualizacao'
+import { useSession } from '../cloud/session'
+import { supabase } from '../cloud/supabase'
+import { Acompanhamento } from './configuracoes/Acompanhamento'
+import { MeusDados } from './configuracoes/MeusDados'
 import { FontesRenda, ImportarOrcamento } from './configuracoes/OrcamentoConfig'
 import { Contas, OpenFinance } from './configuracoes/OpenFinance'
 import { Binance } from './configuracoes/Binance'
 import { Modulos } from './configuracoes/Modulos'
 import { Aparencia } from './configuracoes/Aparencia'
 import { Perfil } from './configuracoes/Perfil'
-import { Celular } from './configuracoes/Celular'
-import { IS_PHONE } from '../phone/phone'
 import { useB3Import } from './configuracoes/useB3Import'
 import { filterSections, savedSection, saveSection, SECTIONS, type SectionId } from './configuracoes/secoes'
-import { useProfiles } from '../profiles/Gate'
 import { useModules } from '../ui/prefs'
 import { ROUTES } from '../ui/routes'
 import { plural } from '../domain/text'
@@ -56,12 +56,15 @@ function Cotacoes() {
 }
 
 const Privacidade = () => (
-  <p className="text-xs text-muted-foreground">Tudo fica neste computador. O app só fala com o Yahoo Finance (cotações), o Banco Central em api.bcb.gov.br (CDI), a Pluggy em api.pluggy.ai (leitura dos seus bancos), a Binance em api.binance.com (saldos de cripto) e o GitHub (atualizações do app).</p>
+  <div className="flex flex-col gap-2 text-xs text-muted-foreground">
+    <p>Tudo é guardado na sua conta do yield (Supabase, em São Paulo). A leitura dos bancos (Pluggy), da Binance e das cotações (Yahoo Finance, Banco Central) é feita pelo servidor, não por este aparelho.</p>
+    <p>Se você tem um gestor, ele vê e edita os seus dados. Em Meus dados você baixa uma cópia de tudo ou apaga a conta.</p>
+  </div>
 )
 
 const ICON: Record<SectionId, LucideIcon> = {
-  perfil: User, aparencia: Moon, abas: LayoutList, contas: Link2, importar: Upload, renda: Wallet,
-  cotacoes: TrendingUp, celular: Smartphone, backup: Download, atualizacoes: RefreshCw, privacidade: ShieldCheck,
+  perfil: User, conta: LogOut, acompanhamento: Users, meusdados: Database, aparencia: Moon, abas: LayoutList, contas: Link2, importar: Upload, renda: Wallet,
+  cotacoes: TrendingUp, atualizacoes: RefreshCw, privacidade: ShieldCheck,
 }
 const GROUPS = [...new Set(SECTIONS.map(s => s.group))]
 
@@ -70,7 +73,7 @@ export function Configuracoes({ at }: { at?: SectionId }) {
   const [open, setOpen] = useState<SectionId | null>(() => { if (at) saveSection(at); return at ?? savedSection() })
   const [query, setQuery] = useState('')
   const { data, gastos, binance, orcamento } = useData()
-  const { profile, hasPin } = useProfiles()
+  const session = useSession()
   const modules = useModules()
 
   useEffect(() => { if (at) document.getElementById(`cfg-${at}`)?.scrollIntoView({ block: 'start' }) }, [at])
@@ -81,7 +84,11 @@ export function Configuracoes({ at }: { at?: SectionId }) {
   const contasErro = Boolean(gastos.lastSyncResult?.errors.length || binance.error)
 
   const row: Record<SectionId, { sub: ReactNode; action?: string; right?: ReactNode; badge?: ReactNode; body?: () => ReactNode }> = {
-    perfil: { sub: `${profile.name} · ${hasPin ? 'PIN pedido ao abrir' : 'sem PIN'}`, action: 'Editar', body: () => <Perfil /> },
+    perfil: { sub: 'refazer o setup inicial ou rever o tour', action: 'Abrir', body: () => <Perfil /> },
+    // sair apaga a sessão guardada; o useSession do main.tsx volta para o Login
+    conta: { sub: session ? `conectado como ${session.name}` : 'sua conta no yield', right: <Button size="sm" variant="outline" onClick={() => void supabase.auth.signOut()}>Sair</Button> },
+    acompanhamento: { sub: 'gestor que acompanha você, ou quem você acompanha', action: 'Abrir', body: () => <Acompanhamento /> },
+    meusdados: { sub: 'baixar uma cópia de tudo ou apagar a conta', action: 'Abrir', body: () => <MeusDados /> },
     aparencia: { sub: 'tema do app', right: <Aparencia /> },
     abas: { sub: `${tabs.filter(t => modules.enabled(t.module)).length} de ${tabs.length} abas aparecem no menu`, action: 'Escolher', body: () => <Modulos /> },
     contas: {
@@ -92,17 +99,15 @@ export function Configuracoes({ at }: { at?: SectionId }) {
     importar: { sub: 'B3 (.xlsx da Área do Investidor) e orçamento (CSV)', action: 'Importar', body: () => <><ImportarB3 /><ImportarOrcamento /></> },
     renda: { sub: orcamento.data.sources.length ? plural(orcamento.data.sources.length, 'fonte de renda', 'fontes de renda') : 'nenhuma fonte de renda ainda', action: 'Editar', body: () => <FontesRenda /> },
     cotacoes: { sub: 'bolsa, cripto e dólar a cada 15 min', action: 'Ver', body: () => <Cotacoes /> },
-    celular: { sub: IS_PHONE ? 'pareado pelo Yield do computador' : 'abrir o Yield no celular', action: IS_PHONE ? 'Ver' : 'Parear', body: () => IS_PHONE ? <p className="text-sm text-muted-foreground">Os celulares são pareados e esquecidos pelo Yield do computador.</p> : <Celular /> },
-    backup: { sub: 'exportar e restaurar um arquivo .yield', action: 'Abrir', body: () => <Backup /> },
     atualizacoes: { sub: 'versão nova do app pelo GitHub', action: 'Ver', body: () => <AtualizacaoCard /> },
-    privacidade: { sub: 'o que sai deste computador', action: 'Ver', body: () => <Privacidade /> },
+    privacidade: { sub: 'onde ficam os seus dados', action: 'Ver', body: () => <Privacidade /> },
   }
 
-  const shown = filterSections(query)
+  const shown = filterSections(query).filter(s => isDesktop || s.id !== 'atualizacoes') // na web o deploy já atualiza
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Configurações" subtitle="perfil, dados conectados e o app" className="mb-0" actions={
+      <PageHeader title="Configurações" subtitle="conta, dados conectados e o app" className="mb-0" actions={
         <div className="relative flex w-full sm:w-56">
           <Search size={14} aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-8 pl-7 text-sm" type="search" placeholder="Buscar ajuste…" aria-label="Buscar ajuste" value={query}

@@ -1,4 +1,4 @@
-import type { AssetType, CorporateEvent, Position, Sale, Trade, Warning } from './types'
+import type { AssetType, CorporateEvent, Position, Sale, Trade, Warning } from './types.ts'
 
 export function normalizeTicker(t: string): string {
   const s = t.trim().toUpperCase()

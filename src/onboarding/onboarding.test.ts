@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { disabledFrom } from './Wizard'
-import { isFreshInstall } from './state'
+import { migrateOnboarding } from './state'
 import { tipPosition, union } from './Tour'
 
-const storage = (keys: string[]) => ({ length: keys.length, key: (i: number) => keys[i] ?? null })
+const mem = (init: Record<string, string> = {}) => {
+  const m = new Map(Object.entries(init))
+  return { get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } as unknown as Storage
+}
 
-describe('isFreshInstall', () => {
-  it('sem nenhuma preferência do app: instalação nova', () => {
-    expect(isFreshInstall(storage([]))).toBe(true)
-    expect(isFreshInstall(storage(['outro.app']))).toBe(true)
+describe('migrateOnboarding', () => {
+  it('valor antigo vai para a primeira conta; a segunda começa no setup', () => {
+    const s = mem({ 'yield.setup': '2', 'yield.tour': 'pendente', 'yield.route': 'inicio' })
+    migrateOnboarding(s, 'a')
+    expect(s.getItem('yield.setup@a')).toBe('2'); expect(s.getItem('yield.tour@a')).toBe('pendente'); expect(s.getItem('yield.setup')).toBeNull()
+    migrateOnboarding(s, 'b')
+    expect(s.getItem('yield.setup@b')).toBe('0'); expect(s.getItem('yield.tour@b')).toBeNull()
   })
-  it('quem já usava tem ao menos a última tela', () => {
-    expect(isFreshInstall(storage(['yield.route']))).toBe(false)
+  it('quem já usava sem setup guardado não vê o wizard; aparelho novo vê', () => {
+    const old = mem({ 'yield.route': 'inicio' }); migrateOnboarding(old, 'a'); expect(old.getItem('yield.setup@a')).toBe('done')
+    const fresh = mem(); migrateOnboarding(fresh, 'a'); expect(fresh.getItem('yield.setup@a')).toBe('0')
   })
 })
 
@@ -42,5 +49,16 @@ describe('disabledFrom', () => {
   it('desliga o que não foi marcado', () => {
     expect(disabledFrom(['gastos'])).toEqual(['orcamento', 'investimentos', 'bens'])
     expect(disabledFrom(['gastos', 'orcamento', 'investimentos', 'bens'])).toEqual([])
+  })
+})
+
+describe('migrateOnboarding com marca do servidor', () => {
+  it('conta que já fez o setup em outro aparelho não vê o wizard de novo', () => {
+    const s = new Map<string, string>()
+    const st = { get length() { return s.size }, key: (i: number) => [...s.keys()][i] ?? null, getItem: (k: string) => s.get(k) ?? null, setItem: (k: string, v: string) => { s.set(k, v) }, removeItem: (k: string) => { s.delete(k) }, clear: () => s.clear() } as Storage
+    migrateOnboarding(st, 'a', true)
+    expect(st.getItem('yield.setup@a')).toBe('done')
+    migrateOnboarding(st, 'b')
+    expect(st.getItem('yield.setup@b')).toBe('0')
   })
 })

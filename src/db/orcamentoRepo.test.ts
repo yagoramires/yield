@@ -1,11 +1,12 @@
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, test } from 'vitest'
-import { createTestDb, tmpPath, type Db } from './testDb'
+import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
+import { deleteCategory, loadGastos, saveCategory, setCategoryPlanKind } from './gastosRepo'
 import { DEFAULT_PJ, FIXAS_PADRAO, addLines, deleteOverride, loadPlano, resetPlano, saveOverride, saveTarget, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource } from './orcamentoRepo'
 
 let db: Db
-beforeEach(() => { db = createTestDb() })
+beforeEach(async () => { db = await createTestDb() })
 
 const linha = (name: string, extra = {}) => ({ kind: 'saida' as const, name, amountCents: 1000, recurring: true, position: 0, categoryId: null, installmentCurrent: null, installmentTotal: null, sourceId: null, grupo: null, sourceKey: null, ...extra })
 const fonte = (name: string, extra = {}) => ({ name, kind: 'pj' as const, grossCents: 1_000_000, ...DEFAULT_PJ, netCents: null, dependents: 0, sourceKey: null, ...extra })
@@ -99,13 +100,14 @@ describe('migração', () => {
   test('banco v12 recebe a 013: fonte PJ igual, DAS zerado, vínculo das linhas mantido e MEI aceito', async () => {
     const path = tmpPath('v12.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.exec(`INSERT INTO income_sources (id, name, kind, gross_cents, pro_labore_pct, irpj_pct, inss_pct, contabilidade_cents, outros_cents, net_cents, source_key, dependents)
       VALUES ('s1', 'Empresa Exemplo', 'pj', 1000000, 28, 6, 11, 30000, 0, NULL, 'k1', 0);
       INSERT INTO budget_months VALUES ('2026-01');
       INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, source_id) VALUES ('l1', '2026-01', 'entrada', 'Salário', 879200, 1, 0, 's1')`)
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
     const o = await loadOrcamento(migrado)
     expect(o.lines[0].sourceId).toBe('s1')
     expect(o.sources[0]).toEqual({ id: 's1', name: 'Empresa Exemplo', kind: 'pj', grossCents: 1000000, proLaborePct: 28, irpjPct: 6, inssPct: 11, contabilidadeCents: 30000, outrosCents: 0, dasCents: 0, netCents: null, sourceKey: 'k1', dependents: 0 })
@@ -115,13 +117,14 @@ describe('migração', () => {
   test('banco v6 recebe a 007: aceita CLT e as linhas continuam ligadas às fontes', async () => {
     const path = tmpPath('v6.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.exec(`INSERT INTO income_sources (id, name, kind, gross_cents, pro_labore_pct, irpj_pct, inss_pct, contabilidade_cents, outros_cents, net_cents, source_key)
       VALUES ('s1', 'Empresa Exemplo', 'pj', 1000000, 28, 6, 11, 0, 0, NULL, NULL);
       INSERT INTO budget_months VALUES ('2026-01');
       INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, source_id) VALUES ('l1', '2026-01', 'entrada', 'Salário', 900000, 1, 0, 's1')`)
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
     const o = await loadOrcamento(migrado)
     expect(o.lines[0].sourceId).toBe('s1')
     expect(o.sources[0]).toMatchObject({ id: 's1', kind: 'pj', grossCents: 1000000, dependents: 0 })
@@ -131,27 +134,29 @@ describe('migração', () => {
   test('banco v3 recebe a 004 e leva a pj_gross_cents embora', async () => {
     const path = tmpPath('v3.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.exec("INSERT INTO meta (key, value) VALUES ('orcamento.pj', '{}'); INSERT INTO budget_months VALUES ('2026-01'); INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, pj_gross_cents) VALUES ('l', '2026-01', 'entrada', 'R', 99, 1, 0, 5)")
     d.close()
-    const migrado = createTestDb(path)
-    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('23')
+    const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
+    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
     expect(await migrado.select("SELECT 1 FROM meta WHERE key = 'orcamento.pj'")).toEqual([])
     expect((await loadOrcamento(migrado)).lines[0]).toMatchObject({ amountCents: 99, sourceId: null })
   })
   test('banco v2 recebe a 003 e a 004 no createTestDb', async () => {
     const path = tmpPath('v2.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.close()
-    const migrado = createTestDb(path)
-    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('23')
+    const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
+    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
     expect((await loadOrcamento(migrado)).months).toEqual([])
   })
   test('014 e 015: saída antiga ganha bloco pelo palpite (um teto por categoria; fatura e moradia são fixo), teto e meta viram metas; entrada fica sem; grupo novo é gravado e lido', async () => {
     const path = tmpPath('v13.db')
     const d = new DatabaseSync(path)
-    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql', '013_fonte_mei.sql']) d.exec(readFileSync(new URL(`../../src-tauri/migrations/${f}`, import.meta.url), 'utf8'))
+    for (const f of ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql', '013_fonte_mei.sql']) d.exec(readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
     d.exec(`INSERT INTO budget_months VALUES ('2026-01'), ('2026-02'), ('2026-03');
       INSERT INTO accounts (id, source, external_id, institution, name, kind) VALUES ('c1', 'arquivo', 'x', 'Banco Laranja', 'Conta', 'conta');
       INSERT INTO transactions (id, account_id, date, description, amount_cents, pending, fingerprint, source_key) VALUES ('t1', 'c1', '2026-01-05', 'LOJA', -100, 0, 'fp', 'sk');
@@ -167,7 +172,8 @@ describe('migração', () => {
       ('t', '2026-01', 'saida', 'Fatura', 1, 1, 7, 'pagamento-de-fatura', NULL, NULL, NULL),
       ('f', '2026-01', 'saida', 'Avulso', 1, 1, 8, NULL, NULL, NULL, NULL)`)
     d.close()
-    const migrado = createTestDb(path)
+    const migrado = await createLegacySqliteDb(path)
+    await migrado.execute('ALTER TABLE budget_lines ADD COLUMN updated_by TEXT') // o legado não tem a coluna da nuvem; o SELECT do repo a lê
     // a 015 leva o teto do mês com lançamento (v) e a meta (m) para budget_goals; sem lançamento (fevereiro) o teto vira custo à mão;
     // nos meses planejados depois, a meta que sumiu fica desligada em vez de voltar
     const o = await loadOrcamento(migrado)
@@ -226,49 +232,50 @@ describe('excluir mês e copiar para mês vazio', () => {
   })
 })
 
-describe('orçamento automático (023)', () => {
-  // o testDb já inclui a 023: grava dados, num banco com dados, e reabre
-  const comAuto = () => {
-    const path = tmpPath('v22.db')
-    createTestDb(path)
-    const d = new DatabaseSync(path)
-    d.exec("INSERT INTO categories (id, name, counts_as_spending, builtin) VALUES ('reserva', 'Reserva', 0, 0)")
-    d.close()
-    return createTestDb(path)
+describe('orçamento automático (migração 20261224000100)', () => {
+  let reserva = ''
+  const comAuto = async () => {
+    const d = await createTestDb()
+    reserva = await saveCategory(d, 'Reserva', false)
+    return d
   }
   const ov = (extra = {}) => ({ key: 'var:mercado', fromMonth: '2026-12', onlyMonth: false, removed: false, amountCents: 100, name: 'Mercado', categoryId: 'mercado', bloco: 'variavel' as const, ...extra })
 
-  test('categorias ganham plan_kind vazio, e a versão vai a 23', async () => {
-    const d = comAuto()
-    expect(await d.select("SELECT plan_kind AS planKind FROM categories WHERE id = 'reserva'")).toEqual([{ planKind: null }])
-    await d.execute("UPDATE categories SET plan_kind = 'guardado' WHERE id = 'reserva'")
-    expect(await d.select("SELECT plan_kind AS planKind FROM categories WHERE id = 'reserva'")).toEqual([{ planKind: 'guardado' }])
-    expect(await d.select("SELECT value FROM meta WHERE key = 'schema_version'")).toEqual([{ value: '23' }])
+  test('categorias ganham plan_kind vazio e gravável', async () => {
+    const d = await comAuto()
+    expect(await d.select(`SELECT plan_kind AS "planKind" FROM categories WHERE id = ?`, [reserva])).toEqual([{ planKind: null }])
+    await setCategoryPlanKind(d, reserva, 'guardado')
+    expect((await loadGastos(d)).categories.find(c => c.id === reserva)?.planKind).toBe('guardado')
   })
 
   test('ajuste valendo apaga os valendo depois dele; "só este mês" convive', async () => {
-    const d = comAuto()
+    const d = await comAuto()
     await saveOverride(d, ov({ fromMonth: '2027-02', amountCents: 300 }))
     await saveOverride(d, ov({ fromMonth: '2027-01', onlyMonth: true, amountCents: 200 }))
     await saveOverride(d, ov({ amountCents: 100 }))
-    expect((await loadPlano(d)).overrides.map(o => [o.fromMonth, o.onlyMonth, o.amountCents])).toEqual([['2026-12', false, 100], ['2027-01', true, 200]])
+    await saveOverride(d, ov({ amountCents: 150 })) // mesma chave: atualiza, não duplica
+    expect((await loadPlano(d)).overrides.map(o => [o.fromMonth, o.onlyMonth, o.amountCents])).toEqual([['2026-12', false, 150], ['2027-01', true, 200]])
     await deleteOverride(d, { key: 'var:mercado', fromMonth: '2027-01', onlyMonth: true })
     expect((await loadPlano(d)).overrides).toHaveLength(1)
   })
 
   test('voltar ao automático apaga do mês em diante e grava o neutro', async () => {
-    const d = comAuto()
+    const d = await comAuto()
     await saveOverride(d, ov({ fromMonth: '2026-10' }))
     await saveOverride(d, ov({ key: 'manual:1', fromMonth: '2026-12', bloco: 'fixo' }))
     await resetPlano(d, { deleteFrom: '2026-12', add: [{ ...ov(), amountCents: null, name: null, categoryId: null, bloco: null }] })
     expect((await loadPlano(d)).overrides.map(o => [o.key, o.fromMonth, o.amountCents])).toEqual([['var:mercado', '2026-10', 100], ['var:mercado', '2026-12', null]])
   })
 
-  test('objetivo guarda e tira o total', async () => {
-    const d = comAuto()
-    await saveTarget(d, 'reserva', 2400000)
-    expect((await loadPlano(d)).targets).toEqual({ reserva: 2400000 })
-    await saveTarget(d, 'reserva', null)
+  test('objetivo guarda e tira o total; some com a categoria', async () => {
+    const d = await comAuto()
+    await saveTarget(d, reserva, 2400000)
+    await saveTarget(d, reserva, 2500000)
+    expect((await loadPlano(d)).targets).toEqual({ [reserva]: 2500000 })
+    await saveTarget(d, reserva, null)
+    expect((await loadPlano(d)).targets).toEqual({})
+    await saveTarget(d, reserva, 100)
+    await deleteCategory(d, reserva, null)
     expect((await loadPlano(d)).targets).toEqual({})
   })
 })

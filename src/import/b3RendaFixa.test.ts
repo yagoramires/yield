@@ -64,7 +64,7 @@ test('data da Posição vem do nome do arquivo ou do dia do import', () => {
 })
 
 test('reimportar não duplica a renda fixa', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   const first = await importB3(db, parseB3(makeB3(MOV)))
   expect(first.rfMoves).toEqual({ inserted: 7, skipped: 0 })
   const again = await importB3(db, parseB3(makeB3(MOV)))
@@ -103,7 +103,7 @@ test('Posição só com renda variável: empresas e fundos com o CNPJ vão para 
 })
 
 test('importar a Posição só preenche o que falta no cadastro: o que foi digitado à mão fica', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await saveIssuer(db, { ticker: 'AAAA3', name: 'Digitada à mão', cnpj: B })
   const p = parseB3(makePosicao(null, null, FUNDOS), 'posicao-2026-10-27.xlsx')
   const r = await importB3(db, p)

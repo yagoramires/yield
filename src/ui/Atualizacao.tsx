@@ -7,6 +7,9 @@ import { errText } from '../domain/text'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
+/** Só o app de mesa se atualiza; na web o updater e o listener do menu nem existem. */
+export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+
 /** Procura versão nova nas Releases do GitHub (assinada; a chave pública está no tauri.conf.json). */
 export function useUpdate(auto: boolean) {
   const [version, setVersion] = useState<string | null>(null)
@@ -47,14 +50,18 @@ export function useUpdate(auto: boolean) {
 
 /** Faixa no topo quando há versão nova; some com "Depois" até o próximo início. Também responde ao menu "Procurar atualizações…". */
 export function UpdateBanner() {
+  return isDesktop ? <Banner /> : null
+}
+
+function Banner() {
   const { update, state, procurar, instalar } = useUpdate(true)
   const [later, setLater] = useState(false)
   const [asked, setAsked] = useState(false)
   const procurarRef = useRef(procurar)
   procurarRef.current = procurar
   useEffect(() => {
-    const off = listen('menu-check-updates', () => { setLater(false); setAsked(true); void procurarRef.current(true) })
-    return () => { void off.then(f => f()).catch(() => {}) }
+    const off = listen('menu-check-updates', () => { setLater(false); setAsked(true); void procurarRef.current(true) }).catch(() => null)
+    return () => { void off.then(f => f?.()) }
   }, [])
   useEffect(() => {
     if (!asked || !state.upToDate) return
@@ -71,7 +78,7 @@ export function UpdateBanner() {
   const installing = state.progress !== undefined
   return (
     <div className={BANNER} role="status">
-      <span><b className="font-semibold text-foreground">Yield {update.version} disponível.</b> {installing ? `Baixando… ${state.progress}%` : 'Atualiza e reinicia em segundos; seus dados ficam.'}</span>
+      <span><b className="font-semibold text-foreground">yield {update.version} disponível.</b> {installing ? `Baixando… ${state.progress}%` : 'Atualiza e reinicia em segundos; seus dados ficam.'}</span>
       {state.error && <span className="text-sav">{state.error}</span>}
       <span className="flex flex-wrap items-center gap-1.5">
         {!installing && <Button size="sm" variant="ghost" onClick={() => setLater(true)}>Depois</Button>}
@@ -81,17 +88,21 @@ export function UpdateBanner() {
   )
 }
 
-const BANNER = 'mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground'
+export const BANNER = 'mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground'
 
 /** Cartão de Configurações: versão atual e busca manual. */
 export function AtualizacaoCard() {
+  return isDesktop ? <UpdateCard /> : null
+}
+
+function UpdateCard() {
   const { version, update, state, procurar, instalar } = useUpdate(false)
   const installing = state.progress !== undefined
   return (
     <Card className="gap-3 p-4">
       <div>
         <h2 className="text-sm font-semibold text-foreground">Atualizações</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Versão {version ?? '…'}. O Yield procura versão nova ao abrir e avisa no topo.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Versão {version ?? '…'}. O yield procura versão nova ao abrir e avisa no topo.</p>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {update

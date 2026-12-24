@@ -8,7 +8,6 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { saveCategory } from '../db/gastosRepo'
 import { PLAN_KINDS, type PlanCategory } from '../domain/categoriaPlano'
 import { fold } from '../domain/gastos'
 import { useData } from '../state/DataProvider'
@@ -21,7 +20,7 @@ import { errText, plural } from '../domain/text'
 const KIND_LABEL = { entrada: 'Entrada', fixo: 'fixo', variavel: 'variável', guardado: 'Guardado', fora: 'Fora do plano' } as const
 
 export function Categorias(_: { onOpenLancamentos(): void }) {
-  const { db, reload, gastos: { data, categorize: cat } } = useData()
+  const { api, reload, gastos: { data, categorize: cat } } = useData()
   const { kindOf } = useCats()
   const [selected, setSelected] = useState<string | null>(null)
   const [q, setQ] = useState('')
@@ -50,7 +49,7 @@ export function Categorias(_: { onOpenLancamentos(): void }) {
   }
   const create = async () => {
     try {
-      const id = await saveCategory(db, validateCategoryName(creating ?? '', data.categories), true)
+      const id = await api.gastosRepo.saveCategory(validateCategoryName(creating ?? '', data.categories), true)
       await reload(); setCreating(null); setError(null); setSelected(id)
     } catch (e) { setError(`Não foi possível criar a categoria: ${errText(e)}`) }
   }

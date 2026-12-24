@@ -1,9 +1,9 @@
-import type { BudgetLine, Category, IncomeSource, Txn } from './records'
-import { fold } from './gastos'
-import { addMonths, monthOf } from './money'
-import { blocoOf, copyLines, withSources } from './orcamento'
-import type { Suggestion } from './sugestoes'
-import type { Cents, ISODate, Month } from './types'
+import type { BudgetLine, Category, IncomeSource, Txn } from './records.ts'
+import { fold } from './gastos.ts'
+import { addMonths, monthOf } from './money.ts'
+import { blocoOf, copyLines, withSources } from './orcamento.ts'
+import type { Suggestion } from './sugestoes.ts'
+import type { Cents, ISODate, Month } from './types.ts'
 
 // Orçamento automático: o plano do mês se monta sozinho (fixos que se repetem, parcelas, fontes de renda, assinaturas, média de 3 meses
 // das categorias variáveis e do guardado) e a pessoa só ajusta. Ajuste vale do mês dele em diante, ou só nele; meses passados não mudam.

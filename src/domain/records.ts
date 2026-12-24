@@ -1,15 +1,15 @@
-import type { Cents, ISODate, Month } from './types'
+import type { Cents, ISODate, Month } from './types.ts'
 
 // registros que o banco guarda e o domínio calcula; os repositórios (db/) só os leem e gravam
 export type AccountKind = 'conta' | 'cartao'
 export interface Account { id: string; source: 'pluggy' | 'arquivo'; externalId: string; institution: string; name: string; kind: AccountKind; number: string | null; itemId: string | null; lastSyncAt: string | null; balanceCents?: Cents | null /* da Pluggy: saldo da conta ou fatura do cartão */; balanceAt?: string | null }
-export interface Txn { id: string; accountId: string; date: ISODate; description: string; amountCents: Cents; pending: boolean; installment: string | null /* '3/10' */; operationType: string | null; fingerprint: string; sourceKey: string; pluggyCategory?: string | null /* em inglês, só da Pluggy */ }
+export interface Txn { id: string; accountId: string; date: ISODate; description: string; amountCents: Cents; pending: boolean; installment: string | null /* '3/10' */; operationType: string | null; fingerprint: string; sourceKey: string; pluggyCategory?: string | null /* em inglês, só da Pluggy */; updatedBy?: string | null /* quem mexeu por último */ }
 export interface Category { id: string; name: string; countsAsSpending: boolean; builtin: boolean; icon: string | null /* nome Lucide */; color: string | null }
-export interface CategoryRule { id: string; pattern: string; categoryId: string }
+export interface CategoryRule { id: string; pattern: string; categoryId: string; updatedBy?: string | null }
 export type LineKind = 'entrada' | 'saida'
 // bloco da saída; parcela é a saída com n/total, qualquer que seja o grupo
 export type Grupo = 'fixo' | 'variavel' | 'meta'
-export interface BudgetLine { id: string; month: Month; kind: LineKind; name: string; amountCents: Cents; recurring: boolean; position: number; categoryId: string | null; installmentCurrent: number | null; installmentTotal: number | null; sourceId: string | null; sourceKey: string | null; grupo: Grupo | null /* só saída */ }
+export interface BudgetLine { id: string; month: Month; kind: LineKind; name: string; amountCents: Cents; recurring: boolean; position: number; categoryId: string | null; installmentCurrent: number | null; installmentTotal: number | null; sourceId: string | null; sourceKey: string | null; grupo: Grupo | null /* só saída */; updatedBy?: string | null }
 // irpjPct: imposto sobre o faturamento (DAS do Simples ou IRPJ); dasCents: DAS fixo do MEI
 export interface PjConfig { proLaborePct: number; irpjPct: number; inssPct: number /* sobre o pró-labore */; contabilidadeCents: Cents; outrosCents: Cents; dasCents: Cents }
 export type SourceKind = 'pj' | 'mei' | 'clt' | 'fixo'

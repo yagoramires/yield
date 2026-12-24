@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { loadAll, replaceBankInvestments } from './repo'
-import { createTestDb, tmpPath, type Db } from './testDb'
+import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
 import {
   deleteAccount, deleteCategory, deletePluggyItem, deleteRule, dismissRuleSuggestion, dismissSubscription, insertTxns, loadGastos,
   replaceWindow, saveCategory, savePluggyItem, saveRule, setLastSync, setOverride, updateCategory, upsertAccount,
@@ -11,7 +11,7 @@ import {
 import { loadOrcamento, saveGoals, saveLine } from './orcamentoRepo'
 
 let db: Db
-beforeEach(() => { db = createTestDb() })
+beforeEach(async () => { db = await createTestDb() })
 
 const conta = { source: 'arquivo' as const, externalId: 'ext-1', institution: 'Banco X', name: 'Corrente', kind: 'conta' as const, number: '123', itemId: null, lastSyncAt: null }
 const tx = (key: string, date: string, extra = {}) => ({ date, description: `Loja ${key}`, amountCents: -1000, pending: false, installment: null, operationType: null, fingerprint: `fp-${key}`, sourceKey: key, ...extra })
@@ -86,6 +86,11 @@ describe('categorias, regras e demais tabelas', () => {
     expect(categories).toHaveLength(17)
     expect(categories.filter(c => !c.countsAsSpending).map(c => c.name).sort()).toEqual(['Investimento', 'Pagamento de fatura', 'Receita', 'Transferência'])
     expect(categories.every(c => c.builtin)).toBe(true)
+  })
+  test('categorias saem na ordem de criação: padrão na ordem do seed, depois as do usuário', async () => {
+    await saveCategory(db, 'Zebra', true); await saveCategory(db, 'Abelha', true)
+    const names = (await loadGastos(db)).categories.map(c => c.name)
+    expect([names.slice(0, 3), names.slice(-2)]).toEqual([['Alimentação', 'Mercado', 'Transporte'], ['Zebra', 'Abelha']])
   })
   test('deleteCategory de builtin lança; custom remove regras e ajustes', async () => {
     await expect(deleteCategory(db, 'lazer', null)).rejects.toThrow('Categoria padrão não pode ser apagada')
@@ -163,14 +168,14 @@ describe('categorias, regras e demais tabelas', () => {
 })
 
 describe('migração', () => {
-  test('banco v1 recebe a 002 no createTestDb', async () => {
+  test('banco v1 recebe a 002 no createLegacySqliteDb', async () => {
     const path = tmpPath('v1.db')
     const d = new DatabaseSync(path)
-    d.exec(readFileSync(new URL('../../src-tauri/migrations/001_init.sql', import.meta.url), 'utf8'))
+    d.exec(readFileSync(new URL('../../scripts/import-local/legacy-sql/001_init.sql', import.meta.url), 'utf8'))
     d.close()
-    const migrado = createTestDb(path)
-    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('23')
-    expect((await loadGastos(migrado)).categories).toHaveLength(17)
+    const migrado = createLegacySqliteDb(path)
+    expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
+    expect(await migrado.select('SELECT count(*) AS n FROM categories')).toEqual([{ n: 17 }])
   })
 })
 
@@ -194,7 +199,7 @@ test('migração 005: categoria da Pluggy é gravada e lida', async () => {
 })
 
 test('remover o banco leva os investimentos lidos dele junto', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await savePluggyItem(db, 'it1', 'Banco Exemplo')
   await replaceBankInvestments(db, 'it1', [{ id: 'i1', itemId: 'it1', name: 'RDB Exemplo', type: 'FIXED_INCOME', subtype: 'RDB', balanceCents: 100, costCents: null, fetchedAt: '2026-10-30T12:00:00Z' }])
   await deletePluggyItem(db, 'it1')
@@ -203,9 +208,6 @@ test('remover o banco leva os investimentos lidos dele junto', async () => {
 
 describe('plano, subcategorias e assinaturas confirmadas', () => {
   test('plan_kind grava e volta ao automático (coluna da migração 023)', async () => {
-    // a 023 é de outro trabalho em paralelo: o teste cria a coluna se a migração ainda não existe
-    const cols = await db.select<{ name: string }>('PRAGMA table_info(categories)')
-    if (!cols.some(c => c.name === 'plan_kind')) await db.execute('ALTER TABLE categories ADD COLUMN plan_kind TEXT')
     await setCategoryPlanKind(db, 'lazer', 'guardado')
     expect((await loadGastos(db)).categories.find(c => c.id === 'lazer')?.planKind).toBe('guardado')
     await setCategoryPlanKind(db, 'lazer', null)

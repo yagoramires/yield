@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { deleteOverride, loadPlano, resetPlano, saveOverride, saveTarget, type PlanoData } from '../db/orcamentoRepo'
+import { type PlanoData } from '../db/orcamentoRepo'
 import type { Category, Txn } from '../domain/records'
 import { addMonths, editCents, monthOf } from '../domain/money'
 import { averageByCategory, catGoal, custos, goalsAt, outrasEntradas } from '../domain/orcamento'
@@ -46,18 +46,18 @@ function Compras({ txns }: { txns: Txn[] }) {
 }
 
 export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onOpenGastos(): void; onOpenSettings(at?: SectionId): void; onOpenImposto?(): void }) {
-  const { db, gastos, orcamento, bens, derived } = useData()
+  const { api, gastos, orcamento, bens, derived } = useData()
   const { data, month, setMonth } = orcamento
   const [plano, setPlano] = useState<PlanoData>({ overrides: [], targets: {} })
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { loadPlano(db).then(setPlano, e => setError(`Não foi possível ler o plano: ${errText(e)}`)) }, [db])
+  useEffect(() => { api.orcamentoRepo.loadPlano().then(setPlano, e => setError(`Não foi possível ler o plano: ${errText(e)}`)) }, [api])
 
   // toda escrita passa por aqui: grava, relê os ajustes e mostra o erro em pt-BR
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(true)
-    try { await fn(); setPlano(await loadPlano(db)); setError(null) } catch (e) { setError(`${what}: ${errText(e)}`) }
+    try { await fn(); setPlano(await api.orcamentoRepo.loadPlano()); setError(null) } catch (e) { setError(`${what}: ${errText(e)}`) }
     setBusy(false)
   }
 
@@ -127,20 +127,20 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
   const restam = month === monthOf(today) ? daysIn(month) - Number(today.slice(8, 10)) : null
 
   // escrita do modo editar: o ajuste vale do mês em diante, ou só nele
-  const change = (it: PlanItem, patch: Patch, onlyMonth: boolean) => void run('Não foi possível salvar o ajuste', () => saveOverride(db, overrideFor(it, month, onlyMonth, patch)))
-  const remove = (it: PlanItem, onlyMonth: boolean) => void run('Não foi possível tirar a linha', () => saveOverride(db, overrideFor(it, month, onlyMonth, { removed: true })))
+  const change = (it: PlanItem, patch: Patch, onlyMonth: boolean) => void run('Não foi possível salvar o ajuste', () => api.orcamentoRepo.saveOverride(overrideFor(it, month, onlyMonth, patch)))
+  const remove = (it: PlanItem, onlyMonth: boolean) => void run('Não foi possível tirar a linha', () => api.orcamentoRepo.saveOverride(overrideFor(it, month, onlyMonth, { removed: true })))
   const move = (it: PlanItem, onlyMonth: boolean) => {
     if (it.since !== month || (it.edited === 'mes') === onlyMonth) return
     void run('Não foi possível mudar o ajuste', async () => {
-      await deleteOverride(db, { key: it.key, fromMonth: month, onlyMonth: !onlyMonth })
-      await saveOverride(db, overrideFor(it, month, onlyMonth))
+      await api.orcamentoRepo.deleteOverride({ key: it.key, fromMonth: month, onlyMonth: !onlyMonth })
+      await api.orcamentoRepo.saveOverride(overrideFor(it, month, onlyMonth))
     })
   }
   const add = (bloco: PlanBloco, name: string) => void run('Não foi possível criar a linha', () =>
-    saveOverride(db, { key: `manual:${crypto.randomUUID()}`, fromMonth: month, onlyMonth: false, removed: false, amountCents: 0, name, categoryId: null, bloco }))
-  const voltar = () => void run('Não foi possível voltar ao automático', () => resetPlano(db, resetFrom(plano.overrides, month)))
+    api.orcamentoRepo.saveOverride({ key: `manual:${crypto.randomUUID()}`, fromMonth: month, onlyMonth: false, removed: false, amountCents: 0, name, categoryId: null, bloco }))
+  const voltar = () => void run('Não foi possível voltar ao automático', () => api.orcamentoRepo.resetPlano(resetFrom(plano.overrides, month)))
   const pausar = (it: PlanItem, on: boolean) => void run(on ? 'Não foi possível pausar' : 'Não foi possível retomar', () =>
-    saveOverride(db, on ? overrideFor(it, month, false, { amountCents: 0 }) : { key: it.key, fromMonth: month, onlyMonth: false, removed: false, amountCents: null, name: null, categoryId: null, bloco: null }))
+    api.orcamentoRepo.saveOverride(on ? overrideFor(it, month, false, { amountCents: 0 }) : { key: it.key, fromMonth: month, onlyMonth: false, removed: false, amountCents: null, name: null, categoryId: null, bloco: null }))
 
   const label = (id: string) => { const c = m.cats.find(x => x.id === id)!; const p = c.parentId && m.cats.find(x => x.id === c.parentId); return p ? `${p.name} › ${c.name}` : c.name }
   const options = (bloco: PlanBloco) => (it: PlanItem): Option[] => [
@@ -191,7 +191,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
         <div className="mt-2 flex flex-wrap items-center gap-3 pl-1 text-xs text-muted-foreground">
           <Label className="flex items-center gap-2 text-xs font-normal">Juntar no total
             <Input key={`${id}|${target}`} aria-label="Juntar no total" inputMode="decimal" className="h-7 w-28 text-right font-mono text-xs" defaultValue={target ? editCents(target) : ''} placeholder="sem meta"
-              onBlur={e => { const v = e.target.value.trim(); try { const c = v ? parseMoney(v, 'Total') : null; if (c !== (target ?? null)) void run('Não foi possível salvar o objetivo', () => saveTarget(db, id, c)) } catch (err) { setError(errText(err)) } }} />
+              onBlur={e => { const v = e.target.value.trim(); try { const c = v ? parseMoney(v, 'Total') : null; if (c !== (target ?? null)) void run('Não foi possível salvar o objetivo', () => api.orcamentoRepo.saveTarget(id, c)) } catch (err) { setError(errText(err)) } }} />
           </Label>
           <Label className="flex items-center gap-2 text-xs font-normal"><Switch checked={paused} disabled={busy} onCheckedChange={on => pausar(it, on)} />Pausado</Label>
         </div>
@@ -289,7 +289,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
                 {fora.map(r => (
                   <div key={r.categoryId ?? 'sem'} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="min-w-0 flex-1"><span className="block truncate text-sm">{m.nameOf(r.categoryId)}</span><span className="block text-2xs text-muted-foreground">apareceu no extrato · {plural(r.txns.length, 'lançamento', 'lançamentos')}</span></span>
-                    {editable && <Button size="xs" variant="outline" disabled={busy} onClick={() => void run('Não foi possível pôr no plano', () => saveOverride(db, { key: `manual:${crypto.randomUUID()}`, fromMonth: month, onlyMonth: false, removed: false, amountCents: r.realCents, name: m.nameOf(r.categoryId), categoryId: r.categoryId, bloco: 'fixo' }))}>Pôr no plano</Button>}
+                    {editable && <Button size="xs" variant="outline" disabled={busy} onClick={() => void run('Não foi possível pôr no plano', () => api.orcamentoRepo.saveOverride({ key: `manual:${crypto.randomUUID()}`, fromMonth: month, onlyMonth: false, removed: false, amountCents: r.realCents, name: m.nameOf(r.categoryId), categoryId: r.categoryId, bloco: 'fixo' }))}>Pôr no plano</Button>}
                     <Money cents={r.realCents} sign="−" tone="destructive" className="text-sm" />
                   </div>
                 ))}

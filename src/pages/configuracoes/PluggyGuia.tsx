@@ -11,7 +11,7 @@ const STEPS: { title: string; url?: string; body: ReactNode }[] = [
     url: 'https://meu.pluggy.ai',
     body: <>
       <p>Crie sua conta no Meu Pluggy e conecte cada banco. Cada um pede uma autorização própria, feita no app do banco.</p>
-      <p className="text-muted-foreground">É grátis e é por ele que o Yield lê seus dados.</p>
+      <p className="text-muted-foreground">É grátis e é por ele que o yield lê seus dados.</p>
     </>,
   },
   {
@@ -41,7 +41,7 @@ const STEPS: { title: string; url?: string; body: ReactNode }[] = [
     title: 'Cole o Client ID e o Client Secret',
     body: <>
       <p>Em <b>Aplicações</b>, abra a sua aplicação e copie o <b>Client ID</b> e o <b>Client Secret</b>.</p>
-      <p className="text-muted-foreground">Eles ficam no cofre do sistema e o Yield nunca os mostra de volta. Não compartilhe: eles leem todos os seus dados.</p>
+      <p className="text-muted-foreground">Eles ficam no cofre do sistema e o yield nunca os mostra de volta. Não compartilhe: eles leem todos os seus dados.</p>
     </>,
   },
   {

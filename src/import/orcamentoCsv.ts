@@ -1,10 +1,10 @@
-import type { Db } from '../db/client'
-import { createMonth, saveGoals, saveLine } from '../db/orcamentoRepo'
-import type { BudgetLine, Grupo, LineKind } from '../domain/records'
-import { fold, normalizeDescription } from '../domain/gastos'
-import type { Month } from '../domain/types'
-import { splitRow } from './extratoCsv'
-import { parseBRL, parseDecimal } from './parse'
+import type { Db } from '../db/db.ts'
+import { createMonth, saveGoals, saveLine } from '../db/orcamentoRepo.ts'
+import type { BudgetLine, Grupo, LineKind } from '../domain/records.ts'
+import { fold, normalizeDescription } from '../domain/gastos.ts'
+import type { Month } from '../domain/types.ts'
+import { splitRow } from './extratoCsv.ts'
+import { parseBRL, parseDecimal } from './parse.ts'
 
 type CsvLine = Omit<BudgetLine, 'id' | 'month' | 'position'>
 // identidade da linha: ao contrário de normalizeDescription, mantém os números ("Cartão 1234" ≠ "Cartão 5678", "Parcela 1" ≠ "Parcela 2")

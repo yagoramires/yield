@@ -1,7 +1,6 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { deleteDividend, upsertDividends } from '../db/repo'
 import { addMonths, formatBRL, formatCents, monthOf } from '../domain/money'
 import type { Month } from '../domain/types'
 import { todayISO, useData } from '../state/DataProvider'
@@ -44,7 +43,7 @@ type Row = { key: string; date: string; ticker: string; kind: string; broker: st
 const emptyForm = (): DividendForm => ({ ticker: '', kind: 'Dividendo', payDate: '', broker: '', amount: '' })
 
 export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
-  const { data, db, derived, reload } = useData()
+  const { data, api, derived, reload } = useData()
   const today = todayISO()
   const thisMonth = monthOf(today)
   const all = data.dividends
@@ -63,12 +62,12 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
   const save = async () => {
     if (!form) return
     try {
-      await upsertDividends(db, [buildDividend(form)])
+      await api.repo.upsertDividends([buildDividend(form)])
       await reload(); setForm(null); setFormError(null)
     } catch (e) { setFormError(e instanceof Error && !e.message.includes('SQL') ? e.message : `Não foi possível salvar: ${errText(e)}`) }
   }
   const remove = async (id: string) => {
-    try { await deleteDividend(db, id); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível excluir: ${errText(e)}`) }
+    try { await api.repo.deleteDividend(id); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível excluir: ${errText(e)}`) }
   }
 
   const totals = new Map<Month, number>()

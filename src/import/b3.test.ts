@@ -63,8 +63,8 @@ test('na importação, o leilão vende a fração e a Atualização confere a po
   const r = await importB3(db, parseB3(mov))
   expect(r).toMatchObject({ sales: 1, checked: 1 })
   expect(r.review).toEqual([
-    { date: '2024-03-21', movimentacao: 'Leilão de Fração', produto: 'BBBB4 - EMPRESA EXEMPLO S.A.', nota: 'o Yield não tem essa posição' },
-    { date: '2024-03-20', movimentacao: 'Atualização', produto: 'HGLG11 - CSHG LOGISTICA FII', nota: 'B3: 5, Yield: 0' },
+    { date: '2024-03-21', movimentacao: 'Leilão de Fração', produto: 'BBBB4 - EMPRESA EXEMPLO S.A.', nota: 'o yield não tem essa posição' },
+    { date: '2024-03-20', movimentacao: 'Atualização', produto: 'HGLG11 - CSHG LOGISTICA FII', nota: 'B3: 5, yield: 0' },
   ])
   const sale = (await loadAll(db)).trades.find(t => t.side === 'V')!
   expect([sale.ticker, sale.qty, sale.priceCents, sale.tradeDate, sale.assetType]).toEqual(['ITSA4', 0.9, 856, '2024-03-06', 'Ação'])
@@ -234,7 +234,7 @@ test('Proventos e Movimentação guardam o nome do produto por ticker', () => {
 })
 
 test('dia já importado: a Negociação nova completa a nota do dia com o que faltava', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await importB3(db, parseB3(makeNegociacao([neg('05/01/2024', 'Compra', 'ITSA4', 10, 10)])))
   const r = await importB3(db, parseB3(makeNegociacao([neg('05/01/2024', 'Compra', 'ITSA4', 10, 10), neg('05/01/2024', 'Compra', 'IMAB11', 3, 90, 'Renda Fixa')])), new Map([['IMAB11', 'ETF RF']]))
   const { notes, trades } = await loadAll(db)
@@ -247,7 +247,7 @@ test('dia já importado: a Negociação nova completa a nota do dia com o que fa
 })
 
 test('reimportar não devolve operação da B3 que o usuário editou na nota do dia', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await importB3(db, parseB3(makeNegociacao([neg('05/01/2024', 'Compra', 'ITSA4', 10, 10)])))
   await db.execute("UPDATE trades SET qty = 11 WHERE ticker = 'ITSA4'")
   await importB3(db, parseB3(makeNegociacao([neg('05/01/2024', 'Compra', 'ITSA4', 10, 10)])))
@@ -255,7 +255,7 @@ test('reimportar não devolve operação da B3 que o usuário editou na nota do 
 })
 
 test('operação já trazida pela Pluggy não volta pela Negociação da B3', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await saveNote(db, { number: 'Pluggy 2024-01-05', broker: 'CLEAR', tradeDate: '2024-01-05', settleDate: '2024-01-09', source: 'sem_nota', sourceKey: 'pluggy:2024-01-05:CLEAR', label: 'Pluggy (sem nota)' },
     [{ seq: 1, side: 'C', assetType: 'Ação', ticker: 'AAAA3', qty: 10, priceCents: 1000, feesCents: 12, irrfCents: 0 }])
   const r = await importB3(db, parseB3(makeNegociacao([neg('05/01/2024', 'Compra', 'AAAA3', 10, 10), neg('05/01/2024', 'Compra', 'BBBB4', 1, 10)])))
@@ -264,7 +264,7 @@ test('operação já trazida pela Pluggy não volta pela Negociação da B3', as
 })
 
 test('Pluggy trouxe só parte do dia: a Negociação da B3 completa com a sobra, a preço médio, e reimportar não duplica', async () => {
-  const db = createTestDb()
+  const db = await createTestDb()
   await saveNote(db, { number: 'Pluggy 2024-01-05', broker: 'CLEAR', tradeDate: '2024-01-05', settleDate: '2024-01-09', source: 'sem_nota', sourceKey: 'pluggy:2024-01-05:CLEAR', label: 'Pluggy (sem nota)' },
     [{ seq: 1, side: 'C', assetType: 'Ação', ticker: 'AAAA3', qty: 100, priceCents: 1000, feesCents: 12, irrfCents: 0 }])
   const file = makeNegociacao([neg('05/01/2024', 'Compra', 'AAAA3', 100, 10), neg('05/01/2024', 'Compra', 'AAAA3', 50, 13)])

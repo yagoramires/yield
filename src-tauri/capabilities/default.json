@@ -8,23 +8,6 @@
   "permissions": [
     "core:default",
     "core:window:allow-set-theme",
-    {
-      "identifier": "http:default",
-      "allow": [
-        {
-          "url": "https://query1.finance.yahoo.com/*"
-        },
-        {
-          "url": "https://query2.finance.yahoo.com/*"
-        },
-        {
-          "url": "https://api.pluggy.ai/*"
-        },
-        {
-          "url": "https://api.bcb.gov.br/*"
-        }
-      ]
-    },
     "dialog:default",
     "updater:default",
     "process:allow-restart"

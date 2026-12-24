@@ -1,5 +1,5 @@
-import type { AccountKind } from '../domain/records'
-import type { Cents, ISODate } from '../domain/types'
+import type { AccountKind } from '../domain/records.ts'
+import type { Cents, ISODate } from '../domain/types.ts'
 
 export interface ParsedStatement {
   institution: string

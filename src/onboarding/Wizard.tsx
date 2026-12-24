@@ -5,9 +5,6 @@ import { ImportarB3 } from '../pages/Configuracoes'
 import { Binance } from '../pages/configuracoes/Binance'
 import { OpenFinance } from '../pages/configuracoes/OpenFinance'
 import { FontesRenda, ImportarOrcamento } from '../pages/configuracoes/OrcamentoConfig'
-import { PinConfig } from '../pages/configuracoes/PinConfig'
-import { useProfiles } from '../profiles/Gate'
-import { ProfileForm } from '../profiles/ProfileForm'
 import { useData } from '../state/DataProvider'
 import { useModules } from '../ui/prefs'
 import { labelsOf, type Module } from '../ui/routes'
@@ -34,9 +31,8 @@ export const disabledFrom = (chosen: Module[]): Module[] => USES.map(u => u.key)
 
 type Conta = 'bancos' | 'binance' | 'b3' | 'orcamento'
 
-/** Setup inicial em tela cheia: na instalação nova e em cada perfil criado. O passo fica gravado, então fechar o app no meio volta onde parou. */
+/** Setup inicial em tela cheia: na conta nova. O passo fica gravado, então fechar o app no meio volta onde parou. */
 export function Wizard({ step }: { step: number }) {
-  const { profile, profiles, save, hasPin } = useProfiles()
   const modules = useModules()
   const { gastos, data, orcamento } = useData()
   const [uses, setUses] = useState<Module[]>(() => USES.map(u => u.key).filter(k => !modules.disabled.includes(k)))
@@ -47,10 +43,8 @@ export function Wizard({ step }: { step: number }) {
   const skip = () => go(step + 1)
   const finish = () => setOnboarding({ setup: null, tour })
 
-  const others = profiles.filter(p => p.id !== profile.id)
-  const salvarPerfil = async (v: { name: string; color: string; avatar: string | null }) => {
+  const salvarUsos = () => {
     if (!uses.length) return
-    await save({ version: 1, profiles: profiles.map(p => (p.id === profile.id ? { ...p, ...v } : p)) })
     modules.set(disabledFrom(uses))
     go(1)
   }
@@ -84,10 +78,8 @@ export function Wizard({ step }: { step: number }) {
 
           {step === 0 && <>
             <h1 className={H1}>Vamos começar</h1>
-            <p className={P}>Como a gente te chama? O PIN é opcional: serve para quando mais alguém usa este computador.</p>
+            <p className={P}>Em poucos passos o yield fica do seu jeito.</p>
             <div className="flex flex-col gap-4">
-              <ProfileForm id="wz-perfil" initial={profile} others={others} submitLabel="Continuar" actions={false} onSubmit={salvarPerfil} />
-              <PinConfig />
               <div>
                 <h2 className="mb-1 text-sm font-semibold text-foreground">O que você quer acompanhar?</h2>
                 <p className="mb-2.5 text-xs text-muted-foreground">Escolha um ou mais. Cada escolha liga as abas do menu correspondentes.</p>
@@ -115,7 +107,7 @@ export function Wizard({ step }: { step: number }) {
           </>}
           {step === 1 && <>
             <h1 className={H1}>Quanto você recebe?</h1>
-            <p className={P}>Conte sua renda (salário, PJ, MEI ou um valor fixo) para o Yield montar o orçamento do mês. Dá para fazer depois, em Configurações › Renda e orçamento.</p>
+            <p className={P}>Conte sua renda (salário, PJ, MEI ou um valor fixo) para o yield montar o orçamento do mês. Dá para fazer depois, em Configurações › Renda e orçamento.</p>
             <div className="[&_[data-slot=card]]:border-0 [&_[data-slot=card]]:bg-transparent [&_[data-slot=card]]:p-0 [&_[data-slot=card]]:shadow-none">
               <FontesRenda />
             </div>
@@ -123,7 +115,7 @@ export function Wizard({ step }: { step: number }) {
           </>}
           {step === 2 && <>
             <h1 className={H1}>Conecte suas contas</h1>
-            <p className={P}>O Yield puxa os gastos e os investimentos sozinho, só lendo: nunca movimenta dinheiro. Dá para fazer depois, em Configurações.</p>
+            <p className={P}>O yield puxa os gastos e os investimentos sozinho, só lendo: nunca movimenta dinheiro. Dá para fazer depois, em Configurações.</p>
             <div>
               {contaRow('bancos', <Landmark aria-hidden />, 'Bancos e cartões', banks ? `${banks} ${banks === 1 ? 'banco' : 'bancos'} pelo Open Finance` : 'pelo Open Finance (Meu Pluggy), de graça', 'Conectar', banks > 0, <OpenFinance />)}
               {!modules.disabled.includes('investimentos') && <>
@@ -134,11 +126,10 @@ export function Wizard({ step }: { step: number }) {
             </div>
           </>}
           {step === 3 && <>
-            <h1 className={H1}>Tudo pronto, {profile.name}</h1>
-            <p className={P}>Seu Yield ficou assim. Dá para mudar qualquer coisa em Configurações.</p>
+            <h1 className={H1}>Tudo pronto</h1>
+            <p className={P}>Seu yield ficou assim. Dá para mudar qualquer coisa em Configurações.</p>
             <div className="divide-y rounded-lg border">
               {[
-                ['Perfil', `${profile.name} · ${hasPin ? 'com PIN' : 'sem PIN'}`],
                 ['Abas', USES.filter(u => !modules.disabled.includes(u.key)).map(u => u.title).join(', ')],
                 ['Renda', orcamento.data.sources.length ? orcamento.data.sources.map(s => s.name).join(', ') : 'Nenhuma ainda'],
                 ['Contas', [banks ? `${banks} ${banks === 1 ? 'banco' : 'bancos'} pelo Open Finance` : null, binanceOk ? 'Binance conectada' : null].filter(Boolean).join(' · ') || 'Nenhuma ainda'],
@@ -156,7 +147,7 @@ export function Wizard({ step }: { step: number }) {
             {step > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => go(step - 1)}>Voltar</Button>}
             <span className="flex-1" />
             {step > 0 && step < SETUP_STEPS - 1 && <Button type="button" variant="ghost" size="sm" onClick={skip}>Pular</Button>}
-            {step === 0 ? <Button type="submit" form="wz-perfil" size="sm" disabled={!uses.length}>Continuar</Button>
+            {step === 0 ? <Button type="button" size="sm" disabled={!uses.length} onClick={salvarUsos}>Continuar</Button>
               : step < SETUP_STEPS - 1 ? <Button type="button" size="sm" onClick={() => go(step + 1)}>Continuar</Button>
                 : <Button type="button" size="sm" onClick={finish}>Abrir o yield</Button>}
           </div>

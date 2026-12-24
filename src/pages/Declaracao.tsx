@@ -1,6 +1,5 @@
 import { ChevronLeft, ChevronRight, CircleAlert, Copy } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { loadCadastro } from '../db/irRepo'
 import type { Broker, Issuer, PossessionKind } from '../domain/records'
 import { BEM_CODES, bensDoAno, camposDoItem, camposDoRendimento, discriminacao, discriminacaoRf, emissorDoBem, LOCALIZACAO, lucroIsentoDoAno, pendencias, RF_CODES, rendaFixaDoAno, rendaVariavelDoAno, rendimentosDoAno, rendimentosRfDoAno, type Bem, type LinhaRendimento, type Rendimento, type StatusBem, type TipoRf } from '../domain/declaracao'
 import { comConhecidos } from '../domain/cnpjConhecidos'
@@ -59,7 +58,7 @@ const STATUS_BEM: Record<StatusBem, string> = { ok: 'border-pos/40 text-pos', co
  * `onProgresso` recebe o % pronto (a aba mostra). "Copiar pro programa" troca a tela pelo passo a passo, com "Voltar".
  */
 export function Declaracao({ embedded = false, onProgresso }: { embedded?: boolean; onProgresso?: (pct: number) => void }) {
-  const { db, data, derived, bens: meusBens } = useData()
+  const { api, data, derived, bens: meusBens } = useData()
   const thisYear = Number(todayISO().slice(0, 4))
   const firstYear = Math.min(thisYear - 1, ...data.trades.map(t => Number(t.settleDate.slice(0, 4))), ...data.rfMoves.map(m => Number(m.date.slice(0, 4))))
   const [year, setYear] = useState(thisYear - 1)
@@ -69,7 +68,7 @@ export function Declaracao({ embedded = false, onProgresso }: { embedded?: boole
   const [error, setError] = useState<string | null>(null)
   const [copiando, setCopiando] = useState(false)
 
-  const reloadCad = useCallback(async () => { setCad(await loadCadastro(db)) }, [db])
+  const reloadCad = useCallback(async () => { setCad(await api.irRepo.loadCadastro()) }, [api])
   useEffect(() => { reloadCad().catch(e => setError(`Não foi possível ler o cadastro: ${errText(e)}`)) }, [reloadCad])
 
   const cadastro = new Map(cad.issuers.map(i => [i.ticker, i]))
@@ -104,7 +103,7 @@ export function Declaracao({ embedded = false, onProgresso }: { embedded?: boole
   const darf = [...rv.comum, ...rv.fii].reduce((s, l) => s + l.darfPaidCents, 0)
   const sel = bens.find(b => b.ticker === picked) ?? bens[0]
 
-  // progresso por ficha: cada item conta como pronto quando o Yield já tem tudo para preencher
+  // progresso por ficha: cada item conta como pronto quando o yield já tem tudo para preencher
   const rendTodos = [...rendimentos, ...rendimentosRf]
   const porLinha = (l: LinhaRendimento) => rendTodos.filter(r => r.linha === l)
   const conta = (xs: boolean[]) => ({ pronto: xs.filter(Boolean).length, total: xs.length })
@@ -178,7 +177,7 @@ export function Declaracao({ embedded = false, onProgresso }: { embedded?: boole
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-sm font-semibold text-foreground">Sua declaração de {year + 1} está {pct}% pronta</span>
-            <span className="truncate text-xs text-muted-foreground">{pronto} de {totalItens} itens montados com o que o Yield já sabe · bens {formatBRL(total)} em 31/12 (era {formatBRL(totalPrev)})</span>
+            <span className="truncate text-xs text-muted-foreground">{pronto} de {totalItens} itens montados com o que o yield já sabe · bens {formatBRL(total)} em 31/12 (era {formatBRL(totalPrev)})</span>
           </div>
           <Button size="sm" onClick={() => setCopiando(true)}><Copy aria-hidden />Copiar pro programa</Button>
         </CardContent>

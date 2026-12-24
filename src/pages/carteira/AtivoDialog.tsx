@@ -4,7 +4,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { saveManualAsset } from '../../db/repo'
 import { yahooSymbol } from '../../domain/ledger'
 import { editCents } from '../../domain/money'
 import type { ManualAsset } from '../../domain/records'
@@ -31,7 +30,7 @@ export function AtivoDialog({ initial, onClose, onSaved }: { initial: AtivoForm 
 }
 
 function Body({ initial, onClose, onSaved }: { initial: AtivoForm; onClose(): void; onSaved(cls: string): void }) {
-  const { db, reload } = useData()
+  const { api, reload } = useData()
   const [form, setForm] = useState(initial)
   const [error, setError] = useState<string | null>(null)
   const set = (o: Partial<AtivoForm>) => setForm({ ...form, ...o })
@@ -50,7 +49,7 @@ function Body({ initial, onClose, onSaved }: { initial: AtivoForm; onClose(): vo
     if (symbol && qty === null) return setError('Com símbolo de cotação, informe a quantidade. O valor em R$ fica como reserva para quando não houver cotação.')
     if (!symbol && value === null) return setError('Informe o valor ou um símbolo de cotação com quantidade.')
     try {
-      await saveManualAsset(db, { id: form.id, name: form.name.trim(), assetClass: form.assetClass, currency: form.assetClass === 'exterior' || (form.assetClass === 'cripto' && symbol) ? 'USD' : 'BRL', costCents: form.assetClass === 'exterior' ? cost : null, quoteSymbol: symbol, quantity: qty, valueCents: value, updatedAt: todayISO(), sourceKey: form.sourceKey })
+      await api.repo.saveManualAsset({ id: form.id, name: form.name.trim(), assetClass: form.assetClass, currency: form.assetClass === 'exterior' || (form.assetClass === 'cripto' && symbol) ? 'USD' : 'BRL', costCents: form.assetClass === 'exterior' ? cost : null, quoteSymbol: symbol, quantity: qty, valueCents: value, updatedAt: todayISO(), sourceKey: form.sourceKey })
       await reload()
       onSaved(form.assetClass)
     } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }

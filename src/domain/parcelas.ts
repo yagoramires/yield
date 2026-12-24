@@ -1,7 +1,7 @@
-import type { BudgetLine, Txn } from './records'
-import { normalizeDescription } from './gastos'
-import { monthOf, monthsBetween } from './money'
-import type { Cents, ISODate, Month } from './types'
+import type { BudgetLine, Txn } from './records.ts'
+import { normalizeDescription } from './gastos.ts'
+import { monthOf, monthsBetween } from './money.ts'
+import type { Cents, ISODate, Month } from './types.ts'
 
 /**
  * Compra parcelada no cartão, montada das parcelas que a Pluggy trouxe. Cada banco manda de um jeito:

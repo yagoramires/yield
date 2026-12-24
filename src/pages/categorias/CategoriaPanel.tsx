@@ -11,7 +11,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Separator } from '@/components/ui/separator'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
-import { deleteCategory, deleteRule, saveCategory, saveRule, setCategoryParent, setCategoryPlanKind, updateCategory } from '../../db/gastosRepo'
 import { PLAN_KINDS, type PlanCategory, type PlanKind } from '../../domain/categoriaPlano'
 import { normalizeDescription } from '../../domain/gastos'
 import { useData } from '../../state/DataProvider'
@@ -31,7 +30,7 @@ type Confirm = { title: string; text: ReactNode; label: string; run(): Promise<u
 
 /** Painel da categoria escolhida na árvore: nome e cor, como entra no plano, subcategorias com regras e excluir. */
 export function CategoriaPanel({ category, counts, onDeleted }: { category: PlanCategory; counts: Map<string, number>; onDeleted(): void }) {
-  const { db, reload, gastos: { data } } = useData()
+  const { api, reload, gastos: { data } } = useData()
   const { kindOf } = useCats()
   const look = categoryLook(category)
   const [name, setName] = useState(category.name)
@@ -50,17 +49,17 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
   }
   const save = (f: Partial<{ name: string; icon: string | null; color: string | null }>) => run('Não foi possível salvar a categoria', async () => {
     const n = f.name !== undefined ? validateCategoryName(f.name, data.categories, category.id) : category.name
-    await updateCategory(db, category.id, { name: n, icon: f.icon !== undefined ? f.icon : category.icon, color: f.color !== undefined ? f.color : category.color, countsAsSpending: category.countsAsSpending })
+    await api.gastosRepo.updateCategory(category.id, { name: n, icon: f.icon !== undefined ? f.icon : category.icon, color: f.color !== undefined ? f.color : category.color, countsAsSpending: category.countsAsSpending })
   })
   // nas do usuário "conta como gasto" acompanha o plano; nas padrão o app decide pelo id e o plano faz o resto
   const setKind = (k: PlanKind | null) => run('Não foi possível mudar o plano', async () => {
-    await setCategoryPlanKind(db, category.id, k)
-    if (!category.builtin && k) await updateCategory(db, category.id, { name: category.name, icon: category.icon, color: category.color, countsAsSpending: k === 'fixo' || k === 'variavel' })
+    await api.gastosRepo.setCategoryPlanKind(category.id, k)
+    if (!category.builtin && k) await api.gastosRepo.updateCategory(category.id, { name: category.name, icon: category.icon, color: category.color, countsAsSpending: k === 'fixo' || k === 'variavel' })
   })
   const addSub = async () => {
     const ok = await run('Não foi possível criar a subcategoria', async () => {
-      const id = await saveCategory(db, validateCategoryName(newSub ?? '', data.categories), category.countsAsSpending, { icon: category.icon, color: category.color })
-      await setCategoryParent(db, id, category.id)
+      const id = await api.gastosRepo.saveCategory(validateCategoryName(newSub ?? '', data.categories), category.countsAsSpending, { icon: category.icon, color: category.color })
+      await api.gastosRepo.setCategoryParent(id, category.id)
     })
     if (ok) setNewSub(null)
   }
@@ -76,10 +75,10 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
         {data.rules.filter(r => r.categoryId === c.id).map(r => (
           <Badge key={r.id} variant="outline" className="gap-1 font-mono text-xs font-normal">
             {r.pattern}
-            <Button variant="ghost" size="icon-xs" className="size-4" aria-label={`Apagar a regra ${r.pattern}`} disabled={busy} onClick={() => void run('Não foi possível apagar a regra', () => deleteRule(db, r.id))}><X aria-hidden /></Button>
+            <Button variant="ghost" size="icon-xs" className="size-4" aria-label={`Apagar a regra ${r.pattern}`} disabled={busy} onClick={() => void run('Não foi possível apagar a regra', () => api.gastosRepo.deleteRule(r.id))}><X aria-hidden /></Button>
           </Badge>
         ))}
-        <AddRule disabled={busy} onAdd={p => run('Não foi possível salvar a regra', () => saveRule(db, p, c.id))} />
+        <AddRule disabled={busy} onAdd={p => run('Não foi possível salvar a regra', () => api.gastosRepo.saveRule(p, c.id))} />
       </div>
       {menu}
     </div>
@@ -136,11 +135,11 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="self-end sm:self-auto" aria-label={`Mais ações de ${s.name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => void run('Não foi possível mover', () => setCategoryParent(db, s.id, null))}>Tirar de {category.name}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void run('Não foi possível mover', () => api.gastosRepo.setCategoryParent(s.id, null))}>Tirar de {category.name}</DropdownMenuItem>
               {!s.builtin && <DropdownMenuItem variant="destructive" onSelect={() => setConfirm({
                 title: `Excluir ${s.name}?`, label: 'Excluir',
                 text: `As compras escolhidas à mão e as regras dela vão para ${category.name}.`,
-                run: () => deleteCategory(db, s.id, category.id),
+                run: () => api.gastosRepo.deleteCategory(s.id, category.id),
               })}>Excluir</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -160,7 +159,7 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           Virar subcategoria de
           <Select small ariaLabel="Virar subcategoria de" value="" options={[{ value: '', label: '— nenhuma —' }, ...tops.map(c => ({ value: c.id, label: c.name }))]}
-            onChange={v => void run('Não foi possível mover', () => setCategoryParent(db, category.id, v || null))} />
+            onChange={v => void run('Não foi possível mover', () => api.gastosRepo.setCategoryParent(category.id, v || null))} />
         </div>
       )}
 
@@ -169,7 +168,7 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
       {category.builtin ? <p className="text-xs text-muted-foreground">Categoria padrão: não pode ser excluída.</p> : (
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" className="px-1 text-destructive hover:text-destructive" disabled={busy} onClick={() => setConfirm({
-            title: `Excluir ${category.name}?`, label: 'Excluir', run: () => deleteCategory(db, category.id, moveTo || null),
+            title: `Excluir ${category.name}?`, label: 'Excluir', run: () => api.gastosRepo.deleteCategory(category.id, moveTo || null),
             text: impact.overrides + impact.rules === 0 ? 'Ela não tem compras escolhidas à mão nem regras.' : 'As compras escolhidas à mão e as regras vão para a categoria escolhida abaixo.',
           })}>Excluir categoria</Button>
           <span className="text-xs text-muted-foreground">{subs.length ? 'as subcategorias viram categorias' : `${plural(counts.get(category.id) ?? 0, 'compra volta', 'compras voltam')} pra outra categoria`}</span>

@@ -6,20 +6,28 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { formatCents } from '../../domain/money'
-import { classVar, fold, type ClassSummary, type Item } from './build'
+import { bySegment, classVar, fold, groupRf, type ClassSummary, type Item } from './build'
 import { pct } from './fmt'
 
 const tone = (v: number | null) => (v === null || v === 0 ? 'text-muted-foreground' : v > 0 ? 'text-pos' : 'text-destructive')
 
 /** Busca e ativos agrupados por classe; o título do grupo (total e % do patrimônio) abre o painel da classe. */
-export function Lista({ groups, selected, dupIds, onItem, onClass }: {
-  groups: { c: ClassSummary; items: Item[] }[]; selected: string | null /* id do item ou 'cls:<chave>' */; dupIds: Set<string>
+export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
+  groups: { c: ClassSummary; items: Item[] }[]; groupOf(i: Item): string | null /* subgrupo dentro da classe (tipo da renda fixa, segmento); null: sem subgrupo */; selected: string | null /* id do item ou 'cls:<chave>' */; dupIds: Set<string>
   onItem(id: string): void; onClass(key: string): void
 }) {
   const [q, setQ] = useState('')
   const [showClosed, setShowClosed] = useState(false)
   const needle = fold(q.trim())
   const shown = groups.map(g => ({ ...g, items: g.items.filter(i => !needle || fold(i.name).includes(needle) || fold(g.c.label).includes(needle)) })).filter(g => g.items.length)
+
+  // só agrupa quando há mais de um subgrupo; renda fixa na ordem ETF, Tesouro, siglas, Outros; segmentos do maior para o menor
+  const subgroups = (cls: string, list: Item[]): { label: string | null; valueCents: number; gainPct: number | null; nodes: Item[] }[] => {
+    const tagged = list.map(i => ({ group: groupOf(i), valueCents: i.usd ? null : i.valueCents, gainCents: i.usd ? null : i.gainCents, node: i }))
+    if (tagged.some(t => t.group === null) || new Set(tagged.map(t => t.group)).size < 2) return [{ label: null, valueCents: 0, gainPct: null, nodes: list }]
+    const named = tagged.map(t => ({ ...t, group: t.group! }))
+    return cls === 'renda_fixa' ? groupRf(named) : groupRf(named, bySegment, true)
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -49,7 +57,16 @@ export function Lista({ groups, selected, dupIds, onItem, onClass }: {
               <span className="text-muted-foreground">{Math.round(c.pct * 100)}%</span>
               <span className="ml-auto text-muted-foreground tabular-nums">{formatCents(c.valueCents)}</span>
             </Button>
-            {open.map(row)}
+            {subgroups(c.key, open).map(g => g.label === null ? g.nodes.map(row) : (
+              <div key={g.label} className="flex flex-col">
+                <div className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 text-2xs text-muted-foreground">
+                  <span className="truncate font-medium uppercase tracking-wide">{g.label}</span>
+                  <span className="ml-auto shrink-0 tabular-nums">{formatCents(g.valueCents)}</span>
+                  <span className={cn('w-12 shrink-0 text-right tabular-nums', tone(g.gainPct))}>{g.gainPct === null ? '—' : pct(g.gainPct)}</span>
+                </div>
+                {g.nodes.map(row)}
+              </div>
+            ))}
             <Collapsible open={showClosed || !!needle} onOpenChange={setShowClosed} className="contents">
               <CollapsibleContent className="flex flex-col">{closed.map(row)}</CollapsibleContent>
               {closed.length > 0 && !needle && (

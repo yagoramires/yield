@@ -1,17 +1,13 @@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { deleteAccount, deletePluggyItem, saveCompanyNames, saveOwnerNames, savePluggyItem } from '../../db/gastosRepo'
 import type { Account } from '../../domain/records'
 import { validCompanyNames, validOwnerNames } from '../../domain/transferencias'
-import { createPluggyClient, PluggyError } from '../../openfinance/pluggy'
-import { clearPluggyCredentials, getPluggyAuth, setPluggyCredentials } from '../../openfinance/secrets'
-import { vaultStatus } from '../../secrets/vault'
+import { clearPluggyCredentials, hasPluggyCredentials, setPluggyCredentials } from '../../openfinance/secrets'
+import { pluggyTest } from '../../cloud/functions'
 import { useData } from '../../state/DataProvider'
 import { bankLine, investmentLine, parseItemId } from './build'
 import { ago } from '../../ui/SyncStatus'
-import { initial } from '../../profiles/profiles'
 import { PluggyGuia } from './PluggyGuia'
 import { errText, plural } from '../../domain/text'
 import { Badge } from '@/components/ui/badge'
@@ -30,7 +26,7 @@ const INFO = 'rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreg
 const OK = 'border-primary/40 text-primary'
 
 export function OpenFinance() {
-  const { db, reload, gastos: { data, syncNow, syncing, lastSyncResult } } = useData()
+  const { api, owner, reload, gastos: { data, syncNow, syncing, lastSyncResult } } = useData()
   const [saved, setSaved] = useState<boolean | null>(null) // só presença: o secret nunca entra no estado
   const [editing, setEditing] = useState(false)
   const [clientId, setClientId] = useState('')
@@ -38,59 +34,47 @@ export function OpenFinance() {
   const [confirm, setConfirm] = useState<'apagar-creds' | { itemId: string; label: string } | null>(null)
   const [name, setName] = useState('')
   const [itemText, setItemText] = useState('')
-  const [tests, setTests] = useState<Record<string, Status> | null>(null)
-  const [testing, setTesting] = useState(false)
+  const [tested, setTested] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [guide, setGuide] = useState(false)
   const [showCreds, setShowCreds] = useState(false) // credenciais salvas ficam atrás de um link: quase nunca mudam
 
   useEffect(() => {
-    vaultStatus().then(s => setSaved(s.pluggy), () => setSaved(false))
-  }, [])
+    hasPluggyCredentials(owner).then(setSaved, () => setSaved(false))
+  }, [owner])
 
   const run = async (what: string, fn: () => Promise<void>) => {
-    setBusy(true)
+    setBusy(true); setTested(false)
     try { await fn(); setError(null) } catch (e) { setError(`${what}: ${errText(e)}`) }
     setBusy(false)
   }
 
   const saveCreds = () => run('Não foi possível salvar', async () => {
-    await setPluggyCredentials(clientId, clientSecret)
+    await setPluggyCredentials(owner, clientId, clientSecret)
     setClientId(''); setClientSecret(''); setEditing(false); setSaved(true)
   })
   const clearCreds = () => run('Não foi possível apagar', async () => {
-    await clearPluggyCredentials()
+    await clearPluggyCredentials(owner)
     setSaved(false); setConfirm(null)
   })
   const addItem = () => run('Não foi possível adicionar', async () => {
     const label = name.trim()
     if (!label) throw new Error('Dê um nome para o banco')
-    await savePluggyItem(db, parseItemId(itemText), label)
+    await api.gastosRepo.savePluggyItem(parseItemId(itemText), label)
     await reload()
     setName(''); setItemText('')
   })
   const removeItem = (itemId: string) => run('Não foi possível tirar', async () => {
-    await deletePluggyItem(db, itemId)
+    await api.gastosRepo.deletePluggyItem(itemId)
     await reload()
     setConfirm(null)
   })
 
-  const test = async () => {
-    setTesting(true); setError(null)
-    const auth = await getPluggyAuth().catch(() => null)
-    if (!auth) { setError('Salve o Client ID e o Client Secret primeiro'); setTesting(false); return }
-    const client = createPluggyClient(auth, tauriFetch as typeof fetch)
-    const out: Record<string, Status> = {}
-    for (const it of data.pluggyItems) {
-      try { out[it.itemId] = { ok: true, text: plural((await client.listAccounts(it.itemId)).length, 'conta', 'contas') } }
-      catch (e) { out[it.itemId] = { ok: false, text: e instanceof PluggyError ? e.message : errText(e) } }
-    }
-    setTests(out); setTesting(false)
-  }
+  // só o /auth no servidor, com as credenciais do cofre
+  const test = () => run('Teste falhou', async () => { await pluggyTest(owner); setTested(true) })
 
   const status = (itemId: string): Status | null => {
-    if (tests?.[itemId]) return tests[itemId]
     const err = lastSyncResult?.errors.find(e => e.itemId === itemId)
     return err ? { ok: false, text: err.message } : null
   }
@@ -112,13 +96,13 @@ export function OpenFinance() {
   ) : (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">Client ID e Client Secret salvos no cofre do sistema</span>
+        <span className="text-sm text-muted-foreground">Client ID e Client Secret salvos no cofre</span>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}>Trocar</Button>
         <Button size="sm" variant="ghost" disabled={busy} className="text-destructive hover:text-destructive" onClick={() => setConfirm('apagar-creds')}>Apagar</Button>
       </div>
       {confirm === 'apagar-creds' && (
         <div className={cn('mt-2', WARN)}>
-          Apagar o Client ID e o Client Secret do cofre? Sem eles o Yield não consegue sincronizar.
+          Apagar o Client ID e o Client Secret do cofre? Sem eles o yield não consegue sincronizar.
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirm(null)}>Cancelar</Button>
             <Button size="sm" variant="destructive" disabled={busy} onClick={() => void clearCreds()}>Apagar</Button>
@@ -136,7 +120,7 @@ export function OpenFinance() {
         const h = lastSyncResult?.items?.find(x => x.itemId === it.itemId)
         return (
           <div key={it.itemId} className="flex items-center gap-3 rounded-md border px-3 py-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-xs font-bold text-foreground" aria-hidden>{initial(it.label)}</span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-xs font-bold text-foreground" aria-hidden>{[...it.label.trim()][0]?.toLocaleUpperCase('pt-BR') ?? '?'}</span>
             <div className="min-w-0 flex-1"><b className="text-sm text-foreground">{it.label}</b><div className={cn('text-xs', l.state === 'erro' ? 'text-destructive' : 'text-muted-foreground')}>{l.text}{l.state !== 'erro' && h?.updatedAt ? ` · banco atualizado na Pluggy ${ago(h.updatedAt)}` : ''}</div>
               {h?.problem && l.state !== 'erro' && <div className="text-2xs text-s-duvida">{h.problem}</div>}</div>
             {l.state === 'erro'
@@ -159,8 +143,9 @@ export function OpenFinance() {
       {error && <div role="alert" className={cn('mt-2', ERR)}>{error}</div>}
       {data.pluggyItems.length > 0 && <div className="mt-2">{banks}</div>}
       {data.pluggyItems.length > 0 && (
-        <Button size="sm" variant="outline" className="mt-2" disabled={testing || busy} onClick={() => void test()}>{testing ? 'Testando…' : 'Testar conexão'}</Button>
+        <Button size="sm" variant="outline" className="mt-2" disabled={busy} onClick={() => void test()}>Testar conexão</Button>
       )}
+      {tested && !error && <div className={cn('mt-2', INFO)}>A Pluggy aceitou o Client ID e o Client Secret.</div>}
     </>
   )
 
@@ -176,7 +161,7 @@ export function OpenFinance() {
           {configured && <Button size="sm" variant="outline" onClick={() => setGuide(true)}>Passo a passo</Button>}
         </div>
       </div>
-      <div className={INFO}><b className="text-foreground">O Yield só lê seus dados: não move dinheiro nem inicia pagamentos.</b> Ele lista contas, transações e investimentos, e só pede à Pluggy que releia o banco quando você escolhe "Pedir releitura aos bancos".</div>
+      <div className={INFO}><b className="text-foreground">O yield só lê seus dados: não move dinheiro nem inicia pagamentos.</b> Ele lista contas, transações e investimentos, e só pede à Pluggy que releia o banco quando você escolhe "Pedir releitura aos bancos".</div>
       {!configured ? (
         <div>
           <p className="mb-2 text-sm text-muted-foreground">Traga contas e cartões automaticamente, de graça, pelo Meu Pluggy. Leva uns 15 minutos, uma vez só.</p>
@@ -187,7 +172,7 @@ export function OpenFinance() {
           {banks || <p className="text-xs text-muted-foreground">Nenhum banco ainda: use + Adicionar banco.</p>}
           {confirmItem && (
             <div className={WARN}>
-              Tirar {confirmItem.label}? As contas e os lançamentos já baixados continuam no Yield; só deixa de sincronizar.
+              Tirar {confirmItem.label}? As contas e os lançamentos já baixados continuam no yield; só deixa de sincronizar.
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirm(null)}>Cancelar</Button>
                 <Button size="sm" variant="destructive" disabled={busy} onClick={() => void removeItem(confirmItem.itemId)}>Tirar</Button>
@@ -196,18 +181,19 @@ export function OpenFinance() {
           )}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="ghost" onClick={() => setGuide(true)}>+ Adicionar banco</Button>
-            <Button size="sm" variant="outline" disabled={testing || busy} onClick={() => void test()}>{testing ? 'Testando…' : 'Testar conexão'}</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void test()}>Testar conexão</Button>
             <Button size="sm" disabled={syncing} onClick={() => void syncNow()}>{syncing ? 'Sincronizando…' : '↻ Sincronizar agora'}</Button>
             <Button size="sm" variant="outline" disabled={syncing} onClick={() => void syncNow(true)} title="Pede à Pluggy que releia os bancos antes de sincronizar (a Pluggy limita a 1 vez por hora; pode levar até 90 s)">Pedir releitura aos bancos</Button>
           </div>
           {saved === false && <div className="mt-1">{credentials}</div>}
           {!guide && error && <div role="alert" className={ERR}>{error}</div>}
+          {!guide && tested && !error && <div className={INFO}>A Pluggy aceitou o Client ID e o Client Secret.</div>}
           {generalErrors.map(e => <div key={e.message} role="alert" className={ERR}>{e.message}</div>)}
           {lastSyncResult && !syncing && lastSyncResult.errors.length === 0 && (
             <div className={INFO}>Sincronizado: {plural(lastSyncResult.accounts, 'conta', 'contas')}, {plural(lastSyncResult.inserted, 'lançamento novo', 'lançamentos novos')}.</div>
           )}
           {lastSyncResult && !syncing && lastSyncResult.investments.map(c => <p key={c.itemId} className="text-xs text-muted-foreground">{investmentLine(c)}</p>)}
-          <p className="text-xs text-muted-foreground">Sincroniza sozinho ao abrir o Yield (se passaram mais de 6 h). Os bancos atualizam no Meu Pluggy uma vez por dia.</p>
+          <p className="text-xs text-muted-foreground">Sincroniza sozinho todo dia às 6 h (horário de Brasília). Os bancos atualizam no Meu Pluggy uma vez por dia.</p>
           <p className="text-xs text-muted-foreground">As compras e vendas de ações, FIIs, ETFs e BDRs da corretora também vêm da Pluggy, com as taxas. A importação da B3 continua valendo: a mesma operação não entra duas vezes, e a nota em PDF, quando chega, fica no lugar.</p>
           {saved && <>
             <Collapsible open={showCreds} onOpenChange={setShowCreds} className="contents">
@@ -231,7 +217,7 @@ export function OpenFinance() {
 }
 
 export function Contas() {
-  const { db, reload, gastos: { data } } = useData()
+  const { api, reload, gastos: { data } } = useData()
   const [del, setDel] = useState<Account | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -245,7 +231,7 @@ export function Contas() {
     const v = validOwnerNames(names)
     if ('error' in v) return setNamesMsg(v.error)
     setBusy(true)
-    try { await saveOwnerNames(db, v.names); await reload(); setNames(v.names.join(', ')); setNamesMsg('Salvo.') }
+    try { await api.gastosRepo.saveOwnerNames(v.names); await reload(); setNames(v.names.join(', ')); setNamesMsg('Salvo.') }
     catch (e) { setNamesMsg(`Não foi possível salvar: ${errText(e)}`) }
     setBusy(false)
   }
@@ -254,14 +240,14 @@ export function Contas() {
     const v = validCompanyNames(companies)
     if ('error' in v) return setCompaniesMsg(v.error)
     setBusy(true)
-    try { await saveCompanyNames(db, v.names); await reload(); setCompanies(v.names.join(', ')); setCompaniesMsg('Salvo.') }
+    try { await api.gastosRepo.saveCompanyNames(v.names); await reload(); setCompanies(v.names.join(', ')); setCompaniesMsg('Salvo.') }
     catch (e) { setCompaniesMsg(`Não foi possível salvar: ${errText(e)}`) }
     setBusy(false)
   }
 
   const apagar = async (a: Account) => {
     setBusy(true)
-    try { await deleteAccount(db, a.id); await reload(); setDel(null); setError(null) }
+    try { await api.gastosRepo.deleteAccount(a.id); await reload(); setDel(null); setError(null) }
     catch (e) { setError(`Não foi possível apagar a conta: ${errText(e)}`) }
     setBusy(false)
   }

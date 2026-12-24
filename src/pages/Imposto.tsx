@@ -1,6 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { deletePayment, saveOpeningLoss, savePayment } from '../db/repo'
 import { DARF_CODE, type DarfStatus } from '../domain/darf'
 import { formatBRL, formatCents, editCents } from '../domain/money'
 import { todayISO, useData } from '../state/DataProvider'
@@ -55,7 +54,7 @@ const Pill = ({ tone, children }: { tone: keyof typeof TONE; children: ReactNode
 
 /** `embedded`: dentro de "Imposto de Renda", que já tem o título. */
 export function Imposto({ embedded = false }: { embedded?: boolean }) {
-  const { data, derived, db, reload } = useData()
+  const { data, derived, api, reload } = useData()
   const [opening, setOpening] = useState<OpeningLossForm | null>(null) // formulário do prejuízo inicial aberto
   const [openingError, setOpeningError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null) // mês com o formulário de pagamento aberto
@@ -93,19 +92,19 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
   }
   const pay = async (month: string) => {
     try {
-      await savePayment(db, buildPayment(month, form))
+      await api.repo.savePayment(buildPayment(month, form))
       await reload(); setOpen(null); setFormError(null)
     } catch (e) { setFormError(e instanceof Error && !e.message.includes('SQL') ? e.message : `Não foi possível salvar: ${errText(e)}`) }
   }
   const undo = async (month: string) => {
-    try { await deletePayment(db, month); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível desfazer: ${errText(e)}`) }
+    try { await api.repo.deletePayment(month); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível desfazer: ${errText(e)}`) }
   }
   const startOpening = () => {
     const o = data.openingLoss
     setOpening(o ? { month: `${o.month.slice(5)}/${o.month.slice(0, 4)}`, comum: o.comumCents === null ? '' : editCents(o.comumCents), fii: o.fiiCents === null ? '' : editCents(o.fiiCents) } : { month: '', comum: '', fii: '' }); setOpeningError(null)
   }
   const saveOpening = async (v: OpeningLossForm | null) => {
-    try { await saveOpeningLoss(db, v && buildOpeningLoss(v)); await reload(); setOpening(null); setConfirm(null) }
+    try { await api.repo.saveOpeningLoss(v && buildOpeningLoss(v)); await reload(); setOpening(null); setConfirm(null) }
     catch (e) { setOpeningError(e instanceof Error && !e.message.includes('SQL') ? e.message : `Não foi possível salvar: ${errText(e)}`) }
   }
   const copy = async () => {
@@ -263,7 +262,7 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
                 <Label className={FIELD}>Comum: ações, ETFs, BDRs (R$)<Input className="h-8 w-32" inputMode="decimal" value={opening.comum} onChange={e => setOpening({ ...opening, comum: e.target.value })} /></Label>
                 <Label className={FIELD}>FII (R$)<Input className="h-8 w-32" inputMode="decimal" value={opening.fii} onChange={e => setOpening({ ...opening, fii: e.target.value })} onKeyDown={e => e.key === 'Enter' && void saveOpening(opening)} /></Label>
               </div>
-              <p className="text-xs text-muted-foreground">O valor substitui o prejuízo que o Yield calculou até esse mês. Comum e FII são compensados separados, como na Receita.</p>
+              <p className="text-xs text-muted-foreground">O valor substitui o prejuízo que o yield calculou até esse mês. Comum e FII são compensados separados, como na Receita.</p>
               {openingError && <div role="alert" className={NOTE}>{openingError}</div>}
               <div className="flex flex-wrap gap-2">
                 {data.openingLoss && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setConfirm('opening')}>Remover</Button>}

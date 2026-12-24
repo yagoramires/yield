@@ -70,7 +70,7 @@ export function Inbox({ items, byId, label, accounts, busy, onPick }: {
               {transfer && (
                 <p className="flex items-start gap-2 text-xs text-muted-foreground">
                   <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                  Pra conta sua, o Yield não decide sozinho: sugere a última categoria que você usou. Se for Guardado, não entra nos gastos do mês.
+                  Pra conta sua, o yield não decide sozinho: sugere a última categoria que você usou. Se for Guardado, não entra nos gastos do mês.
                 </p>
               )}
             </div>

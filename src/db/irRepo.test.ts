@@ -4,7 +4,7 @@ import { addIssuers, loadCadastro, saveBroker, saveIssuer } from './irRepo'
 import { createTestDb, type Db } from './testDb'
 
 let db: Db
-beforeEach(() => { db = createTestDb() })
+beforeEach(async () => { db = await createTestDb() })
 
 // CNPJs inventados com dígito verificador válido
 const A = '11.222.333/0001-81'

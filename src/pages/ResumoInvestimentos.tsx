@@ -78,14 +78,13 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
     )
   }
 
-  // Ganho total: valorização das posições cotadas + proventos dos ativos ainda em carteira, sobre o que saiu do bolso
-  // (proventos reinvestidos não saíram do bolso). Mesmo cálculo de antes desta tela.
+  // Resultado: só a valorização, o mesmo cálculo da Carteira; os proventos ficam na linha deles.
+  // Proventos reinvestidos (caixinha que paga as próximas compras) não saíram do bolso; o reinvestido nunca passa do custo cotado.
   const { gainCents: varTotal, baseCents: costQuoted } = portfolioResult(p)
-  const held = new Set(p.rows.filter(r => r.valueCents !== null).map(r => r.ticker))
-  const heldDividends = data.dividends.filter(d => held.has(d.ticker)).reduce((s, d) => s + d.amountCents, 0)
+  const allDividends = data.dividends.reduce((s, d) => s + d.amountCents, 0)
   const reinvest = data.proventos === 'reinvisto' ? Math.min(reinvested(data.trades, data.dividends, today).reinvestedCents, costQuoted) : 0
   const fromPocket = Math.max(0, p.totalCostCents - reinvest)
-  const gain = varTotal + heldDividends, gainBase = Math.max(0, costQuoted - reinvest)
+  const gain = varTotal, gainBase = Math.max(0, costQuoted - reinvest)
 
   // 12 meses: bolsa (Dietz modificado) × CDI × Ibovespa, os três em base 100
   const idx = hist ? {
@@ -145,8 +144,8 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
       <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
         <KpiCard label="Patrimônio" value={<span className={KPI}>{brl(p.totalValueCents)}</span>}
           sub={`${reinvest > 0 ? `saiu do bolso ${brl(fromPocket)}` : `saiu do bolso ${brl(p.totalCostCents)}`}${p.missingQuotes.length ? ` · ${p.missingQuotes.length} sem cotação` : ''}`} />
-        <KpiCard label="Ganho total" value={<span className={KPI}>{sign(gain, brl(gain))}</span>}
-          sub={gainBase > 0 ? `${pct(gain / gainBase)} sobre o que saiu do bolso` : 'sem o que saiu do bolso'} />
+        <KpiCard label="Resultado" value={<span className={KPI}>{sign(gain, brl(gain))}</span>}
+          sub={gainBase > 0 ? `${pct(gain / gainBase)} · só a valorização, sem os proventos` : 'só a valorização, sem os proventos'} />
         <KpiCard className="col-span-2 lg:col-span-1" label={<span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>}
           value={<span className={KPI}>{last12?.carteira != null ? idxPct(last12.carteira) : histError ? '—' : '…'}</span>}
           sub={histError ? 'histórico indisponível agora' : !last12 ? 'baixando o histórico…' : [last12.cdi !== null && `CDI ${idxPct(last12.cdi)}`, last12.ibov != null && `Ibovespa ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ') || 'sem índices agora'} />
@@ -163,7 +162,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
               ariaLabel={`Hoje: ${valueLine ? `valor ${brl(valueLine[12])}; ` : ''}o que saiu do bolso ${brl(pocketLine[12])}`} />
             <Legenda series={valorSeries} />
             <p className="text-xs text-muted-foreground">
-              Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa pelo valor aplicado. Exterior, cripto e dólar não têm histórico no Yield e só entram no patrimônio de hoje.
+              Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa pelo valor aplicado. Exterior, cripto e dólar não têm histórico no yield e só entram no patrimônio de hoje.
               {!hist && !histError && ' Baixando os fechamentos…'}{histError && ` Sem os fechamentos agora (${histError}): só a linha do que saiu do bolso.`}
             </p>
           </TabsContent>
@@ -223,7 +222,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
           )}
           {inv.reservas.length > 0 && <FlowRow label="Caixinhas" detail={names(inv.reservas)} value={<Money cents={inv.reservaCents} className="text-sav" />} />}
           <FlowRow label="Proventos" onClick={() => onOpenProventos(thisMonth)}
-            detail={[coverage && `pagam ${Math.round(coverage.pct * 100)}% do seu gasto`, `${brl(p.dividends12mCents + juros12m)} em 12 meses`].filter(Boolean).join(' · ')}
+            detail={[coverage && `pagam ${Math.round(coverage.pct * 100)}% do seu gasto`, `${brl(p.dividends12mCents + juros12m)} em 12 meses`, `desde o início ${brl(allDividends)}`].filter(Boolean).join(' · ')}
             value={<Money cents={provNow} sign="+" tone="pos" />} />
           {due.length ? due.map(r => (
             <FlowRow key={r.month} label={`DARF de ${monthName(r.month).toLowerCase()}`} onClick={onOpenImposto}

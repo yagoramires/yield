@@ -1,5 +1,5 @@
-import type { Db } from '../../db/client'
-import { applySource, DEFAULT_PJ, saveSource } from '../../db/orcamentoRepo'
+import type { Api } from '../../cloud/remote'
+import { DEFAULT_PJ } from '../../db/orcamentoRepo'
 import type { IncomeSource, SourceKind } from '../../domain/records'
 import { cltNet, pjNet, sourceNet } from '../../domain/orcamento'
 import type { AssetType, Dividend, Month, Trade } from '../../domain/types'
@@ -27,6 +27,30 @@ export const mergeB3 = (list: B3Import[]): B3Import => ({
   ignored: list.reduce((s, p) => s + p.ignored, 0), toReview: list.flatMap(p => p.toReview), checks: list.flatMap(p => p.checks), sales: list.flatMap(p => p.sales), subscriptions: list.flatMap(p => p.subscriptions),
   rfMoves: list.flatMap(p => p.rfMoves), rfPositions: list.flatMap(p => p.rfPositions), issuers: list.flatMap(p => p.issuers),
 })
+
+/**
+ * Parte o import em várias chamadas ao servidor: tudo numa só estoura o tempo da Edge Function e para no meio.
+ * O dia de uma corretora fica inteiro numa parte (o importB3 trata dia com nota como já importado);
+ * leilões, Atualizações e renda fixa vão por último, depois de operações e eventos gravados.
+ */
+export function splitB3(p: B3Import, size = 100): B3Import[] {
+  const empty: B3Import = { ...p, trades: [], dividends: [], events: [], ignored: 0, toReview: [], checks: [], sales: [], subscriptions: [], rfMoves: [], rfPositions: [], issuers: [] }
+  const parts: B3Import[] = []
+  const days = new Map<string, B3Import['trades']>()
+  for (const t of p.trades) days.set(`${t.date}|${t.broker}`, [...(days.get(`${t.date}|${t.broker}`) ?? []), t])
+  let chunk: B3Import['trades'] = []
+  for (const day of days.values()) {
+    if (chunk.length && chunk.length + day.length > size) { parts.push({ ...empty, trades: chunk }); chunk = [] }
+    chunk = [...chunk, ...day]
+  }
+  if (chunk.length) parts.push({ ...empty, trades: chunk })
+  for (let i = 0; i < p.dividends.length; i += size) parts.push({ ...empty, dividends: p.dividends.slice(i, i + size) })
+  parts.push({ ...empty, events: p.events, ignored: p.ignored, toReview: p.toReview, checks: p.checks, sales: p.sales, subscriptions: p.subscriptions, rfMoves: p.rfMoves, rfPositions: p.rfPositions, issuers: p.issuers })
+  return parts
+}
+
+/** Soma os resultados das partes num só, para o resumo. */
+export const sumB3 = (list: B3Result[]): B3Result => list.reduce((a, r) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Array.isArray(v) ? [...v, ...(r[k as keyof B3Result] as unknown[])] : (v as number) + (r[k as keyof B3Result] as number)])) as unknown as B3Result)
 
 type TickerType = { ticker: string; type: AssetType }
 
@@ -105,7 +129,7 @@ export async function restoreBackup(s: RestoreSteps): Promise<{ ok: boolean; mes
   } catch (e) {
     let message = swapped ? `O backup foi aplicado, mas houve um erro depois (${errText(e)}).` : `Não foi possível importar o backup: ${errText(e)}`
     if (closed) {
-      try { await s.reopen(); await s.reload() } catch (e2) { message += ` O banco não reabriu (${errText(e2)}): feche e abra o Yield.` }
+      try { await s.reopen(); await s.reload() } catch (e2) { message += ` O banco não reabriu (${errText(e2)}): feche e abra o yield.` }
     }
     if (safety) message += ` Seus dados anteriores estão em ${safety}.`
     return { ok: false, message }
@@ -163,11 +187,11 @@ export function validateSource(f: SourceForm): Omit<IncomeSource, 'id' | 'source
 }
 
 /** Salva a fonte e recalcula as entradas a partir de `fromMonth`; devolve quantas mudaram. */
-export async function saveSourceForm(db: Db, v: ReturnType<typeof validateSource>, editing: IncomeSource | null, fromMonth: Month, onSaved: (s: IncomeSource) => void): Promise<number> {
+export async function saveSourceForm(orc: Api['orcamentoRepo'], v: ReturnType<typeof validateSource>, editing: IncomeSource | null, fromMonth: Month, onSaved: (s: IncomeSource) => void): Promise<number> {
   const sourceKey = editing?.sourceKey ?? null
-  const s = { ...v, id: await saveSource(db, { ...v, ...(editing ? { id: editing.id } : {}), sourceKey }), sourceKey }
+  const s = { ...v, id: await orc.saveSource({ ...v, ...(editing ? { id: editing.id } : {}), sourceKey }), sourceKey }
   onSaved(s) // antes do applySource: se ele falhar, o próximo Salvar edita esta fonte em vez de criar outra
-  return applySource(db, s.id, fromMonth, sourceNet(s, fromMonth))
+  return orc.applySource(s.id, fromMonth, sourceNet(s, fromMonth))
 }
 
 /** Senha do backup: mínimo de 8 caracteres e confirmação igual. */

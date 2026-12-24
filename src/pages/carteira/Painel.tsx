@@ -8,8 +8,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { deleteManualAsset, deleteQuote, deleteSegment, saveSegment, upsertQuote } from '../../db/repo'
-import { setCryptoCost } from '../../db/rendaFixaRepo'
 import { yahooSymbol } from '../../domain/ledger'
 import { editCents, formatCents } from '../../domain/money'
 import type { Cents } from '../../domain/types'
@@ -112,7 +110,7 @@ export function ClassPanel({ c, dupCount, dupFrom, onOpenSettings }: { c: ClassS
 export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettings, onGone }: {
   item: Item; classValueCents: Cents; dupFrom: string | null; onEdit(): void; onOpenSettings(at?: SectionId): void; onGone(): void
 }) {
-  const { data, db, reload } = useData()
+  const { data, api, reload } = useData()
   const { brl } = useHideValues()
   const [dialog, setDialog] = useState<'price' | 'cost' | null>(null)
   const [confirm, setConfirm] = useState<'asset' | 'price' | null>(null)
@@ -156,7 +154,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
     const text = seg ?? ''
     setSeg(null)
     // vazio volta ao do Yahoo (apaga; a próxima atualização busca de novo)
-    return run(() => (text.trim() ? saveSegment(db, { symbol: symbol!, segment: text.trim(), source: 'manual' }) : deleteSegment(db, symbol!)))
+    return run(() => (text.trim() ? api.repo.saveSegment({ symbol: symbol!, segment: text.trim(), source: 'manual' }) : api.repo.deleteSegment(symbol!)))
   }
 
   const div = item.kind === 'bolsa' ? data.quoteDividends.find(d => d.symbol === symbol) : undefined
@@ -259,7 +257,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
           initial={dialog === 'price' ? (quote?.source === 'manual' ? editCents(quote.priceCents) : '') : null} onClose={() => setDialog(null)}
           onSave={async text => {
             const cents = parseMoney(text, 'Preço')
-            await upsertQuote(db, { symbol: symbol!, priceCents: cents, fetchedAt: new Date().toISOString(), source: 'manual' })
+            await api.repo.upsertQuote({ symbol: symbol!, priceCents: cents, fetchedAt: new Date().toISOString(), source: 'manual' })
             setDialog(null); await reload()
           }} />
       )}
@@ -267,7 +265,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
         <ValueDialog title={`Aportado em ${item.c.asset}`} description="Quanto saiu do seu bolso, em reais. Deixe vazio para voltar ao calculado pela Binance." label={`Aportado em ${item.c.asset}`}
           initial={dialog === 'cost' ? (item.c.costCents === null ? '' : editCents(item.c.costCents)) : null} onClose={() => setDialog(null)}
           onSave={async text => {
-            await setCryptoCost(db, item.c.asset, text.trim() ? parseMoney(text, 'Aportado', false) : null)
+            await api.rendaFixaRepo.setCryptoCost(item.c.asset, text.trim() ? parseMoney(text, 'Aportado', false) : null)
             setDialog(null); await reload()
           }} />
       )}
@@ -282,8 +280,8 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
             <AlertDialogAction className={cn(confirm === 'asset' && 'bg-destructive text-white hover:bg-destructive/90')} onClick={() => {
               const what = confirm
               setConfirm(null)
-              if (what === 'asset' && item.kind === 'manual') void run(async () => { await deleteManualAsset(db, item.a.id); onGone() })
-              if (what === 'price') void run(() => deleteQuote(db, symbol!))
+              if (what === 'asset' && item.kind === 'manual') void run(async () => { await api.repo.deleteManualAsset(item.a.id); onGone() })
+              if (what === 'price') void run(() => api.repo.deleteQuote(symbol!))
             }}>{confirm === 'asset' ? 'Excluir' : 'Voltar ao Yahoo'}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

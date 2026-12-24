@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { saveRule, setOverride } from '../db/gastosRepo'
 import type { Txn } from '../domain/records'
 import { monthTotals, normalizeDescription, NO_FILTER } from '../domain/gastos'
 import { companyCreditHints } from '../domain/transferencias'
@@ -18,7 +17,7 @@ import { CategoryPicker } from './lancamentos/CategoryPicker'
 import { CategoryPill, useCats } from './lancamentos/cats'
 import { GastosHeader, GastosVazio } from './lancamentos/GastosHeader'
 import { Inbox } from './lancamentos/Inbox'
-import { scoped } from '../profiles/active'
+import { EditedBy } from '../ui/EditedBy'
 import type { SectionId } from './configuracoes/secoes'
 import { errText, plural } from '../domain/text'
 
@@ -27,11 +26,11 @@ const dayTitle = (iso: string) => {
   return s[0].toUpperCase() + s.slice(1)
 }
 const signed = (c: number) => <Money cents={c} sign={c < 0 ? '−' : '+'} tone={c > 0 ? 'pos' : undefined} />
-const HINT_KEY = scoped('yield.dicaEmpresaDispensada')
+const HINT_KEY = 'yield.dicaEmpresaDispensada'
 type Kind = 'tudo' | 'saidas' | 'entradas'
 
 export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId): void }) {
-  const { db, reload, gastos } = useData()
+  const { api, reload, gastos } = useData()
   const { data, categorize: cat, transfers, prepaid, month, filter, setFilter } = gastos
   const { byId, spendCat, kindOf, label } = useCats()
   const [kind, setKind] = useState<Kind>('tudo')
@@ -42,7 +41,8 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
 
   const accounts = new Map(data.accounts.map(a => [a.id, a]))
   const confirmed = (t: Txn) => data.overrides[t.fingerprint] ?? ruleFor(t, data.rules, data.overrides)?.categoryId ?? null
-  const inbox = inboxItems(data.txns, month, cat, t => confirmed(t) === null, confirmed, id => !!byId.get(id)?.countsAsSpending)
+  // par entre duas contas do app é só dinheiro mudando de conta: não pede categoria (Pix pra conta fora do app, ex. Nomad, ainda pede)
+  const inbox = inboxItems(data.txns, month, cat, t => confirmed(t) === null && !transfers.has(t.id), confirmed, id => !!byId.get(id)?.countsAsSpending)
   const inMonth = data.txns.filter(t => t.date.slice(0, 7) === month)
   const saved = inMonth.reduce((s, t) => { const c = cat(t); return s + (t.amountCents < 0 && c && kindOf(c) === 'guardado' ? -t.amountCents : 0) }, 0)
   const totals = monthTotals(data.txns, data.accounts, spendCat, month)
@@ -57,13 +57,13 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
     setBusy(true)
     try {
       if (always) {
-        await saveRule(db, suggestRulePattern(t.description), categoryId)
-        await setOverride(db, t.fingerprint, null)
+        await api.gastosRepo.saveRule(suggestRulePattern(t.description), categoryId)
+        await api.gastosRepo.setOverride(t.fingerprint, null)
       } else {
-        await setOverride(db, t.fingerprint, categoryId)
+        await api.gastosRepo.setOverride(t.fingerprint, categoryId)
         // com escolha à mão o par entre contas se desfaz: o outro lado fica Transferência para não virar entrada
         const other = pairedTxn(t, data.txns, transfers)
-        if (other && !data.overrides[other.fingerprint]) await setOverride(db, other.fingerprint, 'transferencia')
+        if (other && !data.overrides[other.fingerprint]) await api.gastosRepo.setOverride(other.fingerprint, 'transferencia')
       }
       await reload()
       setError(null)
@@ -82,7 +82,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
         <span className="row-span-2 sm:row-span-1"><CategoryIcon category={c} size={28} /></span>
         <div className="min-w-0">
           <div className="truncate text-sm font-medium" title={t.description}>{name}</div>
-          <div className="truncate text-xs text-muted-foreground">{meta}</div>
+          <div className="truncate text-xs text-muted-foreground">{meta} <EditedBy updatedBy={t.updatedBy} /></div>
         </div>
         <span className="col-start-2 row-start-2 justify-self-start sm:col-start-3 sm:row-start-1 sm:justify-self-end">
           <CategoryPicker current={c?.id ?? null} pattern={pattern} disabled={busy} onPick={(id, always) => void pick(t, id, always)}

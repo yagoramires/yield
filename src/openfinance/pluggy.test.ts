@@ -25,9 +25,11 @@ describe('pluggyDate', () => {
     expect(pluggyDate('2026-10-06T04:30:00.000Z', -300)).toBe('2026-10-05') // Acre, UTC−5
     expect(pluggyDate('2026-10-06T23:30:00.000Z', 60)).toBe('2026-10-07')
   })
-  it('sem offset usa o fuso local', () => {
-    const d = new Date('2026-10-06T01:30:00.000Z'), pad = (n: number) => String(n).padStart(2, '0')
-    expect(pluggyDate(d.toISOString())).toBe(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`)
+  it('sem offset usa Brasília, qualquer que seja o fuso da máquina (o servidor roda em UTC)', () => {
+    const tz = process.env.TZ
+    process.env.TZ = 'UTC'
+    try { expect(pluggyDate('2026-03-10T02:30:00.000Z')).toBe('2026-03-09') } // 23:30 BRT de 09/03
+    finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz }
   })
   it('meia-noite UTC com offset explícito também é o próprio dia', () => {
     expect(pluggyDate('2026-10-05T00:00:00+00:00')).toBe('2026-10-05')

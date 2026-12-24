@@ -1,6 +1,7 @@
-import type { AccountKind } from '../domain/records'
-import { normalizeTicker } from '../domain/ledger'
-import type { AssetType, Cents, ISODate, Side } from '../domain/types'
+import type { AccountKind } from '../domain/records.ts'
+import { BRT_OFFSET_MIN } from '../domain/calendar.ts'
+import { normalizeTicker } from '../domain/ledger.ts'
+import type { AssetType, Cents, ISODate, Side } from '../domain/types.ts'
 
 export const PLUGGY_BASE = 'https://api.pluggy.ai'
 const KEY_TTL_MS = 110 * 60 * 1000
@@ -27,12 +28,12 @@ const ITEM = /^\/items\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 const PAGE_SIZE = 500
 const MAX_PAGES = 200
 
-// Única porta de saída: o Yield só lê da Pluggy; a exceção é pedir que ela releia um banco (PATCH /items/{id}, sem credenciais). Lança antes de qualquer fetch.
+// Única porta de saída: o yield só lê da Pluggy; a exceção é pedir que ela releia um banco (PATCH /items/{id}, sem credenciais). Lança antes de qualquer fetch.
 export function pluggyRequest(method: string, url: string): URL {
   let u: URL
-  try { u = new URL(url, PLUGGY_BASE) } catch { throw new PluggyError('Chamada não permitida: o Yield só lê dados da Pluggy', 'resposta') }
+  try { u = new URL(url, PLUGGY_BASE) } catch { throw new PluggyError('Chamada não permitida: o yield só lê dados da Pluggy', 'resposta') }
   const allowed = ALLOWED.has(`${method} ${u.pathname}`) || (method === 'GET' && (INVESTMENT_TXNS.test(u.pathname) || ITEM.test(u.pathname))) || (method === 'PATCH' && ITEM.test(u.pathname))
-  if (u.origin !== PLUGGY_BASE || !allowed) throw new PluggyError('Chamada não permitida: o Yield só lê dados da Pluggy', 'resposta')
+  if (u.origin !== PLUGGY_BASE || !allowed) throw new PluggyError('Chamada não permitida: o yield só lê dados da Pluggy', 'resposta')
   return u
 }
 
@@ -46,7 +47,7 @@ export function createPluggyClient(authFn: PluggyAuth, fetchFn: typeof fetch) {
     const signal = AbortSignal.timeout(30_000)
     try { return await call(signal) } catch (e) {
       if (e instanceof PluggyError) throw e
-      // o fetch da plugin-http rejeita com Error('Request cancelled') ou string do Rust: o sinal é a prova
+      // o fetch rejeita com TypeError (sem rede) ou AbortError/TimeoutError: o sinal é a prova
       const timedOut = signal.aborted || (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
       throw new PluggyError(timedOut ? 'A Pluggy não respondeu a tempo; tente de novo' : 'Sem conexão com a Pluggy', 'rede')
     }
@@ -168,8 +169,8 @@ export function toTradeRow(t: PluggyInvestmentTxn): { date: ISODate; side: Side;
   }
 }
 
-/** `offsetMin`: minutos a leste do UTC (Brasília: −180); por padrão, o fuso da máquina naquele instante. */
-export function pluggyDate(iso: string, offsetMin = -new Date(iso).getTimezoneOffset()): ISODate {
+/** `offsetMin`: minutos a leste do UTC; por padrão, Brasília (o servidor roda em UTC). */
+export function pluggyDate(iso: string, offsetMin = BRT_OFFSET_MIN): ISODate {
   const d = new Date(iso)
   // Meia-noite UTC (Z ou +00:00) é data sem hora: o próprio dia.
   if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0) return d.toISOString().slice(0, 10)

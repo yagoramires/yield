@@ -1,5 +1,5 @@
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { useEffect, useState } from 'react'
+import { proxyFetch } from '../../cloud/functions'
 import { normalizeTicker } from '../../domain/ledger'
 import { addMonths } from '../../domain/money'
 import type { Cents, CorporateEvent, Month, Trade } from '../../domain/types'
@@ -15,7 +15,7 @@ const cache = new Map<string, Promise<Hist>>()
 export function loadHist(tickers: string[], from: Month, to: Month): Promise<Hist> {
   const key = `${tickers.join(',')}|${from}|${to}`
   if (!cache.has(key)) {
-    const f = tauriFetch as typeof fetch
+    const f = proxyFetch
     const p = (async () => {
       const [cdi, ibov, ...each] = await Promise.allSettled([fetchCdi(from, to, f), fetchMonthlyCloses('^BVSP', f), ...tickers.map(t => fetchMonthlyCloses(yahooSymbol(t), f))])
       const closes = new Map<string, Map<Month, Cents>>()

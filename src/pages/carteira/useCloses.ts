@@ -1,4 +1,4 @@
-import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
+import { proxyFetch } from '../../cloud/functions'
 import { useEffect, useState } from 'react'
 import type { Cents, Month } from '../../domain/types'
 import { fetchMonthlyCloses } from '../../quotes/historico'
@@ -13,7 +13,7 @@ export function useCloses(symbol: string | null): Map<Month, Cents> | null {
     if (!symbol) return
     let alive = true
     if (!cache.has(symbol)) {
-      const p = fetchMonthlyCloses(symbol, tauriFetch as typeof fetch, '1y')
+      const p = fetchMonthlyCloses(symbol, proxyFetch, '1y')
       cache.set(symbol, p)
       p.catch(() => cache.delete(symbol)) // falhou: tenta de novo na próxima abertura
     }

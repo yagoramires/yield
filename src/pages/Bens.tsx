@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { deleteBem, saveBem } from '../db/bensRepo'
 import type { Possession, PossessionKind } from '../domain/records'
 import { costsOf, debtOf, installmentOf, irSituacao, isFinanced, KIND, lastInstallment, patrimonio, upcoming, valueOf } from '../domain/bens'
 import { monthOf } from '../domain/money'
@@ -31,7 +30,7 @@ const MUTED = 'text-xs text-muted-foreground'
 const mmYYYY = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`
 
 export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
-  const { db, bens, gastos, derived } = useData()
+  const { api, bens, gastos, derived } = useData()
   const { brl } = useHideValues()
   const [form, setForm] = useState<{ f: BemForm; editing: Possession | null } | null>(null)
   const [del, setDel] = useState<Possession | null>(null)
@@ -48,7 +47,7 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
     try { await fn(); await bens.reload(); setError(null); return true } catch (e) { setError(`${what}: ${errText(e)}`); return false } finally { setBusy(false) }
   }
   const open = (p: Possession | null) => { setDel(null); setError(null); setForm({ f: p ? toBemForm(p) : newBemForm(), editing: p }) }
-  const salvar = (f: BemForm, editing: Possession | null) => void run('Não foi possível salvar o bem', () => saveBem(db, { ...validateBem(f, today, editing ?? undefined), id: editing?.id })).then(ok => ok && setForm(null))
+  const salvar = (f: BemForm, editing: Possession | null) => void run('Não foi possível salvar o bem', () => api.bensRepo.saveBem({ ...validateBem(f, today, editing ?? undefined), id: editing?.id })).then(ok => ok && setForm(null))
 
   const tenhoCents = pat.investCents + pat.contasCents + pat.bensCents
   const financed = list.map(p => ({ p, debt: debtOf(p, month) })).filter(x => x.debt.cents > 0)
@@ -187,7 +186,7 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={busy}
-              onClick={e => { e.preventDefault(); if (del) void run('Não foi possível apagar o bem', () => deleteBem(db, del.id)).then(ok => ok && setDel(null)) }}>Apagar</AlertDialogAction>
+              onClick={e => { e.preventDefault(); if (del) void run('Não foi possível apagar o bem', () => api.bensRepo.deleteBem(del.id)).then(ok => ok && setDel(null)) }}>Apagar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

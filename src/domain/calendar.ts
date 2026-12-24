@@ -1,8 +1,10 @@
-import { addMonths } from './money'
-import type { ISODate, Month } from './types'
+import { addMonths } from './money.ts'
+import type { ISODate, Month } from './types.ts'
 
 const iso = (t: number): ISODate => new Date(t).toISOString().slice(0, 10)
 const DAY = 86_400_000
+/** Minutos a leste do UTC em Brasília: sem horário de verão desde 2019. */
+export const BRT_OFFSET_MIN = -180
 
 // Páscoa pelo algoritmo gregoriano anônimo (Meeus/Jones/Butcher), em UTC.
 function easter(year: number): number {

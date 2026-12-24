@@ -1,8 +1,8 @@
-import type { Account, BudgetLine, Category, Goal, Grupo, IncomeSource, PjConfig, Txn } from './records'
-import { fold, monthTotals, normalizeDescription, shortName } from './gastos'
-import { addMonths, monthOf, monthsBetween } from './money'
-import { ownerMention } from './transferencias'
-import type { Cents, ISODate, Month } from './types'
+import type { Account, BudgetLine, Category, Goal, Grupo, IncomeSource, PjConfig, Txn } from './records.ts'
+import { fold, monthTotals, normalizeDescription, shortName } from './gastos.ts'
+import { addMonths, monthOf, monthsBetween } from './money.ts'
+import { ownerMention } from './transferencias.ts'
+import type { Cents, ISODate, Month } from './types.ts'
 
 export interface PjBreakdown { grossCents: Cents; proLaboreCents: Cents; irpjCents: Cents; inssCents: Cents; contabilidadeCents: Cents; outrosCents: Cents; dasCents: Cents; netCents: Cents }
 
@@ -193,6 +193,13 @@ export function custos(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Catego
     fixasCents: sum(fixas),
     goalCents: goals.get(GOAL_VARIAVEIS) ?? null, // só o limite total: a soma das metas de algumas categorias contra o gasto de todas enganaria
   }
+}
+
+/** Quanto ainda dá para gastar nos variáveis: limite total dos variáveis menos o gasto (como o Orçamento mostra); sem limite, a soma das metas por categoria menos o gasto nelas. Negativo: passou. */
+export function restanteVariaveis(v: Pick<ReturnType<typeof custos>, 'variaveis' | 'realCents' | 'goalCents'>): Cents | null {
+  if (v.goalCents !== null) return v.goalCents - v.realCents
+  const withGoal = v.variaveis.filter(r => r.goalCents !== null && r.categoryId !== null)
+  return withGoal.length ? withGoal.reduce((s, r) => s + r.goalCents! - r.realCents, 0) : null
 }
 
 export interface InvGroup { key: string; name: string; inCents: Cents; outCents: Cents /* resgates */; netCents: Cents; txns: Txn[] /* mais recentes primeiro */ }

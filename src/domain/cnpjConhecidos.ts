@@ -1,4 +1,4 @@
-import type { Issuer } from './records'
+import type { Issuer } from './records.ts'
 
 export interface IssuerConhecido extends Issuer { conferir: boolean }
 

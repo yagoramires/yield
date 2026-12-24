@@ -1,4 +1,4 @@
-import type { Cents, ISODate } from '../domain/types'
+import type { Cents, ISODate } from '../domain/types.ts'
 
 const blank = (v: unknown) => v == null || (typeof v === 'string' && /^[\s-]*$/.test(v))
 

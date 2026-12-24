@@ -1,7 +1,7 @@
-import { brDate } from './text'
-import type { Category, Possession, PossessionKind, Reminder, Txn } from './records'
-import { addMonths, monthOf, plainBRL } from './money'
-import type { Cents, ISODate, Month } from './types'
+import { brDate } from './text.ts'
+import type { Category, Possession, PossessionKind, Reminder, Txn } from './records.ts'
+import { addMonths, monthOf, plainBRL } from './money.ts'
+import type { Cents, ISODate, Month } from './types.ts'
 
 // shortcut: grupos e códigos da ficha Bens e Direitos do IRPF 2026; conferir no programa da Receita a cada ano.
 export const KIND: Record<PossessionKind, { label: string; icon: string; grupo: string; codigo: string; ir: string; imovel: boolean }> = {

@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Inbox, Pencil, Plus, Trash2, Upload } from 'lucide-react'
-import { deleteEvent, deleteNote, replaceNote, saveEvent, saveNote, setBonificacaoCost, type Note } from '../db/repo'
+import { type Note } from '../db/repo'
 import { formatCents } from '../domain/money'
 import type { CorporateEvent, NewCorporateEvent } from '../domain/types'
 import { normalizeBroker } from '../domain/ledger'
@@ -48,7 +48,7 @@ function Row({ date, title, detail, children }: { date?: string; title: ReactNod
 }
 
 export function Notas() {
-  const { data, db, reload } = useData()
+  const { data, api, reload } = useData()
   const [filtro, setFiltro] = useState<Filtro>('tudo')
   const [panel, setPanel] = useState<Panel>(null)
   const [confirm, setConfirm] = useState<{ label: string; onDelete: () => Promise<void> } | null>(null)
@@ -68,17 +68,17 @@ export function Notas() {
   const act = async (fn: () => Promise<void>) => setError(await run(fn))
 
   const saveBuilt = (built: Built, editing: Note | null, closePanel = true) => run(async () => {
-    if (editing) await replaceNote(db, editing.id, built.note, built.trades)
-    else if ('skipped' in (await saveNote(db, built.note, built.trades))) return DUP_MSG
+    if (editing) await api.repo.replaceNote(editing.id, built.note, built.trades)
+    else if ('skipped' in (await api.repo.saveNote(built.note, built.trades))) return DUP_MSG
     if (closePanel) setPanel(null)
   })
   const saveEv = (ev: NewCorporateEvent) => run(async () => {
-    if ('skipped' in (await saveEvent(db, ev))) return 'Esse evento já existe.'
+    if ('skipped' in (await api.repo.saveEvent(ev))) return 'Esse evento já existe.'
     setPanel(null)
   })
   const saveCost = () => act(async () => {
     if (!costFor) return
-    await setBonificacaoCost(db, costFor.id, parseMoney(costFor.text, 'Custo unitário'))
+    await api.repo.setBonificacaoCost(costFor.id, parseMoney(costFor.text, 'Custo unitário'))
     setCostFor(null)
   })
 
@@ -183,7 +183,7 @@ export function Notas() {
                         const detail = e.kind === 'mudanca_ticker' && e.conversion ? `custo total ${formatCents(e.conversion.costCents)}` : e.kind === 'bonificacao' ? (semCusto ? 'sem custo' : `custo ${formatCents(e.unitCostCents ?? 0)}`) : 'evento corporativo'
                         return (
                           <Row key={`e:${e.id}`} date={dayMonth(e.date)} title={eventTitle(e)} detail={<span className={cn(semCusto && 'text-s-duvida')}>{detail}</span>}>
-                            {actions('Excluir o evento e recalcular tudo?', null, () => deleteEvent(db, e.id))}
+                            {actions('Excluir o evento e recalcular tudo?', null, () => api.repo.deleteEvent(e.id))}
                           </Row>
                         )
                       }
@@ -194,7 +194,7 @@ export function Notas() {
                           title={it.trades.map(t => `${t.side === 'C' ? 'Compra' : 'Venda'} ${t.qty.toLocaleString('pt-BR')} ${t.ticker}`).join(' · ') || 'Nota sem itens'}
                           detail={`${n.broker} · ${n.source === 'sem_nota' ? (n.label ?? 'sem nota') : `nota ${n.number}`} · ${ORIGIN[n.source]}`}>
                           <span className={cn(NUM, net > 0 ? 'text-pos' : 'text-foreground')}>{sign(net)}</span>
-                          {actions(`Excluir a nota ${n.number} e recalcular tudo?`, () => edit(n), () => deleteNote(db, n.id))}
+                          {actions(`Excluir a nota ${n.number} e recalcular tudo?`, () => edit(n), () => api.repo.deleteNote(n.id))}
                         </Row>
                       )
                     })}
@@ -211,7 +211,7 @@ export function Notas() {
           onInteractOutside={e => e.preventDefault()} onEscapeKeyDown={e => e.preventDefault()}>
           <SheetHeader className="sr-only"><SheetTitle>{panel?.t === 'pdf' ? 'Importar nota em PDF' : panel?.t === 'evento' ? 'Evento corporativo' : 'Nota'}</SheetTitle></SheetHeader>
           {panel?.t === 'nota' && <NoteForm key={panel.editing?.id ?? panel.mode} mode={panel.mode} editing={panel.editing} initial={panel.initial} onSave={saveBuilt} onCancel={() => setPanel(null)} />}
-          {panel?.t === 'pdf' && <PdfImport key={panel.key} db={db} notes={data.notes} files={panel.files} onSave={b => saveBuilt(b, null, false)} onClose={() => setPanel(null)} />}
+          {panel?.t === 'pdf' && <PdfImport key={panel.key} api={api} notes={data.notes} files={panel.files} onSave={b => saveBuilt(b, null, false)} onClose={() => setPanel(null)} />}
           {panel?.t === 'evento' && <EventForm onSave={saveEv} onCancel={() => setPanel(null)} />}
         </SheetContent>
       </Sheet>

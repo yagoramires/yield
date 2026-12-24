@@ -1,16 +1,17 @@
+// @ts-types="https://cdn.sheetjs.com/xlsx-0.20.3/package/types/index.d.ts"
 import { read, utils } from 'xlsx'
-import type { Db } from '../db/client'
-import { addIssuers } from '../db/irRepo'
-import type { Issuer, RfMove, RfPosition } from '../domain/records'
-import { addTrades, loadAll, saveEvent, saveNote, upsertDividends, type Dataset } from '../db/repo'
-import { upsertRfMoves, upsertRfPositions } from '../db/rendaFixaRepo'
-import { isBusinessDay } from '../domain/calendar'
-import { normalizeTicker, replay } from '../domain/ledger'
-import { editCents } from '../domain/money'
-import type { AssetType, Cents, Dividend, DividendKind, ISODate, NewCorporateEvent, Side } from '../domain/types'
-import { parseBRDate, parseBRL, parseQty } from './parse'
-import { normalizeBroker } from '../domain/ledger'
-import { isPosicao, isRendaFixa, parsePosicao, parsePosicaoIssuers, posicaoDate, rfKey, rfMoveKind } from './b3RendaFixa'
+import type { Db } from '../db/db.ts'
+import { addIssuers } from '../db/irRepo.ts'
+import type { Issuer, RfMove, RfPosition } from '../domain/records.ts'
+import { addTrades, loadAll, saveEvent, saveNote, upsertDividends, type Dataset } from '../db/repo.ts'
+import { upsertRfMoves, upsertRfPositions } from '../db/rendaFixaRepo.ts'
+import { isBusinessDay } from '../domain/calendar.ts'
+import { normalizeTicker, replay } from '../domain/ledger.ts'
+import { editCents } from '../domain/money.ts'
+import type { AssetType, Cents, Dividend, DividendKind, ISODate, NewCorporateEvent, Side } from '../domain/types.ts'
+import { parseBRDate, parseBRL, parseQty } from './parse.ts'
+import { normalizeBroker } from '../domain/ledger.ts'
+import { isPosicao, isRendaFixa, parsePosicao, parsePosicaoIssuers, posicaoDate, rfKey, rfMoveKind } from './b3RendaFixa.ts'
 
 export interface B3Trade { date: ISODate; broker: string; side: Side; ticker: string; qty: number; priceCents: Cents; assetType?: AssetType /* só quando o relatório já diz o tipo */ }
 export interface B3Import {
@@ -70,7 +71,7 @@ function parseMovimentacao(rows: Cell[][], out: B3Import) {
     if (isRendaFixa(produto)) {
       const kind = rfMoveKind(mov, sign > 0)
       const value = parseBRL(str(valueCell))
-      if (!kind) out.toReview.push({ date, movimentacao: mov, produto, nota: 'movimentação de renda fixa que o Yield não conhece' })
+      if (!kind) out.toReview.push({ date, movimentacao: mov, produto, nota: 'movimentação de renda fixa que o yield não conhece' })
       // "VENCIMENTO" vem com valor 0: a B3 não informa quanto foi resgatado
       else out.rfMoves.push({ key: rfKey(produto), product: produto, date, kind, qty, valueCents: value > 0 ? value : null, sourceKey: uniqueKey(seen, `b3rf:${date}:${mov}:${produto}:${inst}:${text(qtyCell)}:${text(valueCell)}`) })
       continue
@@ -201,7 +202,7 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
     for (const group of same.values()) {
       const t = group[0]
       // Já lançada por nota (PDF, à mão ou Pluggy) no mesmo dia: a nota tem as taxas e vale até a quantidade dela; a sobra entra numa operação só, a preço médio.
-      const [{ have }] = await db.select<{ have: number }>("SELECT coalesce(sum(t.qty), 0) AS have FROM trades t JOIN notes n ON n.id = t.note_id WHERE n.trade_date = ? AND t.ticker = ? AND t.side = ? AND coalesce(n.source_key, '') NOT LIKE 'b3neg:%'", [t.date, t.ticker, t.side])
+      const [{ have }] = await db.select<{ have: number }>("SELECT coalesce(sum(t.qty), 0) AS have FROM trades t JOIN notes n ON n.id = t.note_id WHERE n.trade_date = ? AND t.ticker = ? AND t.side = ? AND coalesce(n.source_key, '') NOT ILIKE 'b3neg:%'", [t.date, t.ticker, t.side])
       const qty = group.reduce((a, x) => a + x.qty, 0)
       if (have >= qty - 1e-9) tradesSkipped += group.length
       else if (have === 0) fresh.push(...group)
@@ -213,7 +214,7 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
     // o resto da nota pode ter sido editado à mão e não volta
     const [day] = await db.select<{ id: string }>('SELECT id FROM notes WHERE source_key = ?', [`b3neg:${date}:${broker}`])
     if (day) {
-      const pool = await db.select<{ ticker: string; side: string; qty: number; priceCents: number; seq: number }>('SELECT ticker, side, qty, price_cents AS priceCents, seq FROM trades WHERE note_id = ?', [day.id])
+      const pool = await db.select<{ ticker: string; side: string; qty: number; priceCents: number; seq: number }>('SELECT ticker, side, qty, price_cents AS "priceCents", seq FROM trades WHERE note_id = ?', [day.id])
       const maxSeq = Math.max(0, ...pool.map(h => h.seq))
       const missing = fresh.filter(t => t.assetType).filter(t => {
         const i = pool.findIndex(h => h.ticker === t.ticker && h.side === t.side && h.qty === t.qty && h.priceCents === t.priceCents)
@@ -250,9 +251,9 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
     const sourceKey = `b3leilao:${a.date}:${a.ticker}:${a.qty}`
     if ((await db.select('SELECT 1 FROM notes WHERE source_key = ?', [sourceKey])).length) continue
     const have = await positionAt(a.date, a.ticker)
-    if (have <= 1e-9) { review.push({ date: a.date, movimentacao: a.kind, produto: a.produto, nota: 'o Yield não tem essa posição' }); continue }
+    if (have <= 1e-9) { review.push({ date: a.date, movimentacao: a.kind, produto: a.produto, nota: 'o yield não tem essa posição' }); continue }
     const qty = Math.min(a.qty, have)
-    const [known] = await db.select<{ assetType: AssetType }>('SELECT asset_type AS assetType FROM trades WHERE ticker = ? LIMIT 1', [a.ticker])
+    const [known] = await db.select<{ assetType: AssetType }>('SELECT asset_type AS "assetType" FROM trades WHERE ticker = ? LIMIT 1', [a.ticker])
     await saveNote(db, { number: `Leilão ${a.date}`, broker: a.broker, tradeDate: a.date, settleDate: a.date, source: 'sem_nota', sourceKey, label: 'Leilão de fração da B3' },
       [{ seq: 1, side: 'V', assetType: known?.assetType ?? types.get(a.ticker) ?? assetTypeOf(a.ticker), ticker: a.ticker, qty, priceCents: Math.round(a.valueCents / a.qty), feesCents: 0, irrfCents: 0 }])
     ds = null
@@ -267,7 +268,7 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
       // a B3 usa "Atualização" tanto para reafirmar a posição quanto para creditar cotas de uma subscrição exercida
       const sub = p.subscriptions.some(x => x.base === c.ticker.slice(0, 4) && daysBetween(c.date, x.date) >= 0 && daysBetween(c.date, x.date) <= 90)
       const q = (x: number) => String(Math.round(x * 1e6) / 1e6).replace('.', ',')
-      review.push({ date: c.date, movimentacao: 'Atualização', produto: c.produto, nota: sub ? `provável crédito de subscrição (+${q(c.qty)}): lance a compra em Notas com o preço pago` : `B3: ${q(c.qty)}, Yield: ${q(have)}` })
+      review.push({ date: c.date, movimentacao: 'Atualização', produto: c.produto, nota: sub ? `provável crédito de subscrição (+${q(c.qty)}): lance a compra em Notas com o preço pago` : `B3: ${q(c.qty)}, yield: ${q(have)}` })
     }
   }
   const rfMoves = await upsertRfMoves(db, p.rfMoves)

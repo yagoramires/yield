@@ -5,7 +5,7 @@ import { StackedBar } from '@/components/StackedBar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { saveSegmentTargets, type AssetSegment } from '../../db/repo'
+import { type AssetSegment } from '../../db/repo'
 import { errText } from '../../domain/text'
 import { useData } from '../../state/DataProvider'
 import { useHideValues } from '../../ui/HideValues'
@@ -23,7 +23,7 @@ export function SegmentOptions({ id, segments }: { id: string; segments: AssetSe
 
 /** Uma classe da bolsa repartida por segmento (hoje × meta) e quanto falta aportar em cada um para chegar na meta. */
 export function Segmentos({ cls }: { cls: ClassKey }) {
-  const { data, db, derived, reload } = useData()
+  const { data, api, derived, reload } = useData()
   const { brl } = useHideValues()
   const [draft, setDraft] = useState<{ seg: string; pct: string }[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -45,7 +45,7 @@ export function Segmentos({ cls }: { cls: ClassKey }) {
     const next = { ...data.segmentTargets }
     if (parsed.length) next[cls] = Object.fromEntries(parsed.map(r => [r.seg, r.pct]))
     else delete next[cls]
-    try { await saveSegmentTargets(db, next); await reload(); setDraft(null) } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }
+    try { await api.repo.saveSegmentTargets(next); await reload(); setDraft(null) } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }
   }
   const gapText = (gap: number | null) => (gap === null ? null : Math.abs(gap) <= total * 0.005 ? 'na meta' : gap > 0 ? `faltam ${brl(gap)}` : `${brl(-gap)} acima`)
 

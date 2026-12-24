@@ -1,18 +1,16 @@
-import type { Db } from '../db/client'
-import type { GastosData } from '../db/gastosRepo'
-import { loadGastos, replaceWindow, setLastSync, upsertAccount } from '../db/gastosRepo'
-import { replaceBankInvestments } from '../db/repo'
-import type { BankInvestmentRow } from '../domain/records'
-import { addTrades, saveNote } from '../db/repo'
-import { withFingerprints } from '../domain/gastos'
-import type { AssetType, ISODate } from '../domain/types'
-import { assetTypeOf, settleDate } from '../import/b3'
-import { normalizeBroker } from '../domain/ledger'
-import { createPluggyClient, PluggyError, rendaVariavel, toTradeRow, toTxnRow, type PluggyAuth, type PluggyItem } from './pluggy'
-import { brDate } from '../domain/text'
+import type { Db } from '../db/db.ts'
+import { loadGastos, replaceWindow, setLastSync, upsertAccount } from '../db/gastosRepo.ts'
+import { replaceBankInvestments } from '../db/repo.ts'
+import type { BankInvestmentRow } from '../domain/records.ts'
+import { addTrades, saveNote } from '../db/repo.ts'
+import { withFingerprints } from '../domain/gastos.ts'
+import type { AssetType, ISODate } from '../domain/types.ts'
+import { assetTypeOf, settleDate } from '../import/b3.ts'
+import { normalizeBroker } from '../domain/ledger.ts'
+import { createPluggyClient, PluggyError, rendaVariavel, toTradeRow, toTxnRow, type PluggyAuth, type PluggyItem } from './pluggy.ts'
+import { brDate } from '../domain/text.ts'
 
-export const SYNC_EVERY_MS = 6 * 60 * 60 * 1000
-/** `found`: investimentos de renda variável do item; `existing`: operações que já estavam no Yield e ficaram como estavam. */
+/** `found`: investimentos de renda variável do item; `existing`: operações que já estavam no yield e ficaram como estavam. */
 export interface InvestmentCounts { itemId: string; label: string; found: number; inserted: number; updated: number; existing: number }
 /** Situação de cada banco na Pluggy: quando ela atualizou e o que pede atenção (null: tudo certo). */
 export interface ItemHealth { itemId: string; updatedAt: string | null; problem: string | null }
@@ -148,7 +146,7 @@ export async function syncPluggy(db: Db, auth: PluggyAuth, fetchFn: typeof fetch
   return result
 }
 
-/** Por (dia, ticker, lado), a quantidade que já está no Yield (qualquer nota) cobre a da Pluggy: nota em PDF ou à mão fica como está;
+/** Por (dia, ticker, lado), a quantidade que já está no yield (qualquer nota) cobre a da Pluggy: nota em PDF ou à mão fica como está;
  * a operação única da Negociação da B3 ou da Pluggy só ganha as taxas; o que faltar entra numa operação só, a preço médio. */
 async function mergeTrades(db: Db, broker: string, trades: PluggyTrade[]) {
   let inserted = 0, updated = 0, existing = 0
@@ -159,8 +157,8 @@ async function mergeTrades(db: Db, broker: string, trades: PluggyTrade[]) {
   // uma leitura só: as operações dos tickers que a Pluggy trouxe, em qualquer data
   const tickers = [...new Set(trades.map(t => t.ticker))]
   const known = tickers.length ? await db.select<{ id: string; date: ISODate; ticker: string; side: string; assetType: AssetType; source: string; sourceKey: string | null; qty: number; feesCents: number; irrfCents: number }>(
-    `SELECT t.id, n.trade_date AS date, t.ticker, t.side, t.asset_type AS assetType, n.source, n.source_key AS sourceKey, t.qty, t.fees_cents AS feesCents, t.irrf_cents AS irrfCents
-      FROM trades t JOIN notes n ON n.id = t.note_id WHERE t.ticker IN (${tickers.map(() => '?').join(', ')}) ORDER BY t.rowid`, tickers) : []
+    `SELECT t.id, n.trade_date AS date, t.ticker, t.side, t.asset_type AS "assetType", n.source, n.source_key AS "sourceKey", t.qty, t.fees_cents AS "feesCents", t.irrf_cents AS "irrfCents"
+      FROM trades t JOIN notes n ON n.id = t.note_id WHERE t.ticker IN (${tickers.map(() => '?').join(', ')}) ORDER BY t.row_seq`, tickers) : []
   const typeOf = new Map<string, AssetType>()
   for (const k of known) if (!typeOf.has(k.ticker)) typeOf.set(k.ticker, k.assetType)
   for (const list of groups.values()) {
@@ -185,7 +183,7 @@ async function mergeTrades(db: Db, broker: string, trades: PluggyTrade[]) {
   for (const [date, list] of fresh) {
     const rows = []
     for (const t of list) {
-      // ETF de renda fixa a Pluggy chama só de ETF; o tipo já escolhido no Yield vale
+      // ETF de renda fixa a Pluggy chama só de ETF; o tipo já escolhido no yield vale
       const assetType = t.assetType === 'ETF' && typeOf.get(t.ticker) === 'ETF RF' ? 'ETF RF' : t.assetType ?? typeOf.get(t.ticker) ?? assetTypeOf(t.ticker)
       rows.push({ side: t.side, assetType, ticker: t.ticker, qty: t.qty, priceCents: t.priceCents, feesCents: t.feesCents, irrfCents: t.irrfCents })
     }
@@ -196,13 +194,4 @@ async function mergeTrades(db: Db, broker: string, trades: PluggyTrade[]) {
     inserted += list.length
   }
   return { inserted, updated, existing }
-}
-
-/** Sincroniza ao abrir: algum item salvo sem conta, ou conta da Pluggy nunca sincronizada ou mais velha que SYNC_EVERY_MS. */
-export function needsSync(g: GastosData, nowMs: number): boolean {
-  if (!g.pluggyItems.length) return false
-  // contas de item removido ficam no banco; não podem disparar sincronização
-  const pluggy = g.accounts.filter(a => a.source === 'pluggy' && g.pluggyItems.some(i => i.itemId === a.itemId))
-  return g.pluggyItems.some(i => !pluggy.some(a => a.itemId === i.itemId))
-    || pluggy.some(a => !a.lastSyncAt || nowMs - Date.parse(a.lastSyncAt) > SYNC_EVERY_MS)
 }

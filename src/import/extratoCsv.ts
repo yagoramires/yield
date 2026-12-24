@@ -1,7 +1,7 @@
-import { normalizeDescription } from '../domain/gastos'
-import type { Cents, ISODate } from '../domain/types'
-import { parseBRDate, parseBRL } from './parse'
-import { parseAmount, type ParsedStatement } from './ofx'
+import { normalizeDescription } from '../domain/gastos.ts'
+import type { Cents, ISODate } from '../domain/types.ts'
+import { parseBRDate, parseBRL } from './parse.ts'
+import { parseAmount, type ParsedStatement } from './ofx.ts'
 
 export type CsvPreset = 'nubank-conta' | 'mercadopago'
 // atalhos do mapeador genérico: só preenchem as colunas

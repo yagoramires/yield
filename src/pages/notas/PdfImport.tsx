@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Db } from '../../db/client'
-import { getAlias, saveAlias, type Note } from '../../db/repo'
+import type { Api } from '../../cloud/remote'
+import { type Note } from '../../db/repo'
 import { formatCents } from '../../domain/money'
 import type { AssetType } from '../../domain/types'
 import { parseSinacorNote, type NoteDraft } from '../../import/sinacorPdf'
@@ -23,9 +23,9 @@ const NUM = 'text-right font-mono tabular-nums'
 interface Entry { draft: NoteDraft; askBroker: boolean; dup: boolean; resolved: { ticker: string; assetType: AssetType | '' }[]; remember: boolean[]; done: boolean }
 
 /** `files`: PDFs já escolhidos ou soltos na área de importação; são lidos ao abrir. */
-interface Props { db: Db; notes: Note[]; files?: File[]; onSave(built: Built): Promise<string | null>; onClose(): void }
+interface Props { api: Api; notes: Note[]; files?: File[]; onSave(built: Built): Promise<string | null>; onClose(): void }
 
-export function PdfImport({ db, notes, files, onSave, onClose }: Props) {
+export function PdfImport({ api, notes, files, onSave, onClose }: Props) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [idx, setIdx] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -42,7 +42,7 @@ export function PdfImport({ db, notes, files, onSave, onClose }: Props) {
         if (!drafts.length) problems.push(`${file.name}: nenhuma nota no padrão SINACOR encontrada.`)
         for (const d of drafts) {
           const dup = d.broker !== null && notes.some(x => (x.broker === d.broker && x.number === d.number && x.tradeDate === d.tradeDate) || x.sourceKey === `pdf:${d.broker}:${d.number}`)
-          const resolved = await Promise.all(d.items.map(async it => ({ ticker: it.ticker ?? (await getAlias(db, it.spec)) ?? '', assetType: it.assetType ?? '' as const })))
+          const resolved = await Promise.all(d.items.map(async it => ({ ticker: it.ticker ?? (await api.repo.getAlias(it.spec)) ?? '', assetType: it.assetType ?? '' as const })))
           found.push({ draft: d, askBroker: d.broker === null, dup, resolved, remember: d.items.map(() => true), done: false })
         }
       } catch (e) {
@@ -69,7 +69,7 @@ export function PdfImport({ db, notes, files, onSave, onClose }: Props) {
     if (err === DUP_MSG) { setError(null); return upd(idx, e => ({ ...e, dup: true })) }
     if (err) return setError(err)
     // apelidos só depois de salvar a nota: o que veio sem ticker e o usuário pediu para lembrar
-    for (const [k, it] of cur.draft.items.entries()) if (!it.ticker && cur.remember[k]) await saveAlias(db, it.spec, cur.resolved[k].ticker)
+    for (const [k, it] of cur.draft.items.entries()) if (!it.ticker && cur.remember[k]) await api.repo.saveAlias(it.spec, cur.resolved[k].ticker)
     setError(null); upd(idx, e => ({ ...e, done: true }))
   }
 

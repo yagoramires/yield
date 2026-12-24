@@ -1,6 +1,6 @@
-import type { Category, Txn } from './records'
-import type { Cents, ISODate } from './types'
-import { normalizeDescription } from './gastos'
+import type { Category, Txn } from './records.ts'
+import type { Cents, ISODate } from './types.ts'
+import { normalizeDescription } from './gastos.ts'
 
 export interface Subscription { merchantKey: string; name: string /* descrição mais recente */; accountId: string; period: 'mensal' | 'anual'; amountCents: Cents /* positivo */; monthlyCents: Cents; yearlyCents: Cents; lastDate: ISODate; nextDate: ISODate; active: boolean; canceledAt: ISODate | null /* marcada "cancelei" e sem cobrança depois */; charges: number; previousAmountCents: Cents | null /* só quando a última cobrança subiu */ }
 

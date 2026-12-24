@@ -14,7 +14,8 @@ import { rfJurosByMonth } from '../domain/rendaFixa'
 import { todayISO, useData } from '../state/DataProvider'
 import { useHideValues } from '../ui/HideValues'
 import { AtivoDialog, emptyForm, formOf, type AtivoForm } from './carteira/AtivoDialog'
-import { carteiraClasses, carteiraItems, duplicates, pickClass } from './carteira/build'
+import { carteiraClasses, carteiraItems, duplicates, NO_SEGMENT, pickClass, rfGroup, type Item } from './carteira/build'
+import { yahooSymbol } from '../domain/ledger'
 import { pct, sign, when } from './carteira/fmt'
 import { Lista } from './carteira/Lista'
 import { ClassPanel, ItemPanel } from './carteira/Painel'
@@ -35,6 +36,12 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
 
   const classes = carteiraClasses(p)
   const items = carteiraItems(p, [...data.manualAssets, ...derived.bank])
+  // subgrupo de cada ativo na lista: renda fixa pelo tipo (ETF, Tesouro, CDB…); bolsa e exterior pelo segmento
+  const segOf = (symbol: string | null) => (symbol && data.segments.find(x => x.symbol === symbol)?.segment) || NO_SEGMENT
+  const groupOf = (i: Item): string | null =>
+    i.cls === 'renda_fixa' ? (i.kind === 'bolsa' ? 'ETF' : rfGroup(i.name))
+      : i.kind === 'bolsa' ? segOf(yahooSymbol(i.row.ticker))
+        : i.kind === 'manual' && i.cls === 'exterior' ? segOf(i.a.quoteSymbol) : null
   const groups = classes.map(c => ({ c, items: items.filter(i => i.cls === c.key).sort((a, b) => Number(a.closed) - Number(b.closed) || (b.valueCents ?? -1) - (a.valueCents ?? -1)) }))
   const dup = duplicates(p, data.manualAssets, derived.bank)
   const dupIds = new Set([...dup.keys()].map(id => `m:${id}`))
@@ -92,7 +99,7 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
       ) : (
         // lista ao lado do painel: a altura é a da tela e cada lado rola sozinho
         <div className="mt-4 grid items-stretch gap-4 md:min-h-96 md:flex-1 md:grid-cols-[minmax(260px,320px)_1fr] md:grid-rows-1">
-          <Card className="h-full min-w-0 gap-0 p-3"><ScrollArea className="min-h-0 flex-1"><Lista groups={groups} selected={current} dupIds={dupIds} onItem={pick} onClass={k => pick(`cls:${k}`)} /></ScrollArea></Card>
+          <Card className="h-full min-w-0 gap-0 p-3"><ScrollArea className="min-h-0 flex-1"><Lista groups={groups} groupOf={groupOf} selected={current} dupIds={dupIds} onItem={pick} onClass={k => pick(`cls:${k}`)} /></ScrollArea></Card>
           {!isMobile && panel && <Card className="h-full min-w-0 gap-0 p-4"><ScrollArea key={current} className="min-h-0 flex-1">{panel}</ScrollArea></Card>}
         </div>
       )}

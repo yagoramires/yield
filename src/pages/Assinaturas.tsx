@@ -9,7 +9,6 @@ import { Card } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
-import { confirmSubscription, dismissSubscription, setSubscriptionCanceled } from '../db/gastosRepo'
 import { formatBRL, monthOf } from '../domain/money'
 import type { Subscription } from '../domain/assinaturas'
 import { normalizeDescription, NO_FILTER } from '../domain/gastos'
@@ -25,7 +24,7 @@ const dayMonth = (iso: string) => `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice
 const NEW_UP_TO = 3
 
 export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }) {
-  const { db, reload, gastos } = useData()
+  const { api, reload, gastos } = useData()
   const { data, categorize: cat, subscriptions: subs, setFilter, setMonth } = gastos
   const { byId, label } = useCats()
   const [removing, setRemoving] = useState<Subscription | null>(null)
@@ -67,8 +66,8 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Mais ações de ${name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => openTxns(s)}>Ver lançamentos</DropdownMenuItem>
-              {s.active && <DropdownMenuItem disabled={busy} onSelect={() => void run(`Não foi possível cancelar "${name}"`, () => setSubscriptionCanceled(db, data.canceledSubs, s.merchantKey, today))}>Cancelei</DropdownMenuItem>}
-              {s.canceledAt && <DropdownMenuItem disabled={busy} onSelect={() => void run(`Não foi possível desfazer "${name}"`, () => setSubscriptionCanceled(db, data.canceledSubs, s.merchantKey, null))}>Desfazer cancelamento</DropdownMenuItem>}
+              {s.active && <DropdownMenuItem disabled={busy} onSelect={() => void run(`Não foi possível cancelar "${name}"`, () => api.gastosRepo.setSubscriptionCanceled(data.canceledSubs, s.merchantKey, today))}>Cancelei</DropdownMenuItem>}
+              {s.canceledAt && <DropdownMenuItem disabled={busy} onSelect={() => void run(`Não foi possível desfazer "${name}"`, () => api.gastosRepo.setSubscriptionCanceled(data.canceledSubs, s.merchantKey, null))}>Desfazer cancelamento</DropdownMenuItem>}
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(s)}>Excluir</DropdownMenuItem>
             </DropdownMenuContent>
@@ -116,8 +115,8 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
                 <div className="text-xs text-muted-foreground">{formatBRL(fresh.amountCents)} {fresh.period === 'mensal' ? `todo dia ${Number(fresh.lastDate.slice(8, 10))}` : 'por ano'} · {plural(fresh.charges, 'cobrança seguida', 'cobranças seguidas')} {shortAccountLabel(accounts.get(fresh.accountId)).startsWith('Cartão') ? 'no' : 'na'} {shortAccountLabel(accounts.get(fresh.accountId))}</div>
               </div>
               <div className="flex gap-2 max-sm:w-full">
-                <Button size="sm" disabled={busy} onClick={() => void run('Não foi possível confirmar', () => confirmSubscription(db, fresh.merchantKey))}>É assinatura</Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run('Não foi possível dispensar', () => dismissSubscription(db, fresh.merchantKey))}>Não é</Button>
+                <Button size="sm" disabled={busy} onClick={() => void run('Não foi possível confirmar', () => api.gastosRepo.confirmSubscription(fresh.merchantKey))}>É assinatura</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run('Não foi possível dispensar', () => api.gastosRepo.dismissSubscription(fresh.merchantKey))}>Não é</Button>
               </div>
             </div>
           )}
@@ -138,7 +137,7 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => { const s = removing; setRemoving(null); if (s) void run(`Não foi possível excluir "${nameOf(s)}"`, () => dismissSubscription(db, s.merchantKey)) }}>Excluir</AlertDialogAction>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => { const s = removing; setRemoving(null); if (s) void run(`Não foi possível excluir "${nameOf(s)}"`, () => api.gastosRepo.dismissSubscription(s.merchantKey)) }}>Excluir</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
