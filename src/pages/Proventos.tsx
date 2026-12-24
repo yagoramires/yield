@@ -84,6 +84,9 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
 
   const sm = summary(all, today)
   const yoc = yieldOnCost(sm.last12, derived.portfolio.rows)
+  // dividend yield: a mesma conta sobre o valor de mercado de hoje (só quem tem cotação), FII e ação separados porque um mascara o outro
+  const dyOf = (type: 'FII' | 'Ação') => yieldOnCost(sm.last12, derived.portfolio.rows.flatMap(r => (r.assetType === type && r.valueCents ? [{ ticker: r.ticker, costCents: r.valueCents }] : []))).total
+  const dy = ([['FIIs', dyOf('FII')], ['ações', dyOf('Ação')]] as const).filter(([, v]) => v !== null)
   const years = yearTable(all)
   const periodList = period === '12m' ? sm.last12 : period === 'tudo' ? all : all.filter(d => d.payDate.startsWith(period))
   const ranking = byTicker(periodList)
@@ -130,11 +133,13 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
       )}
 
       {all.length === 0 && juros.length === 0 ? <div className={INFO}>Nenhum provento ainda. Lance um provento ou importe os Proventos Recebidos da B3.</div> : (<>
-        <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
+        <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
           <KpiCard label={`Em ${monthName(month).toLowerCase()}${year !== thisMonth.slice(0, 4) ? ` de ${year}` : ''}`} value={<Money cents={totals.get(month) ?? 0} />}
             sub={`${plural(count.get(month) ?? 0, 'pagamento', 'pagamentos')}${month === thisMonth ? ' até hoje' : ''} · ${monthName(prev).toLowerCase()} ${formatBRL(totals.get(prev) ?? 0)}`} />
           <KpiCard label="Últimos 12 meses" value={<Money cents={sm.last12Cents} />} sub={`${formatBRL(sm.avg12Cents)} por mês`} />
-          <KpiCard className="max-lg:col-span-2" label="Rende sobre o custo" value={yoc.total === null ? '—' : pct(yoc.total)} sub="por ano, sobre o que você pagou na carteira atual" />
+          <KpiCard label="Dividend yield" sub="12 meses, sobre o valor de hoje"
+            value={dy.length ? <span className="flex flex-wrap items-baseline gap-x-3">{dy.map(([k, v]) => <span key={k}>{pct(v!)}<span className="ml-1 text-xs font-normal text-muted-foreground">{k}</span></span>)}</span> : '—'} />
+          <KpiCard label="Rende sobre o custo" value={yoc.total === null ? '—' : pct(yoc.total)} sub="por ano, sobre o que você pagou na carteira atual" />
         </div>
 
         <Card className="gap-3 p-4">

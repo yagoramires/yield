@@ -1,6 +1,6 @@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
-import { Search } from 'lucide-react'
+import { ChevronRight, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -11,13 +11,15 @@ import { pct } from './fmt'
 
 const tone = (v: number | null) => (v === null || v === 0 ? 'text-muted-foreground' : v > 0 ? 'text-pos' : 'text-destructive')
 
-/** Busca e ativos agrupados por classe; o título do grupo (total e % do patrimônio) abre o painel da classe. */
+/** Busca e ativos agrupados por classe, que vêm recolhidas; o título do grupo (total e % do patrimônio) abre o painel da classe e a seta no fim mostra os ativos. */
 export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
   groups: { c: ClassSummary; items: Item[] }[]; groupOf(i: Item): string | null /* subgrupo dentro da classe (tipo da renda fixa, segmento); null: sem subgrupo */; selected: string | null /* id do item ou 'cls:<chave>' */; dupIds: Set<string>
   onItem(id: string): void; onClass(key: string): void
 }) {
   const [q, setQ] = useState('')
   const [showClosed, setShowClosed] = useState(false)
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const toggle = (k: string, on = !expanded.has(k)) => setExpanded(e => { const n = new Set(e); if (on) n.add(k); else n.delete(k); return n })
   const needle = fold(q.trim())
   const shown = groups.map(g => ({ ...g, items: g.items.filter(i => !needle || fold(i.name).includes(needle) || fold(g.c.label).includes(needle)) })).filter(g => g.items.length)
 
@@ -48,15 +50,25 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
             <span className={cn('ml-auto shrink-0 text-xs tabular-nums', tone(i.gainPct))}>{i.gainPct === null ? '—' : `${i.usd ? 'US$ ' : ''}${pct(i.gainPct)}`}</span>
           </Button>
         )
+        // aberta: escolhida pela pessoa ou com busca
+        const isOpen = expanded.has(c.key) || !!needle
         return (
-          <div key={c.key} className="flex flex-col">
-            <Button type="button" variant="ghost" onClick={() => onClass(c.key)} aria-current={selected === `cls:${c.key}` || undefined}
-              className={cn('mt-2 h-auto justify-start gap-2 px-2 py-1.5 text-left text-xs font-normal hover:bg-accent/50', selected === `cls:${c.key}` && 'bg-primary/15')}>
-              <span className="size-2 shrink-0 rounded-xs" style={{ background: classVar(c.key) }} aria-hidden />
-              <span className="font-semibold text-foreground">{c.label}</span>
-              <span className="text-muted-foreground">{Math.round(c.pct * 100)}%</span>
-              <span className="ml-auto text-muted-foreground tabular-nums">{formatCents(c.valueCents)}</span>
-            </Button>
+          <Collapsible key={c.key} open={isOpen} onOpenChange={on => toggle(c.key, on)} className="mt-2 flex flex-col">
+            <div className="flex items-center gap-1">
+              <Button type="button" variant="ghost" onClick={() => onClass(c.key)} aria-current={selected === `cls:${c.key}` || undefined}
+                className={cn('h-auto min-w-0 flex-1 justify-start gap-2 px-2 py-1.5 text-left text-xs font-normal hover:bg-accent dark:hover:bg-accent', selected === `cls:${c.key}` && 'bg-primary/15')}>
+                <span className="size-2 shrink-0 rounded-xs" style={{ background: classVar(c.key) }} aria-hidden />
+                <span className="font-semibold text-foreground">{c.label}</span>
+                <span className="text-muted-foreground">{Math.round(c.pct * 100)}%</span>
+                <span className="ml-auto text-muted-foreground tabular-nums">{formatCents(c.valueCents)}</span>
+              </Button>
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground hover:bg-primary/15 hover:text-primary dark:hover:bg-primary/15" aria-label={`${isOpen ? 'Recolher' : 'Mostrar'} ${c.label}`}>
+                  <ChevronRight className={cn('size-4 transition-transform', isOpen && 'rotate-90')} />
+                </Button>
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent className="flex flex-col">
             {subgroups(c.key, open).map(g => g.label === null ? g.nodes.map(row) : (
               <div key={g.label} className="flex flex-col">
                 <div className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 text-2xs text-muted-foreground">
@@ -77,7 +89,8 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
                 </CollapsibleTrigger>
               )}
             </Collapsible>
-          </div>
+            </CollapsibleContent>
+          </Collapsible>
         )
       })}
     </div>

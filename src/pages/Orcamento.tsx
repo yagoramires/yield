@@ -91,7 +91,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
     for (const id of ajustadas('var:')) if (!varMap.has(id)) varMap.set(id, avgs.get(id) ?? 0)
 
     // meta automática de cada objetivo: a média do que foi guardado nos 3 meses antes
-    const gBy = guardadoPorMes(txns, cat, isG)
+    const gBy = guardadoPorMes(txns, cat, isG, new Set(data.reservas))
     const gStats = new Map(categories.filter(isG).map(c => [c.id, guardadoStats(gBy.get(c.id), month)]))
     const gAdj = ajustadas('guard:')
     const gMap = new Map([...gStats].filter(([id, s]) => s.avgCents > 0 || s.monthCents !== 0 || plano.targets[id] != null || gAdj.has(id)).map(([id, s]) => [id, s.avgCents]))

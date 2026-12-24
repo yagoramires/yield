@@ -1,7 +1,7 @@
 import type { BudgetLine, Category, IncomeSource, Txn } from './records.ts'
 import { fold } from './gastos.ts'
 import { addMonths, monthOf } from './money.ts'
-import { blocoOf, copyLines, withSources } from './orcamento.ts'
+import { blocoOf, copyLines, investDest, withSources } from './orcamento.ts'
 import type { Suggestion } from './sugestoes.ts'
 import type { Cents, ISODate, Month } from './types.ts'
 
@@ -142,11 +142,15 @@ export const sumItems = (items: PlanItem[]): Cents => items.reduce((s, i) => s +
 // entrada que é rendimento (juros, dividendo, JCP) não é resgate: não desconta do guardado
 const isYield = (t: Txn) => t.operationType === 'RENDIMENTO_APLIC_FINANCEIRA' || /rendimento|dividend|jcp|juros s|provento/i.test(t.description)
 
-/** Guardado por categoria e mês: o que saiu para a categoria de guardado menos o que voltou dela (resgate), sem os rendimentos. */
-export function guardadoPorMes(txns: Txn[], cat: (t: Txn) => Category | null, isGuardado: (c: Category) => boolean): Map<string, Map<Month, Cents>> {
+/**
+ * Guardado por categoria e mês: o que saiu para a categoria de guardado menos o que voltou dela (resgate), sem os rendimentos.
+ * Destinos marcados como caixinha (reserva, ex. RDB do Nubank) ficam de fora: é o dinheiro do mês parado, não guardado.
+ */
+export function guardadoPorMes(txns: Txn[], cat: (t: Txn) => Category | null, isGuardado: (c: Category) => boolean, reservas: Set<string> = new Set()): Map<string, Map<Month, Cents>> {
   const out = new Map<string, Map<Month, Cents>>()
   for (const t of txns) {
     if (t.amountCents === 0 || (t.amountCents > 0 && isYield(t))) continue
+    if (reservas.size && reservas.has(investDest(t.description).key)) continue
     const c = cat(t)
     if (!c || !isGuardado(c)) continue
     const m = out.get(c.id) ?? new Map<Month, Cents>()

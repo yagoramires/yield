@@ -99,4 +99,8 @@ describe('guardado', () => {
     expect(guardadoStats(by.get('reserva'), '2026-12')).toEqual({ monthCents: 50000, avgCents: 26667, totalCents: 130000 })
     expect(guardadoStats(undefined, '2026-12')).toEqual({ monthCents: 0, avgCents: 0, totalCents: 0 })
   })
+  it('caixinha marcada como reserva (RDB do Nubank) não conta como guardado', () => {
+    const by = guardadoPorMes([t('2026-12-03', -150000, 'Aplicação RDB'), t('2026-12-20', 45000, 'Resgate RDB'), t('2026-12-23', -800000, 'Transferência enviada pelo Pix|NOMAD')], () => cat('investimento', false), () => true, new Set(['rdb']))
+    expect(Object.fromEntries(by.get('investimento')!)).toEqual({ '2026-12': 800000 })
+  })
 })

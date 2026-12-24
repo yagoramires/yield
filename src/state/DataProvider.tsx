@@ -19,6 +19,7 @@ import { monthOf } from '../domain/money'
 import type { GastosData } from '../db/gastosRepo'
 import { categorize } from '../domain/gastos'
 import { pairTransfers, type TransferLink } from '../domain/transferencias'
+import { planKindOf } from '../domain/categoriaPlano'
 import { detectSubscriptions, type Subscription } from '../domain/assinaturas'
 import type { Month } from '../domain/types'
 import type { SyncResult } from '../openfinance/sync'
@@ -90,9 +91,14 @@ export function categorizer(g: GastosData) {
   const transfers = pairTransfers(g.txns, g.accounts, g.overrides)
   const ps = purchases(g.txns, todayISO())
   const prepaid = prepaidTxnIds(ps, todayISO())
+  // dinheiro que só trocou de conta dentro do app não é aporte, nem quando a saída foi marcada como investimento
+  const moved = pairTransfers(g.txns, g.accounts, {})
+  const cats = new Map(g.categories.map(c => [c.id, c]))
+  const transferencia = cats.get('transferencia') ?? null
   const of = (t: Txn) => {
     const a = accounts.get(t.accountId)
-    return a ? categorize(t, a, g.rules, g.overrides, g.categories, { paired: transfers.has(t.id), prepaid: prepaid.has(t.id), ownerNames: g.ownerNames, companyNames: g.companyNames }) : null
+    const c = a ? categorize(t, a, g.rules, g.overrides, g.categories, { paired: transfers.has(t.id), prepaid: prepaid.has(t.id), ownerNames: g.ownerNames, companyNames: g.companyNames }) : null
+    return c && transferencia && moved.has(t.id) && planKindOf(c, cats) === 'guardado' ? transferencia : c
   }
   const byId = new Map(g.txns.map(t => [t.id, of(t)]))
   const cat = (t: Txn) => (byId.has(t.id) ? byId.get(t.id)! : of(t))
