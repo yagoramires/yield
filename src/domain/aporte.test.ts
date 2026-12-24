@@ -18,7 +18,15 @@ describe('dividirAporte', () => {
   it('soma exata em centavos com divisão que não fecha (aporte 100, três faltas iguais) → 34/33/33', () => {
     const r = dividirAporte([{ key: 'a', currentCents: 0, weight: 1 }, { key: 'b', currentCents: 0, weight: 1 }, { key: 'c', currentCents: 0, weight: 1 }], 100)
     expect([...r.values()].reduce((s, v) => s + v, 0)).toBe(100)
-    expect([...r.values()].sort()).toEqual([33, 33, 34])
+    expect(Object.fromEntries(r)).toEqual({ a: 34, b: 33, c: 33 }) // empate: ordem da chave
+  })
+  it('centavo que sobra vai para a maior falta, não para a primeira chave', () => {
+    const r = dividirAporte([{ key: 'a', currentCents: 0, weight: 1 }, { key: 'b', currentCents: 0, weight: 2 }], 100)
+    expect(Object.fromEntries(r)).toEqual({ a: 33, b: 67 })
+  })
+  it('parte inteira exata não perde centavo por float', () => {
+    const r = dividirAporte([[0, 10], [475, 5], [0, 8], [827, 7], [0, 8]].map(([currentCents, weight], i) => ({ key: `k${i}`, currentCents, weight })), 65)
+    expect(Object.fromEntries(r)).toEqual({ k0: 25, k2: 20, k4: 20 })
   })
   it('item de peso 0 entra no total mas não recebe', () => {
     const r = dividirAporte([{ key: 'dolar', currentCents: 50000, weight: 0 }, { key: 'Ação', currentCents: 0, weight: 100 }], 10000)
