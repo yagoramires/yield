@@ -1,4 +1,5 @@
-import { BOLSA, carteiraClasses, carteiraItems, type ClassKey } from '../pages/carteira/build'
+import { BOLSA, carteiraClasses, carteiraItems } from '../pages/carteira/build'
+import type { ClassKey } from './records.ts'
 import type { Portfolio, PortfolioRow } from './portfolio'
 import type { Cents } from './types'
 

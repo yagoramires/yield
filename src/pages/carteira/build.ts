@@ -1,9 +1,9 @@
-import type { ManualAsset } from '../../domain/records'
+import type { ClassKey, ManualAsset } from '../../domain/records'
 import type { CryptoRow, ManualRow, Portfolio, PortfolioRow } from '../../domain/portfolio'
 import type { RfHolding } from '../../domain/rendaFixa'
-import type { AssetType, Cents } from '../../domain/types'
+import type { Cents } from '../../domain/types'
 
-export type ClassKey = AssetType | ManualAsset['assetClass']
+export type { ClassKey }
 export interface ClassSummary {
   key: ClassKey; label: string; valueCents: Cents; pct: number
   gainCents: Cents | null; costCents: Cents | null /* base do resultado */; gainPct: number | null; usdGain: boolean /* exterior: % sobre o aportado em US$ */

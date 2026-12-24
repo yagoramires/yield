@@ -288,6 +288,13 @@ describe('config do aporte', () => {
     expect(await loadAll(db)).toMatchObject(padrao)
   })
 
+  test('JSON válido com formato errado cai no padrão', async () => {
+    for (const key of ['carteira.metas_classe', 'diagrama.perguntas', 'diagrama.respostas', 'projecao.config']) {
+      await db.execute('INSERT INTO meta (key, value) VALUES (?, ?)', [key, 'null'])
+    }
+    expect(await loadAll(db)).toMatchObject(padrao)
+  })
+
   test('classe desconhecida é descartada', async () => {
     await db.execute('INSERT INTO meta (key, value) VALUES (?, ?)', ['carteira.metas_classe', '{"FII":50,"nft":50,"toString":1}'])
     expect((await loadAll(db)).metasClasse).toEqual({ FII: 50 })

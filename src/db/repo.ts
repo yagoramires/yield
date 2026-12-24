@@ -5,9 +5,9 @@ import type { OpeningLoss } from '../domain/tax.ts'
 import type { Cents, CorporateEvent, DarfPayment, Dividend, ISODate, Month, NewCorporateEvent, Trade } from '../domain/types.ts'
 import { normalizeBroker } from '../domain/ledger.ts'
 import type { Db } from './db.ts'
+import { lerJson, saveJson } from './metaJson.ts'
 import { loadCryptoBalances, loadRfMoves, loadRfPositions } from './rendaFixaRepo.ts'
-import type { ClassKey } from '../pages/carteira/build.ts'
-import type { BankInvestmentRow, CryptoBalance, ManualAsset, Quote, RfMove, RfPosition } from '../domain/records.ts'
+import type { BankInvestmentRow, ClassKey, CryptoBalance, ManualAsset, Quote, RfMove, RfPosition } from '../domain/records.ts'
 
 export interface Note { id: string; number: string; broker: string; tradeDate: ISODate; settleDate: ISODate; source: 'manual' | 'pdf' | 'planilha' | 'sem_nota'; sourceKey: string | null; label: string | null }
 // proventos por cota dos últimos 12 meses segundo o Yahoo (reais, não centavos: FII paga frações de centavo); lastDate = data ex
@@ -23,9 +23,6 @@ export interface ProjecaoConfig { metaCents: Cents; taxaAnual: number }
 // Record exaustivo: classe nova em ClassKey quebra o tsc aqui
 const CLASSES: Record<ClassKey, true> = { Ação: true, FII: true, ETF: true, BDR: true, 'ETF RF': true, renda_fixa: true, exterior: true, cripto: true, dolar: true, outro: true }
 
-function lerJson<T>(rows: { value: string }[], padrao: T, valida: (v: any) => T): T {
-  try { return rows.length ? valida(JSON.parse(rows[0].value)) : padrao } catch { return padrao }
-}
 // o que a pessoa faz com os proventos: reinvestir (entram na caixinha que paga as próximas compras) ou sacar
 export type ProventosMode = 'reinvisto' | 'saco'
 
@@ -272,13 +269,13 @@ const OPENING_LOSS_KEY = 'imposto.prejuizo_inicial'
 /** Prejuízo a compensar informado à mão (anos antes do relatório da B3); null apaga. */
 export async function saveOpeningLoss(db: Db, v: OpeningLoss | null): Promise<void> {
   if (!v) await db.execute('DELETE FROM meta WHERE key = ?', [OPENING_LOSS_KEY])
-  else await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [OPENING_LOSS_KEY, JSON.stringify(v)])
+  else await saveJson(db, OPENING_LOSS_KEY, v)
 }
 
 const SEGMENT_TARGETS_KEY = 'carteira.metas_segmento'
 
 export async function saveSegmentTargets(db: Db, t: SegmentTargets): Promise<void> {
-  await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [SEGMENT_TARGETS_KEY, JSON.stringify(t)])
+  await saveJson(db, SEGMENT_TARGETS_KEY, t)
 }
 
 const METAS_CLASSE_KEY = 'carteira.metas_classe'
@@ -286,9 +283,6 @@ const PERGUNTAS_KEY = 'diagrama.perguntas'
 const RESPOSTAS_KEY = 'diagrama.respostas'
 const PROJECAO_KEY = 'projecao.config'
 
-async function saveJson(db: Db, key: string, value: unknown): Promise<void> {
-  await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)])
-}
 export const saveMetasClasse = (db: Db, m: MetasClasse) => saveJson(db, METAS_CLASSE_KEY, m)
 export const savePerguntas = (db: Db, p: Perguntas) => saveJson(db, PERGUNTAS_KEY, p)
 export const saveRespostas = (db: Db, r: Respostas) => saveJson(db, RESPOSTAS_KEY, r)

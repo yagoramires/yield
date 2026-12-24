@@ -1,4 +1,4 @@
-import type { ClassKey } from '../pages/carteira/build.ts'
+import type { ClassKey } from './records.ts'
 
 /** Modelos prontos de metas por classe, em %. */
 export const PERFIS: { id: 'conservador' | 'moderado' | 'arrojado'; nome: string; descricao: string; metas: Partial<Record<ClassKey, number>> }[] = [

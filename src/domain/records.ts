@@ -1,4 +1,4 @@
-import type { Cents, ISODate, Month } from './types.ts'
+import type { AssetType, Cents, ISODate, Month } from './types.ts'
 
 // registros que o banco guarda e o domínio calcula; os repositórios (db/) só os leem e gravam
 export type AccountKind = 'conta' | 'cartao'
@@ -32,6 +32,7 @@ export type RfMoveKind = 'aplicacao' | 'saida' | 'juros'
 export interface RfMove { id: string; key: string; product: string; date: ISODate; kind: RfMoveKind; qty: number; valueCents: Cents | null /* null = a B3 não informou */; sourceKey: string }
 export interface RfPosition { key: string; family: 'tesouro' | 'rf'; product: string; issuer: string | null; indexer: string; maturity: ISODate | null; qty: number; appliedCents: Cents | null; valueCents: Cents; asOf: ISODate }
 export interface CryptoBalance { asset: string; qty: number; costCents: Cents | null; costManual: 0 | 1; costPartial: 0 | 1; fetchedAt: string }
+export type ClassKey = AssetType | ManualAsset['assetClass']
 export interface ManualAsset { id: string; name: string; assetClass: 'renda_fixa' | 'cripto' | 'dolar' | 'exterior' | 'outro'; currency: 'BRL' | 'USD' /* USD: cotação em dólar × BRL=X */; costCents: Cents | null /* aportado, na moeda do ativo */; quoteSymbol: string | null; quantity: number | null; valueCents: Cents | null; updatedAt: ISODate; sourceKey: string | null }
 export interface Quote { symbol: string /* sempre yahooSymbol(ticker), ex. 'ITSA4.SA' */; priceCents: Cents; fetchedAt: string; source: 'yahoo' | 'manual' /* manual prevalece e nunca é sobrescrita */ }
 // investimento que a Pluggy informa com saldo (fora ação/ETF); costCents = valor aplicado, quando ela informa

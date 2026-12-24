@@ -1,6 +1,7 @@
 import { POTES, type Pote } from '../domain/potes.ts'
 import type { Cents, Month } from '../domain/types.ts'
 import type { Db } from './db.ts'
+import { lerJson, saveJson } from './metaJson.ts'
 import type { BudgetLine, Goal, IncomeSource, PjConfig } from '../domain/records.ts'
 import type { PlanOverride } from '../domain/planoAuto.ts'
 
@@ -124,9 +125,6 @@ export interface PlanoData { overrides: PlanOverride[]; targets: Record<string, 
 
 const POTES_KEY = 'orcamento.potes'
 
-function lerJson<T>(rows: { value: string }[], padrao: T, valida: (v: any) => T): T {
-  try { return rows.length ? valida(JSON.parse(rows[0].value)) : padrao } catch { return padrao }
-}
 
 /** O que o plano automático precisa além do orçamento: os ajustes da pessoa e os objetivos (plan_kind e a sub vêm com as categorias, no gastosRepo). */
 export async function loadPlano(db: Db): Promise<PlanoData> {
@@ -167,7 +165,7 @@ export async function saveTarget(db: Db, categoryId: string, targetCents: Cents 
 }
 
 export async function savePotes(db: Db, p: Record<string, Pote>): Promise<void> {
-  await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [POTES_KEY, JSON.stringify(p)])
+  await saveJson(db, POTES_KEY, p)
 }
 
 export async function applySource(db: Db, sourceId: string, fromMonth: Month, amountCents: Cents): Promise<number> {
