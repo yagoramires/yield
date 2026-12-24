@@ -22,9 +22,8 @@ export function markChosen(id: string): void {
   try { sessionStorage.setItem(CHOSEN_KEY, id) } catch { /* sem storage: pergunta de novo no próximo reload */ }
 }
 
-// A IA e o banco do perfil anterior não podem seguir abertos com a janela nova: o servidor de IA enxerga dados dele e o pool SQL fica preso no processo.
+// O banco do perfil anterior não pode seguir aberto com a janela nova: o pool SQL fica preso no processo.
 async function releasePrevious(): Promise<void> {
-  await invoke('ai_stop').catch(() => {})
   await invoke('profile_lock').catch(() => {})
 }
 

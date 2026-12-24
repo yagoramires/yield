@@ -1,46 +1,51 @@
-import { BriefcaseBusiness, CalendarRange, Car, ChartLine, Coins, FileCheck2, FileText, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Sparkles, Tags, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, Car, ChartLine, Coins, FileText, House, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Tags, type LucideIcon } from 'lucide-react'
 
-export type Route = 'investimentos-resumo' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'orcamento' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'declaracao' | 'bens' | 'assistente' | 'configuracoes'
-// módulo que a pessoa pode desligar em Configurações; Sistema fica sempre
+export type Route = 'orcamento' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'investimentos-resumo' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'bens' | 'configuracoes'
+// módulo que a pessoa pode desligar em Configurações; Configurações fica sempre
 export type Module = 'gastos' | 'orcamento' | 'investimentos' | 'bens'
 
+// grupos do menu; page null = item solto no topo (Início). O módulo é por item: o grupo "Mais" mistura Bens e Configurações.
 export const ROUTES: {
-  page: 'Últimos gastos' | 'Orçamento mensal' | 'Investimentos' | 'Bens' | 'Assistente' | 'Sistema'
-  module: Module | null
-  items: { route: Route | null; label: string; disabled: boolean; icon: LucideIcon }[]
+  page: 'Gastos' | 'Investimentos' | 'Mais' | null
+  items: { route: Route; label: string; module: Module | null; icon: LucideIcon }[]
 }[] = [
-  { page: 'Orçamento mensal', module: 'orcamento', items: [{ route: 'orcamento', label: 'Mês atual', disabled: false, icon: CalendarRange }] },
+  { page: null, items: [{ route: 'orcamento', label: 'Início', module: 'orcamento', icon: House }] },
   {
-    page: 'Últimos gastos', module: 'gastos',
+    page: 'Gastos',
     items: [
-      { route: 'gastos-resumo', label: 'Resumo', disabled: false, icon: LayoutDashboard },
-      { route: 'lancamentos', label: 'Lançamentos', disabled: false, icon: ReceiptText },
-      { route: 'assinaturas', label: 'Assinaturas', disabled: false, icon: Repeat },
-      { route: 'categorias', label: 'Categorias', disabled: false, icon: Tags },
+      { route: 'gastos-resumo', label: 'Resumo', module: 'gastos', icon: LayoutDashboard },
+      { route: 'lancamentos', label: 'Lançamentos', module: 'gastos', icon: ReceiptText },
+      { route: 'assinaturas', label: 'Assinaturas', module: 'gastos', icon: Repeat },
+      { route: 'categorias', label: 'Categorias', module: 'gastos', icon: Tags },
     ],
   },
   {
-    page: 'Investimentos', module: 'investimentos',
+    page: 'Investimentos',
     items: [
-      { route: 'investimentos-resumo', label: 'Resumo', disabled: false, icon: ChartLine },
-      { route: 'carteira', label: 'Carteira', disabled: false, icon: BriefcaseBusiness },
-      { route: 'notas', label: 'Notas', disabled: false, icon: FileText },
-      { route: 'proventos', label: 'Proventos', disabled: false, icon: Coins },
-      { route: 'imposto', label: 'Imposto', disabled: false, icon: Landmark },
-      { route: 'declaracao', label: 'Declaração IR', disabled: false, icon: FileCheck2 },
+      { route: 'investimentos-resumo', label: 'Resumo', module: 'investimentos', icon: ChartLine },
+      { route: 'carteira', label: 'Carteira', module: 'investimentos', icon: BriefcaseBusiness },
+      { route: 'notas', label: 'Notas', module: 'investimentos', icon: FileText },
+      { route: 'proventos', label: 'Proventos', module: 'investimentos', icon: Coins },
     ],
   },
-  { page: 'Bens', module: 'bens', items: [{ route: 'bens', label: 'Meus bens', disabled: false, icon: Car }] },
-  // fora dos módulos: quem liga e desliga é a escolha de usar IA (primeira abertura ou Configurações › Assistente (IA))
-  { page: 'Assistente', module: null, items: [{ route: 'assistente', label: 'Assistente', disabled: false, icon: Sparkles }] },
-  { page: 'Sistema', module: null, items: [{ route: 'configuracoes', label: 'Configurações', disabled: false, icon: Settings }] },
+  {
+    page: 'Mais',
+    items: [
+      { route: 'imposto', label: 'Imposto de Renda', module: 'investimentos', icon: Landmark },
+      { route: 'bens', label: 'Bens', module: 'bens', icon: Car },
+      { route: 'configuracoes', label: 'Configurações', module: null, icon: Settings },
+    ],
+  },
 ]
 
 export const MODULES: { key: Module; label: string; hint: string }[] = [
-  { key: 'orcamento', label: 'Orçamento mensal', hint: 'ganhos, custos, metas e reserva' },
-  { key: 'gastos', label: 'Últimos gastos', hint: 'resumo, lançamentos, assinaturas e categorias' },
+  { key: 'orcamento', label: 'Início', hint: 'orçamento do mês: ganhos, custos, metas e reserva' },
+  { key: 'gastos', label: 'Gastos', hint: 'resumo, lançamentos, assinaturas e categorias' },
   { key: 'investimentos', label: 'Investimentos', hint: 'carteira, notas, proventos, imposto e declaração' },
   { key: 'bens', label: 'Bens', hint: 'imóveis, veículos, financiamentos e patrimônio' },
 ]
 
-export const moduleOf = (r: Route): Module | null => ROUTES.find(g => g.items.some(i => i.route === r))?.module ?? null
+const ITEMS = ROUTES.flatMap(g => g.items)
+export const moduleOf = (r: Route): Module | null => ITEMS.find(i => i.route === r)?.module ?? null
+/** Rótulos das telas de um módulo (o setup mostra quais abas ele liga). */
+export const labelsOf = (m: Module): string[] => ITEMS.filter(i => i.module === m).map(i => i.label)

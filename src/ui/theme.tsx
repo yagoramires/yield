@@ -2,6 +2,7 @@ import { Monitor, Moon, Sun } from 'lucide-react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useSyncExternalStore } from 'react'
 import { scoped } from '../profiles/active'
+import { Button } from '@/components/ui/button'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
@@ -39,5 +40,5 @@ export function ThemeToggle() {
   const m = useTheme()
   const Icon = m === 'system' ? Monitor : m === 'light' ? Sun : Moon
   const label = `Tema: ${THEME_LABEL[m].toLowerCase()} (trocar para ${THEME_LABEL[NEXT[m]].toLowerCase()})`
-  return <button className="icon-btn sq" aria-label={label} title={label} onClick={() => setTheme(NEXT[m])}><Icon size={14} aria-hidden /></button>
+  return <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={() => setTheme(NEXT[m])}><Icon aria-hidden /></Button>
 }

@@ -1,5 +1,5 @@
 import type { Portfolio } from '../../domain/portfolio'
-import { carteiraClasses, pickClass } from './build'
+import { carteiraClasses, carteiraItems, duplicates, pickClass } from './build'
 
 const row = (ticker: string, assetType: string, valueCents: number | null, costCents: number) => ({ ticker, assetType, valueCents, costCents, varCents: valueCents === null ? null : valueCents - costCents })
 const man = (id: string, assetClass: string, valueCents: number | null, o: object = {}) => ({ id, name: id, assetClass, valueCents, costCents: null, usdCents: null, usdCostCents: null, ...o })
@@ -40,4 +40,26 @@ test('classe pedida, bolsa = maior da bolsa, e a maior quando a pedida não exis
 test('ETF de renda fixa entra na classe Renda fixa', () => {
   const list = carteiraClasses(P({ totalValueCents: 10_000, rows: [row('ABCD11', 'ETF RF', 10_000, 9_000)] as never }))
   expect(list).toMatchObject([{ key: 'renda_fixa', valueCents: 10_000, gainCents: 1_000, count: 1 }])
+})
+
+const asset = (id: string, assetClass: string) => ({ id, name: id, assetClass, currency: 'BRL', costCents: null, quoteSymbol: null, quantity: null, valueCents: 1, updatedAt: '2026-01-01', sourceKey: null }) as never
+
+test('itens: cada fonte vira um ativo com classe, valor e resultado (exterior em US$)', () => {
+  const items = carteiraItems(p, [asset('Dólar à vista', 'dolar'), asset('ZZZZ', 'exterior')])
+  expect(items.map(i => [i.id, i.cls, i.valueCents, i.gainCents])).toEqual([
+    ['b:AAAA3', 'Ação', 30_000, 5_000], ['b:BBBB4', 'Ação', 20_000, -2_000], ['b:FIIA11', 'FII', null, null],
+    ['rf:td:x', 'renda_fixa', 20_000, 2_000], ['rf:rf:y', 'renda_fixa', null, 100],
+    ['c:BTC', 'cripto', 5_000, null],
+    ['m:Dólar à vista', 'dolar', 10_000, null], ['m:ZZZZ', 'exterior', 15_000, 600],
+  ])
+  expect(items.find(i => i.id === 'm:ZZZZ')).toMatchObject({ usd: true, gainPct: 0.25 })
+  expect(items.find(i => i.id === 'rf:rf:y')).toMatchObject({ closed: true })
+})
+
+test('duplicados: manual de renda fixa com título aberto da B3, de cripto com Binance, de outro com banco', () => {
+  const manual = [asset('cdb', 'renda_fixa'), asset('btc', 'cripto'), asset('ouro', 'outro'), asset('usd', 'dolar')]
+  expect([...duplicates(p, manual, [])]).toEqual([['cdb', 'da B3 ou do banco'], ['btc', 'da Binance']])
+  expect(duplicates(P({}), manual, [asset('x', 'outro'), asset('y', 'renda_fixa')]).get('ouro')).toBe('do banco')
+  expect(duplicates(P({}), manual, [asset('y', 'renda_fixa')]).get('cdb')).toBe('do banco')
+  expect(duplicates(P({}), manual, []).size).toBe(0)
 })

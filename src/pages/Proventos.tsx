@@ -1,31 +1,59 @@
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { Sections } from '../ui/Sections'
-import { Insights } from './assistente/Insights'
-import type { Route } from '../ui/routes'
 import { deleteDividend, upsertDividends } from '../db/repo'
-import { formatBRL, formatCents, monthOf } from '../domain/money'
+import { addMonths, formatBRL, formatCents, monthOf } from '../domain/money'
+import type { Month } from '../domain/types'
 import { todayISO, useData } from '../state/DataProvider'
-import { BarChart, HBars } from '../ui/charts'
+import { HBars } from '../ui/charts'
 import { useB3Import } from './configuracoes/useB3Import'
-import { buildDividend, byTicker, filterDividends, groupByMonth, KINDS, summary, yearTable, yieldOnCost, type DividendForm, type Filter } from './proventos/build'
-import { dividendsByMonth } from './resumoInvestimentos/build'
-import { rfJuros, rfJurosByMonth } from '../domain/rendaFixa'
+import { buildDividend, byTicker, filterDividends, groupByMonth, KINDS, summary, yearTable, yieldOnCost, type DividendForm } from './proventos/build'
+import { ProventosModo } from './proventos/Modo'
+import { rfJuros } from '../domain/rendaFixa'
 import { DateField } from '../ui/DateField'
 import { Select } from '../ui/Select'
-import { brDay as brDate, errText, monthName } from '../domain/text'
+import { brDay as brDate, errText, monthName, plural } from '../domain/text'
+import { cn } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
+import { KpiCard } from '@/components/KpiCard'
+import { Money } from '@/components/Money'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+
+const ERR = 'rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive'
+const INFO = 'rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground'
+const FIELD = 'grid gap-1.5 text-xs font-normal text-muted-foreground'
+const H2 = 'text-sm font-semibold text-foreground'
+const NUM = 'text-right font-mono tabular-nums'
+const KIND_TONE: Record<string, string> = {
+  Rendimento: 'border-primary/30 bg-primary/10 text-primary', Dividendo: 'bg-muted text-muted-foreground', JCP: 'border-s-duvida/30 bg-s-duvida/10 text-s-duvida', 'Juros RF': 'border-sav/30 bg-sav/10 text-sav',
+}
 
 const pct = (p: number) => `${(p * 100).toFixed(1).replace('.', ',')}%`
 const signedPct = (p: number) => `${p >= 0 ? '+' : '−'}${pct(Math.abs(p))}`
 const shortBroker = (b: string | null) => (b ? b.split(/\s+/).slice(0, 2).join(' ') : '—')
+const shortProduct = (p: string) => p.split(' - ').filter((_, k, a) => a.length < 3 || k !== 1).join(' ')
+const monthLabel = (m: Month) => `${monthName(m)} ${m.slice(0, 4)}`
 type Period = string // '12m', 'tudo' ou um ano ('2025')
+type Row = { key: string; date: string; ticker: string; kind: string; broker: string | null; source: string | null; cents: number; id: string | null }
 const emptyForm = (): DividendForm => ({ ticker: '', kind: 'Dividendo', payDate: '', broker: '', amount: '' })
 
-export function Proventos({ initialMonth = '', onNavigate }: { initialMonth?: string; onNavigate(r: Route): void }) {
+export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
   const { data, db, derived, reload } = useData()
-  // abre no mês mais recente com provento (o atual pode ainda não ter nenhum); "Todos os meses" continua no filtro
-  const [filter, setFilter] = useState<Filter>(() => ({ ticker: '', kind: '', month: initialMonth || data.dividends.map(d => d.payDate.slice(0, 7)).sort().at(-1) || '' }))
+  const today = todayISO()
+  const thisMonth = monthOf(today)
+  const all = data.dividends
+  // juros de Tesouro e CDB entram como mais um tipo: só leitura, fora da Declaração IR (vêm da Movimentação da B3)
+  const juros = rfJuros(data.rfMoves)
+  // abre no mês mais recente com provento (o atual pode ainda não ter nenhum)
+  const [month, setMonth] = useState<Month>(() => initialMonth || all.map(d => monthOf(d.payDate)).sort().at(-1) || thisMonth)
+  const [ticker, setTicker] = useState('')
   const [period, setPeriod] = useState<Period>('12m')
-  const [showAll, setShowAll] = useState(false)
   const [form, setForm] = useState<DividendForm | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
@@ -43,152 +71,174 @@ export function Proventos({ initialMonth = '', onNavigate }: { initialMonth?: st
     try { await deleteDividend(db, id); await reload(); setConfirm(null); setError(null) } catch (e) { setError(`Não foi possível excluir: ${errText(e)}`) }
   }
 
-  const today = todayISO()
-  const thisMonth = monthOf(today)
-  const all = data.dividends
-  const tickers = [...new Set(all.map(d => d.ticker))].sort()
+  const totals = new Map<Month, number>()
+  const count = new Map<Month, number>()
+  for (const [m, c] of [...all.map(d => [monthOf(d.payDate), d.amountCents] as const), ...juros.map(j => [monthOf(j.date), j.valueCents] as const)]) {
+    totals.set(m, (totals.get(m) ?? 0) + c); count.set(m, (count.get(m) ?? 0) + 1)
+  }
+  const first = [...totals.keys(), thisMonth].sort()[0]
+  const go = (m: Month) => { setMonth(m < first ? first : m > thisMonth ? thisMonth : m); setTicker('') }
+  const year = month.slice(0, 4)
+  const yearMonths = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}` as Month)
+  const max = Math.max(1, ...yearMonths.map(m => totals.get(m) ?? 0))
+  const prev = addMonths(month, -1)
+
   const sm = summary(all, today)
   const yoc = yieldOnCost(sm.last12, derived.portfolio.rows)
   const years = yearTable(all)
-  const months = dividendsByMonth(all, thisMonth, 24)
-  const juros = rfJurosByMonth(data.rfMoves, thisMonth, 24)
-  // juros de Tesouro e CDB: só leitura, fora da Declaração IR (vêm da Movimentação da B3)
-  const jurosList = filter.ticker || filter.kind ? [] : rfJuros(data.rfMoves).filter(j => !filter.month || monthOf(j.date) === filter.month).reverse()
   const periodList = period === '12m' ? sm.last12 : period === 'tudo' ? all : all.filter(d => d.payDate.startsWith(period))
   const ranking = byTicker(periodList)
-  const filtered = filterDividends(all, filter)
-  const groups = groupByMonth(filtered)
-  const filtering = Boolean(filter.ticker || filter.kind || filter.month)
-  // o mês vindo do clique no Resumo aparece no seletor mesmo sem provento nele
-  const payMonths = [...new Set([...data.dividends.map(d => monthOf(d.payDate)), ...(filter.month ? [filter.month] : [])])].sort().reverse()
-  const shown = showAll || filtering ? groups : groups.slice(0, 3)
-  const ytdDiff = sm.ytdPrevCents ? sm.ytdCents / sm.ytdPrevCents - 1 : null
-  const total = (m: (typeof months)[number], i: number) => m.byKind.Rendimento + m.byKind.Dividendo + m.byKind.JCP + juros[i].cents
-  const pickMonth = (m: string) => { setFilter({ ...filter, month: filter.month === m ? '' : m }); setShowAll(false) }
-  const pickTicker = (t: string) => setFilter({ ...filter, ticker: filter.ticker === t ? '' : t })
+
+  const divRow = (d: (typeof all)[number]): Row => ({ key: d.id, date: d.payDate, ticker: d.ticker, kind: d.kind, broker: d.broker, source: d.source, cents: d.amountCents, id: d.id })
+  const monthRows: Row[] = [
+    ...filterDividends(all, { ticker: '', kind: '', month }).map(divRow),
+    ...juros.filter(j => monthOf(j.date) === month).map((j, i) => ({ key: `rf-${j.date}-${i}`, date: j.date, ticker: shortProduct(j.product), kind: 'Juros RF', broker: null, source: null, cents: j.valueCents, id: null })),
+  ].sort((a, b) => b.date.localeCompare(a.date))
+  const tickerGroups = ticker ? groupByMonth(filterDividends(all, { ticker, kind: '', month: '' })) : []
+  const removing = confirm ? all.find(d => d.id === confirm) : undefined
+
+  const line = (r: Row) => (
+    <TableRow key={r.key}>
+      <TableCell className="w-14 text-muted-foreground">{brDate(r.date)}</TableCell>
+      <TableCell className="max-w-48 truncate font-medium">{r.ticker}</TableCell>
+      <TableCell className="text-muted-foreground max-sm:hidden">{shortBroker(r.broker)}{r.source && r.source !== 'b3' && <> <Badge variant="secondary">{r.source}</Badge></>}</TableCell>
+      <TableCell className="text-right"><Badge variant="outline" className={KIND_TONE[r.kind]}>{r.kind}</Badge></TableCell>
+      <TableCell className={cn(NUM, 'text-pos')}>+{formatCents(r.cents)}</TableCell>
+      <TableCell className="w-10 text-right">{r.id && <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`Excluir ${r.ticker} de ${brDate(r.date)}`} title="Excluir" onClick={() => setConfirm(r.id)}><Trash2 aria-hidden /></Button>}</TableCell>
+    </TableRow>
+  )
 
   return (
-    <>
-      <div className="bar">
-        <h1>Proventos</h1>
-        <div className="btns">{b3.button('Importar da B3', 'b')}<button className="b pri" onClick={() => { setForm(emptyForm()); setFormError(null) }}>+ Provento</button></div>
-      </div>
-      {error && <div className="note" style={{ marginTop: 10 }}>{error}</div>}
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Proventos" subtitle="dividendos, JCP e rendimentos que caíram na corretora" className="mb-0"
+        actions={<>{b3.button('Importar da B3')}<Button size="sm" onClick={() => { setForm(emptyForm()); setFormError(null) }}>+ Provento</Button></>} />
+      {error && <div role="alert" className={ERR}>{error}</div>}
       {b3.panel}
-
       {form && (
-        <div className="card" style={{ marginTop: 12 }}>
-          <b style={{ color: 'var(--strong)' }}>Novo provento</b>
-          <div className="row" style={{ margin: '10px 0' }}>
-            <label className="field"><span>Ativo</span><input className="in" autoFocus style={{ width: 90 }} value={form.ticker} onChange={e => setForm({ ...form, ticker: e.target.value.toUpperCase() })} /></label>
-            <div className="field"><span>Tipo</span>
+        <Card className="gap-3 p-4">
+          <h2 className={H2}>Novo provento</h2>
+          <div className="flex flex-wrap items-end gap-3">
+            <Label className={FIELD}>Ativo<Input className="h-8 w-24" autoFocus value={form.ticker} onChange={e => setForm({ ...form, ticker: e.target.value.toUpperCase() })} /></Label>
+            <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Tipo</span>
               <Select ariaLabel="Tipo" value={form.kind} onChange={v => setForm({ ...form, kind: v as DividendForm['kind'] })} options={KINDS.map(k => ({ value: k, label: k }))} /></div>
-            <div className="field"><span>Data do pagamento</span><DateField ariaLabel="Data do pagamento" value={form.payDate} onChange={v => setForm({ ...form, payDate: v })} /></div>
-            <label className="field"><span>Corretora (opcional)</span><input className="in" style={{ width: 110 }} value={form.broker} onChange={e => setForm({ ...form, broker: e.target.value })} /></label>
-            <label className="field"><span>Valor</span><input className="in" style={{ width: 100 }} inputMode="decimal" placeholder="0,00" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} onKeyDown={e => e.key === 'Enter' && void save()} /></label>
+            <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Data do pagamento</span><DateField ariaLabel="Data do pagamento" value={form.payDate} onChange={v => setForm({ ...form, payDate: v })} /></div>
+            <Label className={FIELD}>Corretora (opcional)<Input className="h-8 w-32" value={form.broker} onChange={e => setForm({ ...form, broker: e.target.value })} /></Label>
+            <Label className={FIELD}>Valor<Input className="h-8 w-28" inputMode="decimal" placeholder="0,00" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} onKeyDown={e => e.key === 'Enter' && void save()} /></Label>
           </div>
-          {formError && <div className="note" style={{ marginBottom: 8 }}>{formError}</div>}
-          <div className="btns"><button className="b" onClick={() => setForm(null)}>Cancelar</button><button className="b pri" onClick={() => void save()}>Salvar</button></div>
-        </div>
+          {formError && <div role="alert" className={ERR}>{formError}</div>}
+          <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => setForm(null)}>Cancelar</Button><Button size="sm" onClick={() => void save()}>Salvar</Button></div>
+        </Card>
       )}
 
-      {all.length === 0 ? <div className="info" style={{ marginTop: 14 }}>Nenhum provento ainda. Lance um provento ou importe os Proventos Recebidos da B3.</div> : (<>
-        <Insights area="proventos" month={thisMonth} onNavigate={onNavigate} />
-        <div className="kpis">
-          <div className="k"><div className="muted">{monthName(thisMonth)}</div><div className="v">{formatBRL(total(months[months.length - 1], months.length - 1))}</div>
-            <div className="s muted">até hoje · {monthName(months[months.length - 2].month).toLowerCase()} {formatBRL(total(months[months.length - 2], months.length - 2))}</div></div>
-          <div className="k"><div className="muted">Últimos 12 meses</div><div className="v">{formatBRL(sm.last12Cents)}</div><div className="s muted">média {formatBRL(sm.avg12Cents)}/mês</div></div>
-          <div className="k"><div className="muted">{sm.year} até hoje</div><div className="v">{formatBRL(sm.ytdCents)}</div>
-            <div className={`s ${ytdDiff === null ? 'muted' : ytdDiff >= 0 ? 'up' : 'dn'}`}>{ytdDiff === null ? 'sem dados do ano passado' : `${signedPct(ytdDiff)} sobre ${Number(sm.year) - 1} no mesmo período`}</div></div>
-          <div className="k"><div className="muted">Rendimento sobre o custo</div><div className="v">{yoc.total === null ? '—' : pct(yoc.total)}</div><div className="s muted">12 meses ÷ custo da carteira atual</div></div>
+      {all.length === 0 && juros.length === 0 ? <div className={INFO}>Nenhum provento ainda. Lance um provento ou importe os Proventos Recebidos da B3.</div> : (<>
+        <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
+          <KpiCard label={`Em ${monthName(month).toLowerCase()}${year !== thisMonth.slice(0, 4) ? ` de ${year}` : ''}`} value={<Money cents={totals.get(month) ?? 0} />}
+            sub={`${plural(count.get(month) ?? 0, 'pagamento', 'pagamentos')}${month === thisMonth ? ' até hoje' : ''} · ${monthName(prev).toLowerCase()} ${formatBRL(totals.get(prev) ?? 0)}`} />
+          <KpiCard label="Últimos 12 meses" value={<Money cents={sm.last12Cents} />} sub={`${formatBRL(sm.avg12Cents)} por mês`} />
+          <KpiCard className="max-lg:col-span-2" label="Rende sobre o custo" value={yoc.total === null ? '—' : pct(yoc.total)} sub="por ano, sobre o que você pagou na carteira atual" />
         </div>
-        <Sections page="proventos" items={[
-          { id: 'por-mes', label: 'Proventos por mês', wide: true, node: (
-          <div className="card stretch">
-            <div className="bar"><h5 style={{ margin: 0 }}>Proventos por mês</h5><span className="muted">clique num mês para filtrar a lista</span></div>
-            <BarChart fill height={170} series={['Rendimento', 'Dividendo', 'JCP', 'Juros RF']} format={formatBRL}
-              selected={filter.month ? months.findIndex(m => m.month === filter.month) : null} onSelect={i => pickMonth(months[i].month)}
-              ariaLabel={`Proventos por mês: ${months.map((m, i) => `${monthName(m.month).toLowerCase()} ${m.month.slice(0, 4)} ${formatBRL(total(m, i))}`).join('; ')}`}
-              bars={months.map((m, i) => ({
-                // 24 barras: rótulo só no início de cada trimestre, janeiro com o ano
-                label: m.month.endsWith('-01') ? `jan ${m.month.slice(2, 4)}` : ['04', '07', '10'].includes(m.month.slice(5)) ? monthName(m.month).slice(0, 3).toLowerCase() : '',
-                values: [m.byKind.Rendimento, m.byKind.Dividendo, m.byKind.JCP, juros[i].cents], partial: m.month === thisMonth,
-                tip: `${monthName(m.month)} ${m.month.slice(0, 4)}${m.month === thisMonth ? ' até hoje' : ''}`,
-              }))} valueLabel={() => ''} />
-          </div>) },
-          { id: 'por-ativo', label: 'Por ativo', node: (
-          <div className="card">
-            <div className="bar">
-              <h5 style={{ margin: 0 }}>Por ativo</h5>
+
+        <Card className="gap-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              <h2 className={cn(H2, 'mr-2')}>Por mês</h2>
+              <Button variant="ghost" size="icon-sm" aria-label="Ano anterior" disabled={year <= first.slice(0, 4)} onClick={() => go(addMonths(month, -12))}><ChevronLeft aria-hidden /></Button>
+              <span className="min-w-10 text-center font-mono text-sm tabular-nums" aria-live="polite">{year}</span>
+              <Button variant="ghost" size="icon-sm" aria-label="Próximo ano" disabled={year >= thisMonth.slice(0, 4)} onClick={() => go(addMonths(month, 12))}><ChevronRight aria-hidden /></Button>
+            </div>
+            <span className="text-xs text-muted-foreground max-sm:hidden">clique num mês pra ver os pagamentos</span>
+          </div>
+          <ToggleGroup type="multiple" value={[month]} rovingFocus={false} spacing={1} className="flex h-44 w-full items-end gap-1 sm:gap-3" aria-label={`Proventos por mês em ${year}`}>
+            {yearMonths.map(m => {
+              const v = totals.get(m) ?? 0, on = m === month, out = m > thisMonth || m < first
+              return (
+                <ToggleGroupItem key={m} value={m} disabled={out} aria-label={`${monthLabel(m)}: ${formatBRL(v)}`} title={`${monthLabel(m)}: ${formatBRL(v)}`}
+                  onClick={() => go(m)}
+                  className="group flex h-full min-w-0 flex-1 shrink flex-col items-center justify-end gap-1 px-0 font-normal hover:bg-transparent data-[state=on]:bg-transparent disabled:pointer-events-auto disabled:cursor-default disabled:opacity-100">
+                  <span className={cn('font-mono text-2xs tabular-nums text-foreground', !on && 'invisible')}>{formatCents(v)}</span>
+                  <span className={cn('w-full max-w-12 rounded-t-sm transition-colors', out ? 'bg-muted/50' : on ? 'bg-primary' : 'bg-primary/30 group-hover:bg-primary/50')}
+                    style={{ height: `${Math.max(v ? 3 : 1, (v / max) * 100)}%` }} />
+                  <span className={cn('text-2xs sm:text-2xs', on ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{monthName(m).slice(0, 3).toLowerCase()}</span>
+                </ToggleGroupItem>
+              )
+            })}
+          </ToggleGroup>
+        </Card>
+
+        <Card className="gap-2 p-4">
+          {ticker ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className={H2}>{ticker} · todos os meses</h2>
+              <Button variant="ghost" size="xs" onClick={() => setTicker('')}><X aria-hidden /> limpar</Button>
+              <span className="ml-auto text-xs text-muted-foreground">{formatBRL(tickerGroups.reduce((s, g) => s + g.totalCents, 0))}</span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1">
+              <Button variant="ghost" size="icon-sm" aria-label="Mês anterior" disabled={month <= first} onClick={() => go(prev)}><ChevronLeft aria-hidden /></Button>
+              <h2 className={cn(H2, 'min-w-32 text-center')} aria-live="polite">{monthLabel(month)}</h2>
+              <Button variant="ghost" size="icon-sm" aria-label="Próximo mês" disabled={month >= thisMonth} onClick={() => go(addMonths(month, 1))}><ChevronRight aria-hidden /></Button>
+              <span className="ml-auto text-xs text-muted-foreground">{formatBRL(totals.get(month) ?? 0)} · {plural(monthRows.length, 'pagamento', 'pagamentos')}</span>
+            </div>
+          )}
+          {ticker ? (
+            <Table><TableBody>
+              {tickerGroups.map(g => [
+                <TableRow key={g.month} className="bg-muted/40 font-semibold hover:bg-muted/40"><TableCell colSpan={4}>{monthLabel(g.month)}</TableCell><TableCell className={NUM}>{formatCents(g.totalCents)}</TableCell><TableCell /></TableRow>,
+                ...g.items.map(d => line(divRow(d))),
+              ])}
+            </TableBody></Table>
+          ) : monthRows.length === 0 ? <p className="py-2 text-sm text-muted-foreground">Nenhum provento em {monthLabel(month).toLowerCase()}.</p> : (
+            <Table><TableBody>{monthRows.map(line)}</TableBody></Table>
+          )}
+        </Card>
+
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+          <Card className="h-full min-w-0 gap-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className={H2}>Por ativo</h2>
               <Select ariaLabel="Período" value={period} onChange={setPeriod} options={[{ value: '12m', label: 'Últimos 12 meses' }, ...years.map(y => ({ value: y.year, label: y.year })), { value: 'tudo', label: 'Tudo' }]} />
             </div>
-            <div className="muted" style={{ margin: '4px 0 8px' }}>clique para filtrar a lista · % = rendimento sobre o custo em 12 meses</div>
+            <p className="text-xs text-muted-foreground">clique num ativo pra ver os pagamentos dele · % = rendimento sobre o custo em 12 meses</p>
             <HBars ariaLabel="Proventos por ativo" format={formatCents}
               rows={ranking.slice(0, 10).map(t => ({
                 label: yoc.byTicker.has(t.ticker) ? `${t.ticker} · ${pct(yoc.byTicker.get(t.ticker)!)}` : t.ticker,
-                cents: t.totalCents, selected: filter.ticker === t.ticker, onClick: () => pickTicker(t.ticker),
+                cents: t.totalCents, selected: ticker === t.ticker, onClick: () => setTicker(ticker === t.ticker ? '' : t.ticker),
               }))} />
-            {ranking.length > 10 && <div className="muted" style={{ marginTop: 6 }}>+ {ranking.length - 10} ativos com {formatBRL(ranking.slice(10).reduce((s, t) => s + t.totalCents, 0))}</div>}
-          </div>) },
-          { id: 'por-ano', label: 'Por ano', node: (
-          <div className="card">
-            <h5 style={{ margin: '0 0 6px' }}>Por ano</h5>
-            <table>
-              <tbody>
+            {ranking.length > 10 && <p className="text-xs text-muted-foreground">+ {ranking.length - 10} ativos com {formatBRL(ranking.slice(10).reduce((s, t) => s + t.totalCents, 0))}</p>}
+          </Card>
+          <Card className="h-full min-w-0 gap-2 p-4">
+            <h2 className={H2}>Por ano</h2>
+            <Table>
+              <TableBody>
                 {years.map(y => (
-                  <tr key={y.year}>
-                    <td>{y.year}{y.year === sm.year && <span className="muted"> até hoje</span>}</td>
-                    <td className="r">{formatCents(y.totalCents)}</td>
-                    <td className={`r ${y.growth === null || y.year === sm.year ? 'muted' : y.growth >= 0 ? 'up' : 'dn'}`}>{y.growth === null || y.year === sm.year ? '—' : signedPct(y.growth)}</td>
-                  </tr>
+                  <TableRow key={y.year}>
+                    <TableCell>{y.year}{y.year === sm.year && <span className="text-muted-foreground"> até hoje</span>}</TableCell>
+                    <TableCell className={NUM}>{formatCents(y.totalCents)}</TableCell>
+                    <TableCell className={cn(NUM, y.growth === null || y.year === sm.year ? 'text-muted-foreground' : y.growth >= 0 ? 'text-pos' : 'text-destructive')}>{y.growth === null || y.year === sm.year ? '—' : signedPct(y.growth)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>) },
-          { id: 'lancamentos', label: 'Lançamentos', wide: true, node: (
-          <div className="card">
-            <div className="row" style={{ alignItems: 'center', marginBottom: 8 }}>
-              <h5 style={{ margin: 0, marginRight: 'auto' }}>Lançamentos</h5>
-              <Select ariaLabel="Ativo" value={filter.ticker} onChange={v => setFilter({ ...filter, ticker: v })} options={[{ value: '', label: 'Todos os ativos' }, ...tickers.map(t => ({ value: t, label: t }))]} />
-              <Select ariaLabel="Mês" value={filter.month} onChange={v => { setFilter({ ...filter, month: v }); setShowAll(false) }} options={[{ value: '', label: 'Todos os meses' }, ...payMonths.map(m => ({ value: m, label: `${monthName(m)} ${m.slice(0, 4)}` }))]} />
-              <button className={`chip ${filter.kind === '' ? 'on' : ''}`} onClick={() => setFilter({ ...filter, kind: '' })}>Todos</button>
-              {KINDS.map(k => <button key={k} className={`chip ${filter.kind === k ? 'on' : ''}`} onClick={() => setFilter({ ...filter, kind: k })}>{k}</button>)}
-            </div>
-            {groups.length === 0 ? <div className="muted">Nenhum provento com esses filtros.</div> : (
-              <div className="table-scroll" role="region" aria-label="Tabela com rolagem horizontal" tabIndex={0}><table>
-                <tbody>
-                  {shown.map(g => [
-                    <tr key={g.month} className="cls"><td colSpan={4}>{monthName(g.month)} {g.month.slice(0, 4)}</td><td className="r">{formatCents(g.totalCents)}</td><td /></tr>,
-                    ...g.items.map(d => (
-                      <tr key={d.id}>
-                        <td className="t2">{brDate(d.payDate)}</td><td>{d.ticker}</td><td className="t2">{d.kind}</td>
-                        <td className="t2">{shortBroker(d.broker)}{d.source !== 'b3' && <> <span className="tag">{d.source}</span></>}</td>
-                        <td className="r">{formatCents(d.amountCents)}</td>
-                        <td className="r t2">{confirm === d.id ? (
-                          <span>Excluir? <button className="link dn" onClick={() => void remove(d.id)}>Excluir</button> <button className="link" onClick={() => setConfirm(null)}>Cancelar</button></span>
-                        ) : <button className="link" onClick={() => setConfirm(d.id)}>excluir</button>}</td>
-                      </tr>
-                    )),
-                  ])}
-                </tbody>
-              </table></div>
-            )}
-            {!filtering && groups.length > 3 && (
-              <button className="b ghost" style={{ marginTop: 8 }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Mostrar só os últimos 3 meses' : `Ver todos os ${groups.length} meses`}</button>
-            )}
-            {filtering && <div className="muted" style={{ marginTop: 8 }}>{filtered.length} proventos · {formatBRL(filtered.reduce((s, d) => s + d.amountCents, 0))}</div>}
-            {jurosList.length > 0 && <>
-              <h5 style={{ margin: '14px 0 6px' }}>Juros da renda fixa <span className="muted">· da Movimentação da B3, fora da declaração de IR</span></h5>
-              <table><tbody>
-                {(showAll || filtering ? jurosList : jurosList.slice(0, 6)).map((j, i) => (
-                  <tr key={`${j.date}-${i}`}><td className="t2">{brDate(j.date)}</td><td>{j.product.split(' - ').filter((_, k, a) => a.length < 3 || k !== 1).join(' ')}</td><td className="t2">Juros RF</td><td className="r">{formatCents(j.valueCents)}</td></tr>
-                ))}
-              </tbody></table>
-            </>}
-          </div>) },
-        ]} />
-        {all.some(d => d.source === 'planilha') && <div className="muted" style={{ marginTop: 8 }}>Da planilha antiga só vem o total do mês (dia 01). Ao importar o extrato da B3, ele substitui o valor da planilha naquele mês e ticker.</div>}
+              </TableBody>
+            </Table>
+            {sm.ytdPrevCents > 0 && <p className="text-xs text-muted-foreground">{sm.year} até hoje: {signedPct(sm.ytdCents / sm.ytdPrevCents - 1)} sobre {Number(sm.year) - 1} no mesmo período</p>}
+          </Card>
+        </div>
+        {all.some(d => d.source === 'planilha') && <p className="text-xs text-muted-foreground">Da planilha antiga só vem o total do mês (dia 01). Ao importar o extrato da B3, ele substitui o valor da planilha naquele mês e ticker.</p>}
       </>)}
-    </>
+
+      <ProventosModo />
+
+      <AlertDialog open={confirm !== null} onOpenChange={o => { if (!o) setConfirm(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir provento?</AlertDialogTitle>
+            <AlertDialogDescription>{removing ? `${removing.ticker} · ${removing.kind} · ${brDate(removing.payDate)} · ${formatBRL(removing.amountCents)}` : ''}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={e => { e.preventDefault(); if (confirm) void remove(confirm) }}>Excluir</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   )
 }

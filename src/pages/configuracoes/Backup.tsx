@@ -12,6 +12,9 @@ import { useData } from '../../state/DataProvider'
 import { BackupExport } from './BackupExport'
 import { restoreBackup } from './build'
 import { errText } from '../../domain/text'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 
 const BACKUP_FILTER = [{ name: 'Backup do Yield', extensions: ['yield', 'db'] }] // .db: backups antigos, sem senha
 
@@ -77,38 +80,40 @@ export function Backup() {
   }
 
   return (
-    <div className="card">
-      <b style={{ color: 'var(--strong)' }}>Backup</b>
-      <div className="muted" style={{ margin: '4px 0 10px' }}>Um arquivo .yield com todos os dados deste perfil, criptografado com uma senha sua (AES-256)</div>
-      <div className="btns">
-        <button className="b" disabled={busy} onClick={() => { resetBackup(); setExporting(true) }}>Exportar backup…</button>
-        <button className="b" disabled={busy} onClick={() => void escolherBackup()}>Importar backup…</button>
+    <Card className="gap-3 p-4">
+      <div>
+        <h2 className="text-sm font-semibold text-foreground">Backup</h2>
+        <p className="mt-1 text-xs text-muted-foreground">Um arquivo .yield com todos os dados deste perfil, criptografado com uma senha sua (AES-256)</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => { resetBackup(); setExporting(true) }}>Exportar backup…</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void escolherBackup()}>Importar backup…</Button>
       </div>
       {exporting && <BackupExport onBusy={setBusy} onDone={m => { setExporting(false); setBackupMsg(m) }} onCancel={resetBackup} />}
       {importPw && (
-        <div className="info" style={{ marginTop: 10 }}>
+        <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
           Este backup tem senha.
-          <div className="row" style={{ marginTop: 8 }}>
-            <input className="in" type="password" autoComplete="current-password" placeholder="senha do backup" aria-label="Senha do backup" value={importPw.password} autoFocus
+          <div className="mt-2 flex">
+            <Input className="h-8 w-56" type="password" autoComplete="current-password" placeholder="senha do backup" aria-label="Senha do backup" value={importPw.password} autoFocus
               onChange={e => setImportPw({ ...importPw, password: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') void abrirComSenha() }} />
           </div>
-          <div className="btns" style={{ marginTop: 8 }}>
-            <button className="b" disabled={busy} onClick={() => resetBackup()}>Cancelar</button>
-            <button className="b pri" disabled={busy || !importPw.password} onClick={() => void abrirComSenha()}>{busy ? 'Abrindo…' : 'Abrir'}</button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => resetBackup()}>Cancelar</Button>
+            <Button size="sm" disabled={busy || !importPw.password} onClick={() => void abrirComSenha()}>{busy ? 'Abrindo…' : 'Abrir'}</Button>
           </div>
         </div>
       )}
       {restore && (
-        <div className="note" style={{ marginTop: 10 }}>
+        <div className="rounded-md border border-s-duvida/30 bg-s-duvida/10 px-3 py-2.5 text-sm text-s-duvida">
           Isso substitui todos os dados atuais. Uma cópia de segurança será guardada.
-          <div className="btns" style={{ marginTop: 8 }}>
-            <button className="b" disabled={busy} onClick={() => { setRestore(false); discardRestore() }}>Cancelar</button>
-            <button className="b pri" disabled={busy} onClick={() => void substituir()}>{busy ? 'Substituindo…' : 'Substituir dados'}</button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => { setRestore(false); discardRestore() }}>Cancelar</Button>
+            <Button size="sm" disabled={busy} onClick={() => void substituir()}>{busy ? 'Substituindo…' : 'Substituir dados'}</Button>
           </div>
         </div>
       )}
-      {backupError && <div className="note" style={{ marginTop: 10 }}>{backupError}</div>}
-      {backupMsg && <div className="info" style={{ marginTop: 10 }}>{backupMsg}</div>}
-    </div>
+      {backupError && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{backupError}</div>}
+      {backupMsg && <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">{backupMsg}</div>}
+    </Card>
   )
 }

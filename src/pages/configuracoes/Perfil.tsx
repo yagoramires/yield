@@ -6,6 +6,8 @@ import { ProfileForm } from '../../profiles/ProfileForm'
 import { useData } from '../../state/DataProvider'
 import { CurrentPin, PinConfig } from './PinConfig'
 import { setOnboarding } from '../../onboarding/state'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 
 /** Nome, cor e foto do perfil aberto, o PIN e o botão de apagá-lo. */
 export function Perfil() {
@@ -21,19 +23,17 @@ export function Perfil() {
   }
 
   return (
-    <div className="card" style={{ marginTop: 14 }}>
-      <b style={{ color: 'var(--strong)' }}>Perfil</b>
-      <div className="muted" style={{ margin: '4px 0 12px' }}>Nome, cor e foto deste perfil</div>
+    <Card className="gap-3 p-4">
       <ProfileForm key={formKey} initial={profile} others={others} submitLabel="Salvar" autoFocus={false} onSubmit={salvar} onCancel={() => setFormKey(k => k + 1)} />
       {/* um teclado de PIN por vez: os dois ouvem as teclas da janela */}
       {deleting !== 'pin' && <PinConfig />}
-      <div className="btns" style={{ marginTop: 14 }}>
-        <button className="b" onClick={() => setOnboarding({ setup: 0 })}>Refazer setup inicial</button>
-        <button className="b" onClick={() => setOnboarding({ tour: true })}>Rever tour</button>
-        <button className="b danger" disabled={others.length === 0} title={others.length === 0 ? 'Pelo menos um perfil fica' : undefined} onClick={() => setDeleting(hasPin ? 'pin' : true)}>Apagar perfil…</button>
+      <div className="mt-1 flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" onClick={() => setOnboarding({ setup: 0 })}>Refazer setup inicial</Button>
+        <Button size="sm" variant="outline" onClick={() => setOnboarding({ tour: true })}>Rever tour</Button>
+        <Button size="sm" variant="destructive" disabled={others.length === 0} title={others.length === 0 ? 'Pelo menos um perfil fica' : undefined} onClick={() => setDeleting(hasPin ? 'pin' : true)}>Apagar perfil…</Button>
       </div>
-      {deleting === 'pin' && <div style={{ marginTop: 14 }}><CurrentPin profile={profile} title="Digite o PIN para apagar o perfil" onOk={() => setDeleting(true)} onCancel={() => setDeleting(false)} /></div>}
+      {deleting === 'pin' && <CurrentPin profile={profile} title="Digite o PIN para apagar o perfil" onOk={() => setDeleting(true)} onCancel={() => setDeleting(false)} />}
       {deleting === true && <DeleteProfileDialog profile={profile} profiles={profiles} close={() => db.close()} onCancel={() => setDeleting(false)} onDeleted={next => lockToPicker(next.id)} />}
-    </div>
+    </Card>
   )
 }

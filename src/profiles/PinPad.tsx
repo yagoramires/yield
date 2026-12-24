@@ -1,6 +1,8 @@
 import { Delete, Timer } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Avatar } from './ProfileAvatar'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { PIN_LEN, formatWait, nowSecs, pinKey } from './pin'
 import type { Profile } from './profiles'
 
@@ -19,6 +21,10 @@ interface Props {
 
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
 
+const TITLE = 'm-0 text-base font-semibold text-foreground'
+const KEY = 'h-14.5 rounded-full border bg-card text-xl text-foreground shadow-none hover:border-input hover:bg-card focus-visible:border-primary disabled:opacity-30 dark:bg-card'
+const ALT = 'h-14.5 rounded-full text-xs text-muted-foreground'
+
 export function PinPad({ title, profile, until = null, message = null, onComplete, onBack, footer, heading = false }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [pin, setPin] = useState('')
@@ -36,7 +42,7 @@ export function PinPad({ title, profile, until = null, message = null, onComplet
     return () => clearInterval(t)
   }, [locked])
   // a tecla com foco fica desligada na espera: o foco vai para o que ainda funciona ("Esqueci o PIN" ou "Voltar")
-  useEffect(() => { if (locked) box.current?.querySelector<HTMLElement>('.pin-link, .pin-key.x:not(:disabled)')?.focus() }, [locked])
+  useEffect(() => { if (locked) box.current?.querySelector<HTMLElement>('[data-pin-alt]:not(:disabled)')?.focus() }, [locked])
 
   function press(key: string) {
     if (off) return
@@ -62,23 +68,23 @@ export function PinPad({ title, profile, until = null, message = null, onComplet
   const waitAnnounce = until === null ? '' : `Muitas tentativas erradas. Tente de novo às ${new Date(until * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`
 
   return (
-    <div className="pin-pad" ref={box}>
+    <div className="flex flex-col items-center gap-4.5" ref={box}>
       {profile && <Avatar profile={profile} size={64} />}
-      {heading ? <h1 className="pin-title">{title}</h1> : <div className="pin-title">{title}</div>}
-      <div className="pin-dots">
-        <span className="pin-sr" aria-live="polite">{pin.length} de {PIN_LEN} dígitos</span>
-        {Array.from({ length: PIN_LEN }, (_, i) => <i key={i} aria-hidden className={i < pin.length ? 'f' : undefined} />)}
+      {heading ? <h1 className={TITLE}>{title}</h1> : <div className={TITLE}>{title}</div>}
+      <div className="flex gap-3.5">
+        <span className="sr-only" aria-live="polite">{pin.length} de {PIN_LEN} dígitos</span>
+        {Array.from({ length: PIN_LEN }, (_, i) => <i key={i} aria-hidden className={cn('size-3.5 rounded-full border-[1.5px] border-input', i < pin.length && 'border-primary bg-primary')} />)}
       </div>
       {/* aviso único para leitor de tela: a contagem visível muda a cada segundo e não deve ser lida a cada tique */}
-      <div className="pin-sr" role="status">{locked ? waitAnnounce : message}</div>
+      <div className="sr-only" role="status">{locked ? waitAnnounce : message}</div>
       {locked ? (
-        <div className="pin-wait"><Timer size={15} aria-hidden /> Muitas tentativas erradas. Tente de novo em <b>{formatWait(until - now)}</b></div>
-      ) : message && <div className="pin-msg">{message}</div>}
-      <div className="pin-keys" role="group" aria-label="Teclado do PIN">
-        {DIGITS.map(d => <button key={d} type="button" className="pin-key" disabled={locked} onClick={() => press(d)}>{d}</button>)}
-        {onBack ? <button type="button" className="pin-key x" onClick={onBack}>Voltar</button> : <span />}
-        <button type="button" className="pin-key" disabled={locked} onClick={() => press('0')}>0</button>
-        <button type="button" className="pin-key x" disabled={locked} aria-label="Apagar dígito" onClick={() => press('Backspace')}><Delete size={18} aria-hidden /></button>
+        <div className="flex max-w-82.5 flex-wrap items-center justify-center gap-1.5 rounded-lg border border-s-duvida/30 bg-s-duvida/10 px-4 py-3 text-center text-sm text-s-duvida"><Timer size={15} aria-hidden /> Muitas tentativas erradas. Tente de novo em <b>{formatWait(until - now)}</b></div>
+      ) : message && <div className="max-w-82.5 text-center text-xs text-destructive">{message}</div>}
+      <div className="grid grid-cols-[repeat(3,58px)] gap-2.5" role="group" aria-label="Teclado do PIN">
+        {DIGITS.map(d => <Button key={d} type="button" variant="outline" className={KEY} disabled={locked} onClick={() => press(d)}>{d}</Button>)}
+        {onBack ? <Button type="button" variant="ghost" data-pin-alt className={ALT} onClick={onBack}>Voltar</Button> : <span />}
+        <Button type="button" variant="outline" className={KEY} disabled={locked} onClick={() => press('0')}>0</Button>
+        <Button type="button" variant="ghost" data-pin-alt className={ALT} disabled={locked} aria-label="Apagar dígito" onClick={() => press('Backspace')}><Delete className="size-4.5" aria-hidden /></Button>
       </div>
       {footer}
     </div>

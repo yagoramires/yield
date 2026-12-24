@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
-mod ai;
 mod db;
 mod pin;
 
@@ -798,7 +797,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .manage(ai::State::default())
         // todo banco de perfil (o `yield.db` também) é migrado no JS pelo `meta.schema_version`
         .manage(db::Dbs::default())
         .invoke_handler(tauri::generate_handler![
@@ -806,13 +804,11 @@ pub fn run() {
             profiles_read, profiles_write, profile_activate, profile_remove_files,
             db::db_load, db::db_select, db::db_execute, db::db_close, db::profile_lock,
             pin::pin_supported, pin::profiles_locks, pin::profile_unlocked, pin::profile_unlock, pin::profile_set_pin, pin::profile_change_pin, pin::profile_remove_pin,
-            ai::ai_hardware, ai::ai_installed, ai::ai_download, ai::ai_cancel_download, ai::ai_download_status, ai::ai_delete_model, ai::ai_start, ai::ai_stop, ai::ai_abort, ai::ai_post
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                ai::shutdown(app); // o modelo ocupa gigas de memória: não fica rodando depois que o app fecha
                 tauri::async_runtime::block_on(db::close_all(&app.state::<db::Dbs>())); // como o plugin SQL fazia ao sair
             }
         });

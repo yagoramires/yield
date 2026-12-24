@@ -4,6 +4,8 @@ import { relaunch } from '@tauri-apps/plugin-process'
 import { check, type Update } from '@tauri-apps/plugin-updater'
 import { useEffect, useRef, useState } from 'react'
 import { errText } from '../domain/text'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 
 /** Procura versão nova nas Releases do GitHub (assinada; a chave pública está no tauri.conf.json). */
 export function useUpdate(auto: boolean) {
@@ -60,40 +62,44 @@ export function UpdateBanner() {
     return () => clearTimeout(t)
   }, [asked, state.upToDate])
   if ((!update || later) && asked && (state.checking || state.upToDate || state.error)) return (
-    <div className="info update-banner" role="status">
+    <div className={BANNER} role="status">
       <span>{state.checking ? 'Procurando atualização…' : state.error ?? 'Você está na versão mais recente.'}</span>
-      <span className="btns"><button className="b ghost" onClick={() => setAsked(false)}>Fechar</button></span>
+      <Button size="sm" variant="ghost" onClick={() => setAsked(false)}>Fechar</Button>
     </div>
   )
   if (!update || later) return null
   const installing = state.progress !== undefined
   return (
-    <div className="info update-banner" role="status">
-      <span><b style={{ color: 'var(--strong)' }}>Yield {update.version} disponível.</b> {installing ? `Baixando… ${state.progress}%` : 'Atualiza e reinicia em segundos; seus dados ficam.'}</span>
-      {state.error && <span className="warn">{state.error}</span>}
-      <span className="btns">
-        {!installing && <button className="b ghost" onClick={() => setLater(true)}>Depois</button>}
-        <button className="b pri" disabled={installing} onClick={() => void instalar()}>{installing ? 'Atualizando…' : 'Atualizar e reiniciar'}</button>
+    <div className={BANNER} role="status">
+      <span><b className="font-semibold text-foreground">Yield {update.version} disponível.</b> {installing ? `Baixando… ${state.progress}%` : 'Atualiza e reinicia em segundos; seus dados ficam.'}</span>
+      {state.error && <span className="text-sav">{state.error}</span>}
+      <span className="flex flex-wrap items-center gap-1.5">
+        {!installing && <Button size="sm" variant="ghost" onClick={() => setLater(true)}>Depois</Button>}
+        <Button size="sm" disabled={installing} onClick={() => void instalar()}>{installing ? 'Atualizando…' : 'Atualizar e reiniciar'}</Button>
       </span>
     </div>
   )
 }
+
+const BANNER = 'mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground'
 
 /** Cartão de Configurações: versão atual e busca manual. */
 export function AtualizacaoCard() {
   const { version, update, state, procurar, instalar } = useUpdate(false)
   const installing = state.progress !== undefined
   return (
-    <div className="card">
-      <b style={{ color: 'var(--strong)' }}>Atualizações</b>
-      <div className="muted" style={{ margin: '4px 0 10px' }}>Versão {version ?? '…'}. O Yield procura versão nova ao abrir e avisa no topo.</div>
-      <div className="btns">
-        {update
-          ? <button className="b pri" disabled={installing} onClick={() => void instalar()}>{installing ? `Baixando… ${state.progress}%` : `Atualizar para ${update.version}`}</button>
-          : <button className="b" disabled={state.checking} onClick={() => void procurar(true)}>{state.checking ? 'Procurando…' : 'Procurar atualização'}</button>}
+    <Card className="gap-3 p-4">
+      <div>
+        <h2 className="text-sm font-semibold text-foreground">Atualizações</h2>
+        <p className="mt-1 text-xs text-muted-foreground">Versão {version ?? '…'}. O Yield procura versão nova ao abrir e avisa no topo.</p>
       </div>
-      {state.upToDate && <div className="muted" style={{ marginTop: 8 }}>Você está na versão mais recente.</div>}
-      {state.error && <div className="note" style={{ marginTop: 8 }}>{state.error}</div>}
-    </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {update
+          ? <Button size="sm" disabled={installing} onClick={() => void instalar()}>{installing ? `Baixando… ${state.progress}%` : `Atualizar para ${update.version}`}</Button>
+          : <Button size="sm" variant="outline" disabled={state.checking} onClick={() => void procurar(true)}>{state.checking ? 'Procurando…' : 'Procurar atualização'}</Button>}
+      </div>
+      {state.upToDate && <p className="text-xs text-muted-foreground">Você está na versão mais recente.</p>}
+      {state.error && <p className="rounded-lg border border-sav/40 bg-sav/10 px-2.5 py-2 text-xs text-sav">{state.error}</p>}
+    </Card>
   )
 }

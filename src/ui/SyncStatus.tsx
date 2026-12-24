@@ -1,5 +1,8 @@
 import { RefreshCw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useData } from '../state/DataProvider'
 
 /** "agora", "há 5 min", "há 3 h", "ontem", "12/10": quando foi a última vez. */
@@ -33,18 +36,6 @@ const latest = (xs: (string | null | undefined)[]) => xs.filter((x): x is string
 export function SyncStatus({ mini = false }: { mini?: boolean }) {
   const { data, gastos, binance, lastRefresh, refreshing, refreshQuotesNow } = useData()
   const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  // popover: o foco entra nele ao abrir; fecha ao clicar fora ou com Esc (só ele)
-  useEffect(() => {
-    if (!open) return
-    box.current?.querySelector<HTMLElement>('.sync-pop')?.focus() // o próprio popover, não o "Sincronizar tudo": um Enter solto não dispara nada
-    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); trigger.current?.focus() } }
-    document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', esc, true)
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc, true) }
-  }, [open])
   const g = gastos.data
   const hasPluggy = g.pluggyItems.length > 0
   const hasBinance = data.cryptoBalances.length > 0 || !!binance.error
@@ -64,35 +55,38 @@ export function SyncStatus({ mini = false }: { mini?: boolean }) {
     void (hasBinance ? binance.syncNow().then(refreshQuotesNow) : refreshQuotesNow())
   }
   const err = rows.find(r => r.error)
+  const dot = (bad: boolean) => <span className={cn('size-1.5 shrink-0 rounded-full', bad ? 'bg-destructive' : 'bg-primary')} aria-hidden />
+  const spin = busy ? 'animate-spin' : undefined
   // menu recolhido: só o botão, com o resumo no título e uma bolinha vermelha se alguma fonte falhou
   if (mini) return (
-    <div className="sync-status">
-      <button className="icon-btn sq sync-mini" aria-label={busy ? 'Sincronizando' : 'Sincronizar tudo'} disabled={busy} onClick={syncAll}
+    <div data-tour="sync" className="flex justify-center border-t border-sidebar-border pt-2">
+      <Button variant="ghost" size="icon-sm" className="relative" aria-label={busy ? 'Sincronizando' : 'Sincronizar tudo'} disabled={busy} onClick={syncAll}
         title={rows.map(r => `${r.label}: ${r.error ? `erro (${r.error})` : r.text}`).join('\n')}>
-        <RefreshCw size={14} aria-hidden className={busy ? 'spin' : undefined} />{err && <span className="dot bad" aria-hidden />}
-      </button>
+        <RefreshCw aria-hidden className={spin} />{err && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-destructive" aria-hidden />}
+      </Button>
     </div>
   )
   // uma linha no menu; o detalhe de cada fonte abre num popover para cima
   return (
-    <div className="sync-status" ref={box} onBlur={e => { if (open && e.relatedTarget && !box.current?.contains(e.relatedTarget as Node)) setOpen(false) }}>
-      {open && (
-        <div className="sync-pop" role="dialog" aria-label="Sincronização" tabIndex={-1}>
+    <div data-tour="sync" className="flex items-center gap-1 border-t border-sidebar-border pt-2">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" className="h-8 min-w-0 flex-1 shrink justify-start gap-2 px-1.5 text-xs font-normal text-muted-foreground hover:bg-sidebar-accent hover:text-foreground data-[state=open]:bg-sidebar-accent dark:hover:bg-sidebar-accent">
+            {dot(!!err)}<span className="truncate">{syncSummary(rows, busy)}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" className="flex w-60 flex-col gap-1.5 p-3" aria-label="Sincronização"
+          onEscapeKeyDown={e => e.stopPropagation()}>
           {rows.map(r => (
-            <div key={r.label} className="sync-row" title={r.error}>
-              <span className={`dot${r.error ? ' bad' : ''}`} aria-hidden />{r.label}<span className="t">{r.error ? 'erro' : r.text}</span>
+            <div key={r.label} className="flex items-center gap-1.5 text-xs text-muted-foreground" title={r.error}>
+              {dot(!!r.error)}{r.label}<span className="ml-auto text-muted-foreground/70">{r.error ? 'erro' : r.text}</span>
             </div>
           ))}
-          {err && <div className="sync-err">{err.error}</div>}
-          <button className="b ghost sm" disabled={busy} onClick={syncAll}><RefreshCw size={12} aria-hidden className={busy ? 'spin' : undefined} />{busy ? 'Sincronizando…' : 'Sincronizar tudo'}</button>
-        </div>
-      )}
-      <div className="sync-line">
-        <button ref={trigger} className="sync-sum" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-          <span className={`dot${err ? ' bad' : ''}`} aria-hidden /><span className="lbl">{syncSummary(rows, busy)}</span>
-        </button>
-        <button className="icon-btn sq" aria-label="Sincronizar tudo" title="Sincronizar tudo" disabled={busy} onClick={syncAll}><RefreshCw size={13} aria-hidden className={busy ? 'spin' : undefined} /></button>
-      </div>
+          {err && <div className="text-2xs leading-snug break-words text-destructive">{err.error}</div>}
+          <Button variant="ghost" size="sm" className="mt-1 w-full" disabled={busy} onClick={syncAll}><RefreshCw aria-hidden className={spin} />{busy ? 'Sincronizando…' : 'Sincronizar tudo'}</Button>
+        </PopoverContent>
+      </Popover>
+      <Button variant="ghost" size="icon-sm" aria-label="Sincronizar tudo" title="Sincronizar tudo" disabled={busy} onClick={syncAll}><RefreshCw aria-hidden className={spin} /></Button>
     </div>
   )
 }

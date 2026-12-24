@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DarfRow } from '../../domain/darf'
 import type { PotMonth, TaxMonth } from '../../domain/tax'
 import type { WarningKind } from '../../domain/types'
-import { buildOpeningLoss, buildPayment, dayTradeMonths, incompleteWarnings, exemptSales, groupByYear, irrfToDeclare, isEmptyMonth, lastDayOfMonth, lossCarry, openCounts } from './build'
+import { buildOpeningLoss, buildPayment, dayTradeMonths, incompleteWarnings, groupByYear, irrfToDeclare, isEmptyMonth, lastDayOfMonth, lossCarry, openCounts, prejuizoUsado } from './build'
 
 const pot = (o: Partial<PotMonth> = {}): PotMonth => ({
   resultCents: 0, exemptProfitCents: 0, lossInCents: 0, baseCents: 0, taxDueCents: 0, irrfMonthCents: 0,
@@ -89,9 +89,10 @@ describe('resumo', () => {
     expect(lossCarry(tax('2026-01', { lossOutCents: -500 }, { lossOutCents: -120 }))).toEqual({ comum: 500, fii: 120 })
     expect(Object.is(lossCarry(tax('2026-01')).comum, 0)).toBe(true) // sem -0 ("-R$ 0,00")
   })
-  it('vendas isentas só de meses com lucro isentado no ano', () => {
-    const m = [{ ...tax('2026-01', { exemptProfitCents: 10 }), stockSalesCents: 1000 }, { ...tax('2026-02'), stockSalesCents: 5000 }, { ...tax('2025-03', { exemptProfitCents: 10 }), stockSalesCents: 7 }]
-    expect(exemptSales(m, '2026')).toBe(1000)
+  it('prejuízo usado no mês: o que entrou menos o que sobrou, por pote, nunca negativo', () => {
+    expect(prejuizoUsado(tax('2026-01', { lossInCents: 0, lossOutCents: -500 }))).toBe(0) // prejuízo novo
+    expect(prejuizoUsado(tax('2026-01', { lossInCents: -500, lossOutCents: -200 }))).toBe(300)
+    expect(prejuizoUsado(tax('2026-01', { lossInCents: -200, lossOutCents: 0 }, { lossInCents: 0, lossOutCents: -100 }))).toBe(200) // FII com prejuízo novo não desconta
   })
   it('mês vazio', () => {
     expect(isEmptyMonth({ tax: tax('2026-01'), darf: darf('2026-01') })).toBe(true)

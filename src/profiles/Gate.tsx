@@ -9,6 +9,7 @@ import { gateStep, profileLocks, unlock, unlockMessage, type PinInfo, type Unloc
 import { randomId, resolveActive, withFallback, type Profile, type ProfilesFile } from './profiles'
 import { loadProfiles, saveProfiles } from './store'
 import { errText } from '../domain/text'
+import { Button } from '@/components/ui/button'
 
 export interface Profiles {
   profile: Profile
@@ -107,10 +108,10 @@ export function Gate({ children }: { children: ReactNode }) {
   }
 
   if (state.kind === 'error') return (
-    <main className="main">
-      <h1>Yield</h1>
-      <div className="note" style={{ marginTop: 10 }}>Não foi possível abrir os perfis: {state.message}</div>
-      <button className="b" style={{ marginTop: 10 }} onClick={() => { setState({ kind: 'loading' }); setAttempt(a => a + 1) }}>Tentar de novo</button>
+    <main className="p-6">
+      <h1 className="text-kpi font-bold tracking-tight text-foreground">Yield</h1>
+      <div role="alert" className="mt-2.5 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">Não foi possível abrir os perfis: {state.message}</div>
+      <Button variant="outline" size="sm" className="mt-2.5" onClick={() => { setState({ kind: 'loading' }); setAttempt(a => a + 1) }}>Tentar de novo</Button>
     </main>
   )
   if (state.kind === 'pick') return (
@@ -125,7 +126,7 @@ export function Gate({ children }: { children: ReactNode }) {
   if (state.kind === 'pin') {
     const { file, profile } = state
     return (
-      <main className="profile-pick">
+      <main className="flex min-h-full flex-col items-center justify-center gap-5.5 p-6">
         {forgot === null ? (
           <PinPad
             heading
@@ -135,7 +136,7 @@ export function Gate({ children }: { children: ReactNode }) {
             message={pinMsg}
             onComplete={pin => enterPin(file, profile, pin)}
             onBack={file.profiles.length >= 2 ? () => lockToPicker() : undefined}
-            footer={<button type="button" className="link pin-link" onClick={() => setForgot('ask')}>Esqueci o PIN</button>}
+            footer={<Button type="button" variant="link" size="sm" data-pin-alt className="text-xs text-muted-foreground" onClick={() => setForgot('ask')}>Esqueci o PIN</Button>}
           />
         ) : (
           <ForgotPin profile={profile} onBack={() => setForgot(null)} onDelete={() => setForgot({ profiles: withFallback(file.profiles, new Date().toISOString(), randomId) })} />
@@ -152,6 +153,6 @@ export function Gate({ children }: { children: ReactNode }) {
       </main>
     )
   }
-  if (!value) return <main className="main"><div className="muted">Abrindo dados…</div></main>
+  if (!value) return <main className="p-6"><div className="text-sm text-muted-foreground">Abrindo dados…</div></main>
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

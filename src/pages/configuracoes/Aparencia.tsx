@@ -1,15 +1,14 @@
-import { setTheme, THEME_LABEL, useTheme, type ThemeMode } from '../../ui/theme'
-import { Select } from '../../ui/Select'
+import { setTheme, useTheme, type ThemeMode } from '../../ui/theme'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+
+const OPTIONS: [ThemeMode, string][] = [['dark', 'Escuro'], ['light', 'Claro'], ['system', 'Sistema']]
 
 /** Tema do app: claro, escuro ou igual ao do sistema (o mesmo do botão do menu). */
 export function Aparencia() {
   const mode = useTheme()
   return (
-    <div className="card" style={{ marginTop: 12 }}>
-      <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-        <h5 style={{ margin: 0 }}>Aparência <span className="muted">· tema do app</span></h5>
-        <Select ariaLabel="Tema" value={mode} onChange={v => setTheme(v as ThemeMode)} options={(Object.keys(THEME_LABEL) as ThemeMode[]).map(m => ({ value: m, label: THEME_LABEL[m] }))} />
-      </div>
-    </div>
+    <ToggleGroup type="single" variant="outline" size="sm" aria-label="Tema" value={mode} onValueChange={v => { if (v) setTheme(v as ThemeMode) }}>
+      {OPTIONS.map(([m, l]) => <ToggleGroupItem key={m} value={m} className="px-3 text-xs">{l}</ToggleGroupItem>)}
+    </ToggleGroup>
   )
 }

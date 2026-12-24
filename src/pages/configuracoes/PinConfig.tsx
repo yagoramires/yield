@@ -8,6 +8,7 @@ import { pinEntered, pinTitle, startPin, unlock, unlockMessage, type PinMode, ty
 import type { Profile } from '../../profiles/profiles'
 import { BackupExport } from './BackupExport'
 import { errText } from '../../domain/text'
+import { Button } from '@/components/ui/button'
 
 /** Teclado que confere o PIN atual no Rust (conta no limite de tentativas); `onOk` só depois de acertar. */
 export function CurrentPin({ profile, title = 'Digite o PIN atual', onOk, onCancel }: { profile: Profile; title?: string; onOk(pin: string): void; onCancel(): void }) {
@@ -76,34 +77,34 @@ export function PinConfig() {
 
   if (supported === null) return null
   return (
-    <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-      <b style={{ color: 'var(--strong)' }}>PIN</b>
+    <div className="border-t pt-3.5">
+      <h3 className="text-sm font-semibold text-foreground">PIN</h3>
       {!supported ? (
-        <div className="muted" style={{ marginTop: 4 }}>PIN indisponível nesta instalação: o Yield não encontrou a criptografia do banco (SQLCipher).</div>
+        <p className="mt-1 text-xs text-muted-foreground">PIN indisponível nesta instalação: o Yield não encontrou a criptografia do banco (SQLCipher).</p>
       ) : <>
-        <div className="muted" style={{ margin: '4px 0 10px' }}>
-          {hasPin ? <><Lock size={12} aria-hidden /> Ligado: os dados deste perfil só abrem com o PIN.</> : 'Desligado. Com PIN, os dados deste perfil ficam criptografados e só abrem com ele.'}
+        <p className="mt-1 mb-2.5 text-xs text-muted-foreground">
+          {hasPin ? <><Lock size={12} aria-hidden className="inline align-[-1px]" /> Ligado: os dados deste perfil só abrem com o PIN.</> : 'Desligado. Com PIN, os dados deste perfil ficam criptografados e só abrem com ele.'}
           {profiles.length > 1 && ' O PIN é pedido ao abrir o app e ao trocar para este perfil.'}
-        </div>
+        </p>
         {!step && !busy && (
-          <div className="btns">
+          <div className="flex flex-wrap gap-2">
             {hasPin
-              ? <><button className="b" onClick={() => start('change')}>Trocar PIN…</button><button className="b ghost" onClick={() => start('remove')}>Tirar PIN…</button></>
-              : <button className="b" onClick={() => start('set')}>Ligar PIN…</button>}
+              ? <><Button size="sm" variant="outline" onClick={() => start('change')}>Trocar PIN…</Button><Button size="sm" variant="ghost" onClick={() => start('remove')}>Tirar PIN…</Button></>
+              : <Button size="sm" variant="outline" onClick={() => start('set')}>Ligar PIN…</Button>}
           </div>
         )}
-        {done && <div className="info" style={{ marginTop: 10 }}>{done}</div>}
+        {done && <div className="mt-2.5 rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">{done}</div>}
         {step && (
-          <div className="pin-panel">
+          <div className="mt-2.5 rounded-lg border bg-background/50 p-3.5">
             {step.mode === 'set' && !busy && <>
-              <div className="note">Se esquecer o PIN, os dados deste perfil não têm como voltar: nem o Yield consegue abrir. A única saída é restaurar um backup.</div>
-              <div className="muted" style={{ marginTop: 8 }}>4 dígitos protegem de quem usa este computador, não de quem copia o arquivo e testa as 10 mil combinações por fora.</div>
-              {!backup && <button className="b" style={{ marginTop: 10 }} onClick={() => setBackup(true)}>Fazer backup agora</button>}
+              <div className="rounded-md border border-s-duvida/30 bg-s-duvida/10 px-3 py-2 text-sm text-s-duvida">Se esquecer o PIN, os dados deste perfil não têm como voltar: nem o Yield consegue abrir. A única saída é restaurar um backup.</div>
+              <p className="mt-2 text-xs text-muted-foreground">4 dígitos protegem de quem usa este computador, não de quem copia o arquivo e testa as 10 mil combinações por fora.</p>
+              {!backup && <Button size="sm" variant="outline" className="mt-2.5" onClick={() => setBackup(true)}>Fazer backup agora</Button>}
               {backup && !backupMsg && <BackupExport onBusy={setExporting} onDone={m => setBackupMsg(m)} onCancel={() => setBackup(false)} />}
-              {backupMsg && <div className="info" style={{ marginTop: 10 }}>{backupMsg}</div>}
+              {backupMsg && <div className="mt-2.5 rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">{backupMsg}</div>}
             </>}
-            {busy ? <div className="muted" role="status" style={{ marginTop: 12 }}>{busy}</div>
-              : !exporting && <div style={{ marginTop: 16 }}><PinPad key={`${step.stage}-${step.first}`} title={pinTitle(step)} until={until} message={msg} onComplete={entered} onBack={close} /></div>}
+            {busy ? <p className="mt-3 text-xs text-muted-foreground" role="status">{busy}</p>
+              : !exporting && <div className="mt-4"><PinPad key={`${step.stage}-${step.first}`} title={pinTitle(step)} until={until} message={msg} onComplete={entered} onBack={close} /></div>}
           </div>
         )}
       </>}

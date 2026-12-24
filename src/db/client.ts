@@ -7,7 +7,7 @@ export interface Db {
   close(): Promise<void>
 }
 
-export const SCHEMA_VERSION = 22
+export const SCHEMA_VERSION = 23
 
 // O backup em importação: o único arquivo fora do perfil aberto que o Rust deixa abrir.
 export const RESTORE_FILE = 'restore.db'

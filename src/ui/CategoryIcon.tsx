@@ -52,9 +52,9 @@ export function CategoryIcon({ category, size = 32, bare }: { category: Look | n
 /** Mesmo desenho a partir do nome e da cor (prévia no painel de edição). */
 export function IconGlyph({ name, color, size = 32, bare }: { name: string; color: string; size?: number; bare?: boolean }) {
   const Icon = ICONS[name] ?? Tag
-  if (bare) return <Icon size={size} className="ico-bare" style={ico(color)} strokeWidth={1.9} aria-hidden />
+  if (bare) return <Icon size={size} className="text-(--ico) light:text-[color-mix(in_oklab,var(--ico)_58%,#000)]" style={ico(color)} strokeWidth={1.9} aria-hidden />
   return (
-    <span className="cat-ico" style={{ width: size, height: size, ...ico(color) }} aria-hidden>
+    <span className="grid shrink-0 place-items-center rounded-full text-(--ico) bg-[color-mix(in_srgb,var(--ico)_13%,transparent)] light:text-[color-mix(in_oklab,var(--ico)_58%,#000)] light:bg-[color-mix(in_srgb,var(--ico)_18%,transparent)]" style={{ width: size, height: size, ...ico(color) }} aria-hidden>
       <Icon size={Math.round(size / 2)} strokeWidth={1.9} />
     </span>
   )

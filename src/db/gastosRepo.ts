@@ -1,8 +1,9 @@
 import type { ISODate } from '../domain/types'
 import type { Db } from './client'
-import type { Account, Category, CategoryRule, Txn } from '../domain/records'
+import type { Account, CategoryRule, Txn } from '../domain/records'
+import type { PlanCategory, PlanKind } from '../domain/categoriaPlano'
 
-export interface GastosData { accounts: Account[]; txns: Txn[]; categories: Category[]; rules: CategoryRule[]; overrides: Record<string, string> /* fingerprint → categoryId */; dismissed: string[] /* merchantKey */; pluggyItems: { itemId: string; label: string }[]; ownerNames: string[] /* variações do nome do titular, para Pix entre contas suas */; companyNames: string[] /* nome ou CNPJ da empresa do titular: o que ela paga é Receita */; ruleSuggestionsDismissed: string[] /* padrões que o usuário não quer virar regra */; canceledSubs: Record<string, ISODate> /* merchantKey → dia em que a pessoa marcou "cancelei" */ }
+export interface GastosData { accounts: Account[]; txns: Txn[]; categories: PlanCategory[]; rules: CategoryRule[]; overrides: Record<string, string> /* fingerprint → categoryId */; dismissed: string[] /* merchantKey */; pluggyItems: { itemId: string; label: string }[]; ownerNames: string[] /* variações do nome do titular, para Pix entre contas suas */; companyNames: string[] /* nome ou CNPJ da empresa do titular: o que ela paga é Receita */; ruleSuggestionsDismissed: string[] /* padrões que o usuário não quer virar regra */; canceledSubs: Record<string, ISODate> /* merchantKey → dia em que a pessoa marcou "cancelei" */; confirmedSubs?: string[] /* merchantKey que a pessoa disse "é assinatura" */ }
 
 type TxnInput = Omit<Txn, 'id' | 'accountId'>
 
@@ -10,12 +11,25 @@ const TXN_COLS = `id, account_id AS accountId, date, description, amount_cents A
   operation_type AS operationType, fingerprint, source_key AS sourceKey, pluggy_category AS pluggyCategory`
 
 const SUGGESTIONS_KEY = 'categorias.sugestoesRecusadas'
+// shortcut: a sub fica num JSON (filha → pai) no meta, sem migração; vira coluna parent_id quando houver migração para isso
+const PARENTS_KEY = 'categorias.pai'
+const CONFIRMED_KEY = 'assinaturas.confirmadas'
+const CAT_COLS = 'id, name, counts_as_spending AS countsAsSpending, builtin, icon, color'
+
+const readMeta = async <T>(db: Db, key: string, empty: T): Promise<T> => {
+  const [row] = await db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [key])
+  return row ? JSON.parse(row.value) as T : empty
+}
+const writeMeta = (db: Db, key: string, value: unknown) =>
+  db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)])
 
 export async function loadGastos(db: Db): Promise<GastosData> {
-  const [accounts, txns, categories, rules, overrides, dismissed, pluggyItems, owner, company, refused, canceled] = await Promise.all([
+  const [accounts, txns, categories, rules, overrides, dismissed, pluggyItems, owner, company, refused, canceled, parents, confirmed] = await Promise.all([
     db.select<Account>('SELECT id, source, external_id AS externalId, institution, name, kind, number, item_id AS itemId, last_sync_at AS lastSyncAt, balance_cents AS balanceCents, balance_at AS balanceAt FROM accounts ORDER BY institution, name'),
     db.select<Txn>(`SELECT ${TXN_COLS} FROM transactions ORDER BY date, id`),
-    db.select<Category>('SELECT id, name, counts_as_spending AS countsAsSpending, builtin, icon, color FROM categories ORDER BY builtin DESC, rowid'),
+    db.select<PlanCategory>(`SELECT ${CAT_COLS}, plan_kind AS planKind FROM categories ORDER BY builtin DESC, rowid`)
+      // shortcut: sem a coluna plan_kind (migração 023 ainda não aplicada) carrega sem ela; tirar quando a 023 estiver em todo banco
+      .catch(() => db.select<PlanCategory>(`SELECT ${CAT_COLS} FROM categories ORDER BY builtin DESC, rowid`)),
     db.select<CategoryRule>('SELECT id, pattern, category_id AS categoryId FROM category_rules ORDER BY pattern'),
     db.select<{ fingerprint: string; categoryId: string }>('SELECT fingerprint, category_id AS categoryId FROM category_overrides'),
     db.select<{ merchantKey: string }>('SELECT merchant_key AS merchantKey FROM subscription_dismissals ORDER BY merchant_key'),
@@ -24,11 +38,14 @@ export async function loadGastos(db: Db): Promise<GastosData> {
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'gastos.empresa'"),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [SUGGESTIONS_KEY]),
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'assinaturas.canceladas'"),
+    readMeta<Record<string, string>>(db, PARENTS_KEY, {}),
+    readMeta<string[]>(db, CONFIRMED_KEY, []),
   ])
+  const ids = new Set(categories.map(c => c.id))
   return {
     accounts,
     txns: txns.map(t => ({ ...t, pending: !!t.pending })),
-    categories: categories.map(c => ({ ...c, countsAsSpending: !!c.countsAsSpending, builtin: !!c.builtin })),
+    categories: categories.map(c => ({ ...c, countsAsSpending: !!c.countsAsSpending, builtin: !!c.builtin, planKind: c.planKind ?? null, parentId: ids.has(parents[c.id]) ? parents[c.id] : null })),
     rules,
     overrides: Object.fromEntries(overrides.map(o => [o.fingerprint, o.categoryId])),
     dismissed: dismissed.map(d => d.merchantKey),
@@ -37,6 +54,7 @@ export async function loadGastos(db: Db): Promise<GastosData> {
     companyNames: company[0] ? JSON.parse(company[0].value) as string[] : [],
     ruleSuggestionsDismissed: refused[0] ? JSON.parse(refused[0].value) as string[] : [],
     canceledSubs: canceled[0] ? JSON.parse(canceled[0].value) as Record<string, ISODate> : {},
+    confirmedSubs: confirmed,
   }
 }
 
@@ -131,6 +149,28 @@ export async function deleteCategory(db: Db, id: string, moveTo: string | null):
   }
   await db.execute("DELETE FROM budget_goals WHERE key = 'cat:' || ?", [id])
   await db.execute('DELETE FROM categories WHERE id = ?', [id])
+  // as subs dela viram categorias de cima
+  const parents = await readMeta<Record<string, string>>(db, PARENTS_KEY, {})
+  await writeMeta(db, PARENTS_KEY, Object.fromEntries(Object.entries(parents).filter(([child, parent]) => child !== id && parent !== id)))
+}
+
+/** Grava como a categoria entra no plano do mês; `null` volta ao automático. Supõe a coluna plan_kind (migração 023). */
+export async function setCategoryPlanKind(db: Db, id: string, kind: PlanKind | null): Promise<void> {
+  await db.execute('UPDATE categories SET plan_kind = ? WHERE id = ?', [kind, id])
+}
+
+/** Põe a categoria dentro de outra (vira sub) ou, com `null`, de volta ao primeiro nível. Só um nível: o pai não pode ser sub. */
+export async function setCategoryParent(db: Db, id: string, parentId: string | null): Promise<void> {
+  const parents = await readMeta<Record<string, string>>(db, PARENTS_KEY, {})
+  if (parentId && (parentId === id || parents[parentId] || Object.values(parents).includes(id))) throw new Error('Subcategoria fica só um nível abaixo de uma categoria')
+  const next = { ...parents }
+  if (parentId) next[id] = parentId; else delete next[id]
+  await writeMeta(db, PARENTS_KEY, next)
+}
+
+export async function confirmSubscription(db: Db, merchantKey: string): Promise<void> {
+  const list = await readMeta<string[]>(db, CONFIRMED_KEY, [])
+  if (!list.includes(merchantKey)) await writeMeta(db, CONFIRMED_KEY, [...list, merchantKey])
 }
 
 

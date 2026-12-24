@@ -1,4 +1,4 @@
-// Paleta dos itens do app em torno do verde (#c6ff3d); fundos e cinzas ficam os neutros do tema (theme.css).
+// Paleta dos itens do app em torno do verde (#c6ff3d); fundos e cinzas ficam os neutros do tema (index.css).
 
 /**
  * Cores de série e de classe (gráficos, barras, fatias): 8 matizes em ordem fixa, validados no escuro com a skill de dataviz

@@ -3,6 +3,8 @@ import { save } from '@tauri-apps/plugin-dialog'
 import { useState } from 'react'
 import { backupPasswordError } from './build'
 import { errText } from '../../domain/text'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 
 const today = () => {
   const d = new Date()
@@ -31,18 +33,18 @@ export function BackupExport({ onDone, onCancel, onBusy }: { onDone(message: str
   }
 
   return (
-    <div className="info" style={{ marginTop: 10 }}>
-      Escolha uma senha para o backup. <b>Sem ela não dá para abrir o arquivo</b>: nem o Yield consegue recuperar.
-      <div className="row" style={{ marginTop: 8 }}>
-        <input className="in" type="password" autoComplete="new-password" placeholder="senha" aria-label="Senha do backup" value={pw.password} onChange={e => setPw({ ...pw, password: e.target.value })} />
-        <input className="in" type="password" autoComplete="new-password" placeholder="repita a senha" aria-label="Repita a senha" value={pw.confirm} onChange={e => setPw({ ...pw, confirm: e.target.value })}
+    <div className="mt-2.5 rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
+      Escolha uma senha para o backup. <b className="text-foreground">Sem ela não dá para abrir o arquivo</b>: nem o Yield consegue recuperar.
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Input className="h-8 w-48" type="password" autoComplete="new-password" placeholder="senha" aria-label="Senha do backup" value={pw.password} onChange={e => setPw({ ...pw, password: e.target.value })} />
+        <Input className="h-8 w-48" type="password" autoComplete="new-password" placeholder="repita a senha" aria-label="Repita a senha" value={pw.confirm} onChange={e => setPw({ ...pw, confirm: e.target.value })}
           onKeyDown={e => { if (e.key === 'Enter') void exportar() }} />
       </div>
-      <div className="btns" style={{ marginTop: 8 }}>
-        <button className="b" disabled={busy} onClick={onCancel}>Cancelar</button>
-        <button className="b pri" disabled={busy} onClick={() => void exportar()}>{busy ? 'Salvando…' : 'Escolher onde salvar…'}</button>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={busy} onClick={onCancel}>Cancelar</Button>
+        <Button size="sm" disabled={busy} onClick={() => void exportar()}>{busy ? 'Salvando…' : 'Escolher onde salvar…'}</Button>
       </div>
-      {error && <div className="note" style={{ marginTop: 10 }}>{error}</div>}
+      {error && <div role="alert" className="mt-2.5 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
     </div>
   )
 }
