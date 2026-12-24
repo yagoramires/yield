@@ -10,6 +10,7 @@ import { EVENT_LABEL, EventForm } from './notas/EventForm'
 import { NoteForm } from './notas/NoteForm'
 import { PdfImport } from './notas/PdfImport'
 import { brDate, errText } from '../domain/text'
+import { useViewMode } from '../ui/mode'
 import { cn } from '@/lib/utils'
 import { PageHeader } from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -49,7 +50,9 @@ function Row({ date, title, detail, children }: { date?: string; title: ReactNod
 
 export function Notas() {
   const { data, api, reload } = useData()
-  const [filtro, setFiltro] = useState<Filtro>('tudo')
+  const simples = useViewMode() === 'simples'
+  const [picked, setFiltro] = useState<Filtro>('tudo')
+  const filtro: Filtro = simples ? 'tudo' : picked // no simples o filtro some
   const [panel, setPanel] = useState<Panel>(null)
   const [confirm, setConfirm] = useState<{ label: string; onDelete: () => Promise<void> } | null>(null)
   const [costFor, setCostFor] = useState<{ id: string; text: string } | null>(null)
@@ -129,9 +132,9 @@ export function Notas() {
                 <Button size="sm" variant="secondary" onClick={() => fileInput.current?.click()}>Escolher arquivo</Button>
                 <Input ref={fileInput} type="file" accept="application/pdf" multiple className="hidden" aria-label="Notas em PDF" onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; importPdf(fs) }} />
                 <span className="text-xs text-muted-foreground">Sem PDF?{' '}
-                  <Button variant="link" size="xs" className="h-auto px-0" onClick={() => open('manual')}>Nota à mão</Button> ·{' '}
+                  <Button variant="link" size="xs" className="h-auto px-0" onClick={() => open('manual')}>Nota à mão</Button>{!simples && <> ·{' '}
                   <Button variant="link" size="xs" className="h-auto px-0" onClick={() => open('sem_nota')}>Operação sem nota</Button> ·{' '}
-                  <Button variant="link" size="xs" className="h-auto px-0" onClick={() => setPanel({ t: 'evento' })}>Evento</Button>
+                  <Button variant="link" size="xs" className="h-auto px-0" onClick={() => setPanel({ t: 'evento' })}>Evento</Button></>}
                 </span>
               </div>
             </CardContent>
@@ -163,9 +166,9 @@ export function Notas() {
         <Card className="h-full min-w-0">
           <CardHeader className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-sm">Linha do tempo</CardTitle>
-            <ToggleGroup type="multiple" variant="outline" size="sm" aria-label="Filtrar a linha do tempo" value={[filtro]} onValueChange={v => { const n = v.find(k => k !== filtro); if (n) setFiltro(n as Filtro) }}>
+            {!simples && <ToggleGroup type="multiple" variant="outline" size="sm" aria-label="Filtrar a linha do tempo" value={[filtro]} onValueChange={v => { const n = v.find(k => k !== filtro); if (n) setFiltro(n as Filtro) }}>
               {FILTROS.map(([k, label]) => <ToggleGroupItem key={k} value={k} className="text-xs">{label}</ToggleGroupItem>)}
-            </ToggleGroup>
+            </ToggleGroup>}
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             {months.length === 0 ? <p className="text-sm text-muted-foreground">{filtro === 'tudo' ? 'Nenhuma nota ainda. Solte o PDF da nota, lance uma nota à mão ou importe a Negociação da B3 em Configurações.' : 'Nada neste filtro.'}</p> : (

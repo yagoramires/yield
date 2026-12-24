@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Info } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { DARF_CODE, type DarfStatus } from '../domain/darf'
 import { formatBRL, formatCents, editCents } from '../domain/money'
@@ -18,6 +18,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { KpiCard } from '@/components/KpiCard'
 import { Money } from '@/components/Money'
 import { PageHeader } from '@/components/PageHeader'
+import { useViewMode } from '../ui/mode'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 const SICALC = 'https://sicalc.receita.economia.gov.br/sicalc/principal'
 const MON = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
@@ -83,8 +86,10 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
   const dtMonths = dayTradeMonths(replay.warnings)
   const confirmTitle = confirm === 'opening' ? 'Remover o prejuízo informado?' : confirm?.startsWith('o-') ? 'Desfazer este pagamento?' : confirm ? `Desfazer o pagamento de ${monLabel(confirm)}?` : ''
   const confirmAction = () => { if (confirm === 'opening') void saveOpening(null); else if (confirm) void undo(confirm.replace(/^o-/, '')) }
+
   const counts = openCounts(darfs.rows)
   const plural = (n: number) => `${n} ${n === 1 ? 'mês' : 'meses'}`
+  const simples = useViewMode() === 'simples'
 
   const startPay = (r: ImpostoRow) => {
     // Complementar substitui o pagamento do mês: o principal sugerido é o DARF inteiro.
@@ -114,9 +119,21 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       {!embedded && <PageHeader title="Imposto" className="mb-0" />}
-      <div className={WARN}>Cobre só renda variável na B3 (ações, FIIs, ETFs e BDRs). Cripto e dólar não entram. Day trade não é apurado.</div>
+      {!simples && <div className={WARN}>Cobre só renda variável na B3 (ações, FIIs, ETFs e BDRs). Cripto e dólar não entram. Day trade não é apurado.</div>}
+      <div className="flex items-center justify-end gap-1">
+        {simples && <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="O que entra no cálculo"><Info aria-hidden /></Button></TooltipTrigger>
+            <TooltipContent className="max-w-72 text-xs">
+              Cobre só renda variável na B3 (ações, FIIs, ETFs e BDRs). Cripto e dólar não entram. Day trade não é apurado. DARF código {DARF_CODE}.
+              Marcar como pago pede a data e o principal pago (multa e juros à parte); complementar substitui o pagamento do mês.
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>}
+        <Button size="sm" variant="ghost" onClick={startOpening}>Prejuízo de antes da B3{data.openingLoss ? ' · informado' : ''}</Button>
+      </div>
       {error && <div role="alert" className={NOTE}>{error}</div>}
-      {darfs.openCents + darfs.openIncompleteCents > 0 && (
+      {!simples && darfs.openCents + darfs.openIncompleteCents > 0 && (
         <div className={NOTE}>DARF em aberto: {formatBRL(darfs.openCents)} em {plural(counts.complete)}{counts.incomplete > 0 && <> · mais {formatBRL(darfs.openIncompleteCents)} em {plural(counts.incomplete)} com notas faltando (o valor pode estar errado)</>}. Código {DARF_CODE}.</div>
       )}
       {darfs.orphanPayments.map(p => (
@@ -135,7 +152,7 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
                 <CardTitle className="font-mono text-sm tabular-nums">{group.year}</CardTitle>
                 <Button variant="ghost" size="icon-sm" aria-label="Próximo ano" disabled={yearIdx <= 0} onClick={() => { setYearSel(allGroups[yearIdx - 1].year); setMes(null) }}><ChevronRight aria-hidden /></Button>
               </div>
-              <span className="truncate font-mono text-xs tabular-nums text-muted-foreground">pago {formatBRL(paidYear)} · a pagar {formatBRL(dueYear)}</span>
+              <span className="truncate font-mono text-xs tabular-nums text-muted-foreground">pago {formatBRL(paidYear)} · a pagar {formatBRL(dueYear)}{(() => { const ir = irrfToDeclare(tax).find(x => x.year === group.year); return ir ? ` · IRRF a declarar ${formatBRL(ir.cents)}` : '' })()}</span>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="grid auto-rows-fr grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-12">
@@ -238,41 +255,32 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
         </>
       )}
 
-      {irrfToDeclare(tax).length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-foreground">IRRF a informar na declaração</h2>
-          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">{irrfToDeclare(tax).map(x => <span key={x.year}>{x.year} <Money cents={x.cents} className="font-semibold text-foreground" /></span>)}</div>
-        </section>
-      )}
-      <Card>
-        <CardHeader className="flex items-center justify-between gap-2">
-          <CardTitle className="text-sm">Prejuízo de antes do relatório da B3</CardTitle>
-          {!opening && <Button size="sm" variant="ghost" onClick={startOpening}>{data.openingLoss ? 'editar' : 'Informar'}</Button>}
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">
-            {data.openingLoss
-              ? <>Em {monLabel(data.openingLoss.month)}: comum {data.openingLoss.comumCents === null ? 'o calculado' : formatBRL(data.openingLoss.comumCents)} · FII {data.openingLoss.fiiCents === null ? 'o calculado' : formatBRL(data.openingLoss.fiiCents)}. Entra como prejuízo a compensar nesse mês e vai sendo usado pelos lucros seguintes.</>
-              : <>A Negociação da B3 só cobre os últimos anos. Se você já tinha prejuízo a compensar antes disso, informe o saldo uma vez (da última declaração, ficha Renda Variável, ou da sua planilha) e o mês a partir do qual ele vale.</>}
-          </p>
+      {!simples && <div className={INFO}>Marcar como pago pede a data e o valor pago (principal; multa e juros à parte, se pagou atrasado). Complementar substitui o pagamento do mês: informe o principal total pago.</div>}
+      <Dialog open={opening !== null} onOpenChange={o => { if (!o) setOpening(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Prejuízo de antes do relatório da B3</DialogTitle>
+            <DialogDescription>
+              {data.openingLoss
+                ? <>Em {monLabel(data.openingLoss.month)}: comum {data.openingLoss.comumCents === null ? 'o calculado' : formatBRL(data.openingLoss.comumCents)} · FII {data.openingLoss.fiiCents === null ? 'o calculado' : formatBRL(data.openingLoss.fiiCents)}. Entra como prejuízo a compensar nesse mês.</>
+                : <>A Negociação da B3 só cobre os últimos anos. Se você já tinha prejuízo a compensar, informe o saldo uma vez (da última declaração ou da sua planilha) e o mês em que ele vale.</>}
+            </DialogDescription>
+          </DialogHeader>
           {opening && (
-            <>
-              <div className="flex flex-wrap items-end gap-3">
-                <Label className={FIELD}>Mês (mm/aaaa)<Input className="h-8 w-24" placeholder="01/2019" value={opening.month} onChange={e => setOpening({ ...opening, month: e.target.value })} /></Label>
-                <Label className={FIELD}>Comum: ações, ETFs, BDRs (R$)<Input className="h-8 w-32" inputMode="decimal" value={opening.comum} onChange={e => setOpening({ ...opening, comum: e.target.value })} /></Label>
-                <Label className={FIELD}>FII (R$)<Input className="h-8 w-32" inputMode="decimal" value={opening.fii} onChange={e => setOpening({ ...opening, fii: e.target.value })} onKeyDown={e => e.key === 'Enter' && void saveOpening(opening)} /></Label>
-              </div>
-              <p className="text-xs text-muted-foreground">O valor substitui o prejuízo que o yield calculou até esse mês. Comum e FII são compensados separados, como na Receita.</p>
-              {openingError && <div role="alert" className={NOTE}>{openingError}</div>}
-              <div className="flex flex-wrap gap-2">
-                {data.openingLoss && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setConfirm('opening')}>Remover</Button>}
-                <Button size="sm" variant="outline" onClick={() => setOpening(null)}>Cancelar</Button><Button size="sm" onClick={() => void saveOpening(opening)}>Salvar</Button>
-              </div>
-            </>
+            <div className="grid grid-cols-3 gap-3">
+              <Label className={FIELD}>Mês (mm/aaaa)<Input placeholder="01/2019" value={opening.month} onChange={e => setOpening({ ...opening, month: e.target.value })} /></Label>
+              <Label className={FIELD} title="ações, ETFs e BDRs">Comum (R$)<Input inputMode="decimal" value={opening.comum} onChange={e => setOpening({ ...opening, comum: e.target.value })} /></Label>
+              <Label className={FIELD}>FII (R$)<Input inputMode="decimal" value={opening.fii} onChange={e => setOpening({ ...opening, fii: e.target.value })} onKeyDown={e => e.key === 'Enter' && void saveOpening(opening)} /></Label>
+            </div>
           )}
-        </CardContent>
-      </Card>
-      <div className={INFO}>Marcar como pago pede a data e o valor pago (principal; multa e juros à parte, se pagou atrasado). Complementar substitui o pagamento do mês: informe o principal total pago.</div>
+          {openingError && <div role="alert" className={NOTE}>{openingError}</div>}
+          <DialogFooter>
+            {data.openingLoss && <Button variant="ghost" className="mr-auto text-destructive" onClick={() => setConfirm('opening')}>Remover</Button>}
+            <Button variant="outline" onClick={() => setOpening(null)}>Cancelar</Button>
+            <Button onClick={() => void saveOpening(opening)}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={confirm !== null} onOpenChange={o => { if (!o) setConfirm(null) }}>
         <AlertDialogContent>

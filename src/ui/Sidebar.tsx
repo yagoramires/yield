@@ -3,7 +3,7 @@ import { EyeToggle } from './HideValues'
 import { ThemeToggle } from './theme'
 import { useModules } from './prefs'
 import { SyncStatus } from './SyncStatus'
-import { ModeToggle, useViewMode } from './mode'
+import { ModeToggle } from './mode'
 import { visibleRoutes, type Route } from './routes'
 import { useActingOwner } from '../cloud/actingOwner'
 import { Button } from '@/components/ui/button'
@@ -21,11 +21,10 @@ export function Logo({ mini = false }: { mini?: boolean }) {
 export function Sidebar({ route, onNavigate }: { route: Route; onNavigate: (r: Route) => void }) {
   const { enabled } = useModules()
   const { isGestor } = useActingOwner()
-  const mode = useViewMode()
   const { state, isMobile, toggleSidebar, setOpenMobile } = useSidebar()
   const mini = state === 'collapsed' && !isMobile // o menu aberto no celular é sempre o completo
   const go = (r: Route) => { setOpenMobile(false); onNavigate(r) }
-  const groups = visibleRoutes(mode ?? 'simples', isGestor === true).map(g => ({ ...g, items: g.items.filter(i => enabled(i.module)) })).filter(g => g.items.length)
+  const groups = visibleRoutes(isGestor === true).map(g => ({ ...g, items: g.items.filter(i => enabled(i.module)) })).filter(g => g.items.length)
   const collapse = !isMobile && (
     <Button variant="ghost" size="icon-sm" aria-label={mini ? 'Expandir menu' : 'Recolher menu'} title={mini ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
       {mini ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}

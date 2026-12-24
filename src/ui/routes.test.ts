@@ -1,4 +1,4 @@
-import { gestorOnly, labelsOf, moduleOf, ROUTES, SIMPLE_ROUTES, routeAfterLoad, visibleRoutes } from './routes'
+import { gestorOnly, labelsOf, moduleOf, ROUTES, routeAfterLoad, visibleRoutes } from './routes'
 
 const routesOf = (g: ReturnType<typeof visibleRoutes>) => g.flatMap(p => p.items.map(i => i.route))
 
@@ -23,24 +23,23 @@ it('Pessoas é só do gestor', () => {
   expect([gestorOnly('pessoas'), gestorOnly('configuracoes'), gestorOnly('orcamento')]).toEqual([true, false, false])
 })
 
-test('modo simples mostra só os 5 itens (Orçamento com esse nome); avançado tem o Orçamento como Início; gestor vê Pessoas nos dois', () => {
-  expect(routesOf(visibleRoutes('simples', false)).sort()).toEqual([...SIMPLE_ROUTES].sort())
-  expect(SIMPLE_ROUTES).toEqual(['inicio', 'lancamentos', 'orcamento', 'assinaturas', 'configuracoes'])
-  expect(visibleRoutes('simples', false)[0].items.map(i => i.label)).toEqual(['Início', 'Orçamento'])
-  expect(routesOf(visibleRoutes('avancado', false))[0]).toBe('orcamento')
-  expect(routesOf(visibleRoutes('avancado', false))).not.toContain('inicio')
-  expect(routesOf(visibleRoutes('avancado', false))).not.toContain('pessoas')
-  expect(routesOf(visibleRoutes('simples', true))).toContain('pessoas')
-  expect(routesOf(visibleRoutes('avancado', true))).toContain('pessoas')
+test('o menu é o mesmo nos dois modos, com o Orçamento como Início; Pessoas só para gestor', () => {
+  expect(visibleRoutes(false)[0].items.map(i => i.label)).toEqual(['Início'])
+  expect(routesOf(visibleRoutes(false))[0]).toBe('orcamento')
+  expect(routesOf(visibleRoutes(false))).not.toContain('inicio')
+  expect(routesOf(visibleRoutes(false))).not.toContain('pessoas')
+  expect(routesOf(visibleRoutes(true))).toContain('pessoas')
+  expect(routesOf(visibleRoutes(true))).toContain('pessoas')
 })
 
 test('redirecionamento só depois de saber modo e gestor', () => {
   const on = () => true
   expect(routeAfterLoad('bens', null, true, on)).toBeNull()
   expect(routeAfterLoad('bens', 'avancado', false, on)).toBeNull()
-  expect(routeAfterLoad('bens', 'simples', false, on)).toBe('inicio')
+  expect(routeAfterLoad('bens', 'simples', false, on)).toBeNull()
   expect(routeAfterLoad('inicio', null, false, on)).toBeNull()
   expect(routeAfterLoad('inicio', 'avancado', false, on)).toBe('orcamento')
+  expect(routeAfterLoad('inicio', 'simples', false, on)).toBe('orcamento')
   expect(routeAfterLoad('pessoas', 'avancado', null, on)).toBeNull()
   expect(routeAfterLoad('pessoas', 'simples', null, on)).toBeNull()
   expect(routeAfterLoad('pessoas', 'avancado', false, on)).toBe('orcamento')

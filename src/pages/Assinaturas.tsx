@@ -17,6 +17,7 @@ import { nextCharges, totalsOfSubscriptions } from './categorias/build'
 import { shortAccountLabel, txnName } from './lancamentos/build'
 import { useCats } from './lancamentos/cats'
 import { errText, plural } from '../domain/text'
+import { useViewMode } from '../ui/mode'
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 const dayMonth = (iso: string) => `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`
@@ -27,6 +28,7 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
   const { api, reload, gastos } = useData()
   const { data, categorize: cat, subscriptions: subs, setFilter, setMonth } = gastos
   const { byId, label } = useCats()
+  const simples = useViewMode() === 'simples'
   const [removing, setRemoving] = useState<Subscription | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -80,7 +82,7 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
             {' · '}{s.active ? (s.nextDate < today ? `atrasada (${dayMonth(s.nextDate)})` : `próxima ${dayMonth(s.nextDate)}`) : s.canceledAt ? `cancelada em ${dayMonth(s.canceledAt)}` : `última em ${dayMonth(s.lastDate)}`}
           </div>
         </div>
-        {share !== null && <div className="flex flex-col gap-1.5"><Progress value={share} className="h-1.5" aria-label={`${share}% do total`} /><span className="text-xs text-muted-foreground">{share}% do que você gasta com assinaturas</span></div>}
+        {!simples && share !== null && <div className="flex flex-col gap-1.5"><Progress value={share} className="h-1.5" aria-label={`${share}% do total`} /><span className="text-xs text-muted-foreground">{share}% do que você gasta com assinaturas</span></div>}
         {s.active && (
           <div className="mt-auto border-t pt-3 text-xs">
             {s.previousAmountCents !== null
@@ -101,10 +103,10 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
         <Card className="p-5 text-sm text-muted-foreground">Nenhuma cobrança repetida encontrada ainda. Elas aparecem depois de 3 meses de lançamentos.</Card>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
+          <div className={cn('grid auto-rows-fr grid-cols-2 items-stretch gap-4', !simples && 'lg:grid-cols-3')}>
             <KpiCard label="Por mês" value={<Money cents={t.monthlyCents} className="max-sm:text-lg" />} sub="anuais divididas por 12" />
-            <KpiCard label="Por ano" value={<Money cents={t.yearlyCents} className="max-sm:text-lg" />} sub={plural(t.active, 'assinatura', 'assinaturas')} />
-            <KpiCard className="col-span-2 lg:col-span-1" label="Próxima cobrança" value={next ? dayMonth(next.nextDate) : '—'} sub={next ? `${nameOf(next)} · ${formatBRL(next.amountCents)}` : 'nenhuma ativa'} />
+            {!simples && <KpiCard label="Por ano" value={<Money cents={t.yearlyCents} className="max-sm:text-lg" />} sub={plural(t.active, 'assinatura', 'assinaturas')} />}
+            <KpiCard className={simples ? undefined : 'col-span-2 lg:col-span-1'} label="Próxima cobrança" value={next ? dayMonth(next.nextDate) : '—'} sub={next ? `${nameOf(next)} · ${formatBRL(next.amountCents)}` : 'nenhuma ativa'} />
           </div>
 
           {fresh && (
@@ -122,7 +124,7 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
           )}
 
           {active.length > 0 && <div className="grid items-stretch gap-4 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">{active.map(card)}</div>}
-          {stopped.length > 0 && <>
+          {!simples && stopped.length > 0 && <>
             <h2 className="mt-2 text-sm font-semibold">Canceladas e paradas · {stopped.length} <span className="font-normal text-muted-foreground">marcadas "cancelei" ou sem cobrança há mais de 45 dias (mensais) ou 400 dias (anuais)</span></h2>
             <div className="grid items-stretch gap-4 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">{stopped.map(card)}</div>
           </>}

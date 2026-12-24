@@ -39,7 +39,7 @@ export interface Passo { id: string; ficha: string; titulo: string; sub: string;
  * "Copiar pro programa": os itens na ordem das fichas, um campo por vez. Copiar marca o campo e passa ao próximo;
  * o último campo passa ao próximo item. Campo vazio (sem CNPJ) não se copia: "Próximo" pula.
  */
-export function CopiarPrograma({ passos, onVoltar }: { passos: Passo[]; onVoltar: () => void }) {
+export function CopiarPrograma({ passos, onVoltar }: { passos: Passo[]; onVoltar?: () => void }) {
   const [pos, setPos] = useState({ i: 0, c: 0 })
   const [copiados, setCopiados] = useState<Set<string>>(new Set())
   const fichas = [...new Set(passos.map(p => p.ficha))]
@@ -56,7 +56,7 @@ export function CopiarPrograma({ passos, onVoltar }: { passos: Passo[]; onVoltar
   const daFicha = (f: string) => passos.filter(p => p.ficha === f)
 
   if (!item) return (
-    <Card><CardContent className="flex flex-wrap items-center justify-between gap-3"><span className="text-sm text-muted-foreground">Nada para copiar neste ano.</span><Button variant="ghost" size="sm" onClick={onVoltar}><ChevronLeft aria-hidden />Voltar</Button></CardContent></Card>
+    <Card><CardContent className="flex flex-wrap items-center justify-between gap-3"><span className="text-sm text-muted-foreground">Nada para copiar neste ano.</span>{onVoltar && <Button variant="ghost" size="sm" onClick={onVoltar}><ChevronLeft aria-hidden />Voltar</Button>}</CardContent></Card>
   )
   const naFicha = daFicha(item.ficha)
   return (
@@ -158,7 +158,7 @@ export function CopiarPrograma({ passos, onVoltar }: { passos: Passo[]; onVoltar
               })}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-              <Button variant="ghost" size="sm" onClick={onVoltar}><ChevronLeft aria-hidden />Voltar</Button>
+              <Button variant="ghost" size="sm" disabled={!onVoltar && pos.i === 0} onClick={() => (onVoltar ? onVoltar() : setPos({ i: pos.i - 1, c: 0 }))}><ChevronLeft aria-hidden />Voltar</Button>
               <Button variant="outline" size="sm" onClick={() => avancar(pos.c)}>Próximo</Button>
             </div>
           </CardContent>

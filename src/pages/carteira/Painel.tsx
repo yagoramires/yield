@@ -14,6 +14,7 @@ import type { Cents } from '../../domain/types'
 import { brDate, errText, monthName } from '../../domain/text'
 import { todayISO, useData } from '../../state/DataProvider'
 import { useHideValues } from '../../ui/HideValues'
+import { useViewMode } from '../../ui/mode'
 import { parseMoney } from '../notas/build'
 import type { SectionId } from '../configuracoes/secoes'
 import { Linhas } from '../resumoInvestimentos/Linhas'
@@ -86,6 +87,7 @@ export function BinanceInfo({ onOpenSettings }: { onOpenSettings(at?: SectionId)
 /** Painel de uma classe (ao clicar no título do grupo): total, resultado, avisos da classe e, na bolsa, os segmentos com meta. */
 export function ClassPanel({ c, dupCount, dupFrom, onOpenSettings }: { c: ClassSummary; dupCount: number; dupFrom: string | null; onOpenSettings(at?: SectionId): void }) {
   const { data, derived } = useData()
+  const simples = useViewMode() === 'simples'
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -101,7 +103,7 @@ export function ClassPanel({ c, dupCount, dupFrom, onOpenSettings }: { c: ClassS
       {c.key === 'exterior' && data.manualAssets.some(a => a.currency === 'USD' && a.costCents !== null) && <p className="text-xs text-muted-foreground">O rendimento do exterior é em dólar; no patrimônio e no resultado em reais, o aportado em US$ é convertido pelo dólar de hoje (sem a variação do câmbio).</p>}
       {c.key === 'renda_fixa' && !derived.portfolio.rf.length && <p className="text-xs text-muted-foreground">Nenhum título da B3 ainda. Importe a Posição e a Movimentação da Área do Investidor em <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onOpenSettings('importar')}>Configurações › Importar arquivos</Button>.</p>}
       {c.key === 'cripto' && <BinanceInfo onOpenSettings={onOpenSettings} />}
-      {BOLSA.includes(c.key) && <Segmentos cls={c.key} />}
+      {!simples && BOLSA.includes(c.key) && <Segmentos cls={c.key} />}
     </div>
   )
 }
@@ -112,6 +114,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
 }) {
   const { data, api, reload } = useData()
   const { brl } = useHideValues()
+  const simples = useViewMode() === 'simples'
   const [dialog, setDialog] = useState<'price' | 'cost' | null>(null)
   const [confirm, setConfirm] = useState<'asset' | 'price' | null>(null)
   const [seg, setSeg] = useState<string | null>(null)
@@ -160,6 +163,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
   const div = item.kind === 'bolsa' ? data.quoteDividends.find(d => d.symbol === symbol) : undefined
   const yearAgo = `${Number(todayISO().slice(0, 4)) - 1}${todayISO().slice(4)}`
   const prov12 = item.kind === 'bolsa' ? data.dividends.filter(d => d.ticker === item.row.ticker && d.payDate > yearAgo).reduce((s, d) => s + d.amountCents, 0) : 0
+  const provTotal = item.kind === 'bolsa' ? data.dividends.filter(d => d.ticker === item.row.ticker).reduce((s, d) => s + d.amountCents, 0) : 0
 
   return (
     <div className="flex flex-col gap-3">
@@ -212,8 +216,9 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
           <Row label="Proventos em 12 meses" hint={div ? `último ${perShare(div.lastAmount)} por cota · ${brDate(div.lastDate).slice(0, 5)}` : undefined}>
             {prov12 ? <Money cents={prov12} sign="+" tone="pos" /> : '—'}
           </Row>
-          {div && item.row.priceCents ? <Row label="Dividend yield 12m">{`${((div.sum12m * 100 / item.row.priceCents) * 100).toFixed(1).replace('.', ',')}%`}</Row> : null}
-          {BOLSA.includes(item.row.assetType as ClassKey) && (
+          {provTotal > prov12 && <Row label="Proventos desde o início"><Money cents={provTotal} sign="+" tone="pos" /></Row>}
+          {!simples && div && item.row.priceCents ? <Row label="Dividend yield 12m">{`${((div.sum12m * 100 / item.row.priceCents) * 100).toFixed(1).replace('.', ',')}%`}</Row> : null}
+          {!simples && BOLSA.includes(item.row.assetType as ClassKey) && (
             <Row label="Segmento" hint={segment?.source === 'manual' ? 'digitado à mão' : undefined}>
               {seg !== null ? (
                 <form className="flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); void saveSeg() }}>
@@ -223,7 +228,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
               ) : <Button variant="link" size="xs" className="h-auto p-0" onClick={() => setSeg(segment?.segment ?? '')}>{segment?.segment ?? 'definir'}</Button>}
             </Row>
           )}
-          <Row label="Custo">{brl(item.row.costCents)}</Row>
+          {!simples && <Row label="Custo">{brl(item.row.costCents)}</Row>}
         </>}
         {item.kind === 'rf' && <>
           {item.h.indexer && <Row label="Indexador">{item.h.indexer}</Row>}
@@ -246,7 +251,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
           <Row label="Saiu do bolso">{item.a.costCents === null ? 'não informado' : money(item.a.costCents)}</Row>
           <Row label={fromPluggy ? 'Saldo no banco em' : 'Valor informado em'}>{brDate(item.a.updatedAt)}</Row>
         </>}
-        {item.valueCents !== null && classValueCents > 0 && <Row label="Na classe">{Math.round((item.valueCents / classValueCents) * 100)}%</Row>}
+        {!simples && item.valueCents !== null && classValueCents > 0 && <Row label="Na classe">{Math.round((item.valueCents / classValueCents) * 100)}%</Row>}
       </div>
 
       {item.kind === 'cripto' && <BinanceInfo onOpenSettings={onOpenSettings} />}

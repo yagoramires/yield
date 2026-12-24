@@ -20,6 +20,7 @@ import { Inbox } from './lancamentos/Inbox'
 import { EditedBy } from '../ui/EditedBy'
 import type { SectionId } from './configuracoes/secoes'
 import { errText, plural } from '../domain/text'
+import { useViewMode } from '../ui/mode'
 
 const dayTitle = (iso: string) => {
   const s = new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -33,7 +34,9 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
   const { api, reload, gastos } = useData()
   const { data, categorize: cat, transfers, prepaid, month, filter, setFilter } = gastos
   const { byId, spendCat, kindOf, label } = useCats()
-  const [kind, setKind] = useState<Kind>('tudo')
+  const simples = useViewMode() === 'simples'
+  const [picked, setKind] = useState<Kind>('tudo')
+  const kind: Kind = simples ? 'tudo' : picked // no simples o filtro some, então não pode ficar preso em saídas/entradas
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hintOff, setHintOff] = useState(() => { try { return localStorage.getItem(HINT_KEY) === '1' } catch { return false } })
@@ -75,7 +78,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
     const c = cat(t)
     const off = c !== null && !c.countsAsSpending && c.id !== 'receita' // fatura, transferência, investimento
     const { via } = cleanDescription(t.description), name = txnName(t.description)
-    const meta = [via, shortAccountLabel(accounts.get(t.accountId)), t.installment && `parcela ${t.installment}${prepaid.has(t.id) ? ' antecipada' : ''}`, t.pending && 'pendente', off && 'não conta como gasto'].filter(Boolean).join(' · ')
+    const meta = simples ? shortAccountLabel(accounts.get(t.accountId)) : [via, shortAccountLabel(accounts.get(t.accountId)), t.installment && `parcela ${t.installment}${prepaid.has(t.id) ? ' antecipada' : ''}`, t.pending && 'pendente', off && 'não conta como gasto'].filter(Boolean).join(' · ')
     const pattern = suggestRulePattern(t.description)
     return (
       <div key={t.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:grid-cols-[28px_minmax(0,1fr)_auto_auto]">
@@ -100,7 +103,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
     <>
       <GastosHeader title="Lançamentos" subtitle={<>{plural(inMonth.length, 'lançamento', 'lançamentos')} · gastos {formatBRL(totals.spentCents)}{saved > 0 && <> · guardado {formatBRL(saved)}</>} · entradas {formatBRL(totals.incomeCents)}</>} />
       {error && <div role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">{error}</div>}
-      {pjCredits.length > 0 && (
+      {!simples && pjCredits.length > 0 && (
         <div className="mb-3 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           {pjCredits.length === 1 ? '1 Pix/TED recebido de empresa está' : `${pjCredits.length} Pix/TED recebidos de empresa estão`} como Transferência (por exemplo, "{cleanDescription(pjCredits[0].description).name}").
           {' '}Se for a sua empresa, informe o nome ou o CNPJ dela em Configurações › Contas conectadas para contar como Receita.
@@ -115,11 +118,11 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input placeholder="Buscar" aria-label="Buscar descrição" value={filter.search} onChange={e => setFilter({ ...filter, search: e.target.value })} className="pl-8" />
         </div>
-        <ToggleGroup type="single" variant="outline" value={kind} onValueChange={v => v && setKind(v as Kind)} aria-label="Tipo de lançamento">
+        {!simples && <ToggleGroup type="single" variant="outline" value={kind} onValueChange={v => v && setKind(v as Kind)} aria-label="Tipo de lançamento">
           <ToggleGroupItem value="tudo" className="px-3">Tudo</ToggleGroupItem>
           <ToggleGroupItem value="saidas" className="px-3">Saídas</ToggleGroupItem>
           <ToggleGroupItem value="entradas" className="px-3">Entradas</ToggleGroupItem>
-        </ToggleGroup>
+        </ToggleGroup>}
         {(filteredCat || filter.accountKind !== 'todas') && (
           <Badge variant="secondary" className="h-7 gap-1">
             {filteredCat ?? (filter.accountKind === 'conta' ? 'Contas' : 'Cartões')}

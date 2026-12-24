@@ -16,12 +16,14 @@ import { CategoriaPanel } from './categorias/CategoriaPanel'
 import { validateCategoryName } from './categorias/build'
 import { useCats } from './lancamentos/cats'
 import { errText, plural } from '../domain/text'
+import { useViewMode } from '../ui/mode'
 
 const KIND_LABEL = { entrada: 'Entrada', fixo: 'fixo', variavel: 'variável', guardado: 'Guardado', fora: 'Fora do plano' } as const
 
 export function Categorias(_: { onOpenLancamentos(): void }) {
   const { api, reload, gastos: { data, categorize: cat } } = useData()
   const { kindOf } = useCats()
+  const simples = useViewMode() === 'simples'
   const [selected, setSelected] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [creating, setCreating] = useState<string | null>(null)
@@ -64,16 +66,16 @@ export function Categorias(_: { onOpenLancamentos(): void }) {
         <CategoryIcon category={c} size={28} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-foreground">{c.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">{spend ? `${plural(nSubs, 'subcategoria', 'subcategorias')} · ${plural(nRules, 'regra', 'regras')}` : KIND_LABEL[k]}</span>
+          {!(simples && spend) && <span className="block truncate text-xs text-muted-foreground">{spend ? `${plural(nSubs, 'subcategoria', 'subcategorias')} · ${plural(nRules, 'regra', 'regras')}` : KIND_LABEL[k]}</span>}
         </span>
-        {spend && <Badge variant="outline" className={cn('text-2xs font-normal', k === 'fixo' ? 'text-primary' : 'text-s-duvida')}>{KIND_LABEL[k]}</Badge>}
+        {!simples && spend && <Badge variant="outline" className={cn('text-2xs font-normal', k === 'fixo' ? 'text-primary' : 'text-s-duvida')}>{KIND_LABEL[k]}</Badge>}
       </Button>
     )
   }
 
   return (
     <div className="flex flex-col lg:h-full">
-      <PageHeader title="Categorias" subtitle={`${plural(spending.length, 'categoria de gasto', 'categorias de gasto')} · ${plural(subCount, 'subcategoria', 'subcategorias')} · ${plural(data.rules.length, 'regra', 'regras')}`}
+      <PageHeader title="Categorias" subtitle={simples ? plural(spending.length, 'categoria de gasto', 'categorias de gasto') : `${plural(spending.length, 'categoria de gasto', 'categorias de gasto')} · ${plural(subCount, 'subcategoria', 'subcategorias')} · ${plural(data.rules.length, 'regra', 'regras')}`}
         actions={<Button onClick={() => { setCreating(''); setError(null) }}><Plus aria-hidden /><span className="max-sm:sr-only">Nova categoria</span></Button>} />
       {/* lista longa ao lado do painel: a altura é a da tela e cada lado rola sozinho */}
       <div className="grid items-stretch gap-4 lg:min-h-96 lg:flex-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-1">
@@ -84,7 +86,7 @@ export function Categorias(_: { onOpenLancamentos(): void }) {
           </div>
           <ScrollArea className="min-h-0 flex-1"><div className="flex flex-col gap-1">
           {spending.filter(match).map(item)}
-          {!q.trim() && (
+          {!simples && !q.trim() && (
             <div className="flex items-center gap-3 px-2.5 py-2" title="Parcelas é um grupo automático: cada compra parcelada vira uma linha no plano">
               <span className="flex size-7 items-center justify-center rounded-full bg-muted" aria-hidden><CreditCard className="size-3.5 text-muted-foreground" /></span>
               <span className="min-w-0 flex-1"><span className="block text-sm font-medium">Parcelas</span><span className="block truncate text-xs text-muted-foreground">uma por compra parcelada · automático</span></span>

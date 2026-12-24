@@ -99,7 +99,7 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
       ) : (
         // lista ao lado do painel: a altura é a da tela e cada lado rola sozinho
         <div className="mt-4 grid items-stretch gap-4 md:min-h-96 md:flex-1 md:grid-cols-[minmax(260px,320px)_1fr] md:grid-rows-1">
-          <Card className="h-full min-w-0 gap-0 p-3"><ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:pr-3"><Lista groups={groups} groupOf={groupOf} selected={current} dupIds={dupIds} onItem={pick} onClass={k => pick(`cls:${k}`)} /></ScrollArea></Card>
+          <Card className="h-full min-w-0 gap-0 p-3"><ScrollArea className="min-h-0 flex-1"><Lista groups={groups} groupOf={groupOf} selected={current} dupIds={dupIds} onItem={pick} onClass={k => pick(`cls:${k}`)} /></ScrollArea></Card>
           {!isMobile && panel && <Card className="h-full min-w-0 gap-0 p-4"><ScrollArea key={current} className="min-h-0 flex-1">{panel}</ScrollArea></Card>}
         </div>
       )}

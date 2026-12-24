@@ -1,7 +1,6 @@
 import { Ellipsis } from 'lucide-react'
 import { visibleRoutes, type Route } from './routes'
 import { useModules } from './prefs'
-import { useViewMode } from './mode'
 import { useActingOwner } from '../cloud/actingOwner'
 import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
@@ -15,10 +14,9 @@ const TAB = 'h-14 min-w-0 flex-1 flex-col gap-1 rounded-none px-0.5 text-xs font
 export function TabBar({ route, onNavigate }: { route: Route; onNavigate: (r: Route) => void }) {
   const { enabled } = useModules()
   const { isGestor } = useActingOwner()
-  const mode = useViewMode()
   const { openMobile, setOpenMobile } = useSidebar()
-  const all = visibleRoutes(mode ?? 'simples', isGestor === true).flatMap(g => g.items).filter(i => enabled(i.module))
-  // no avançado o Orçamento se chama Início e assim fica; no simples ele já vem como "Orçamento"
+  const all = visibleRoutes(isGestor === true).flatMap(g => g.items).filter(i => enabled(i.module))
+  // o Orçamento se chama Início no menu e assim fica
   const label = (r: Route, l: string) => (l === 'Início' ? l : SHORT[r] ?? l)
   const more = all.length > MAX
   const items = more ? all.slice(0, 4) : all

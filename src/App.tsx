@@ -31,7 +31,7 @@ import type { SectionId } from './pages/configuracoes/secoes'
 const TITLES = Object.fromEntries(
   ROUTES.flatMap(p => p.items).map(i => [i.route, i.label]),
 ) as Record<Route, string>
-const title = (r: Route, mode: string | null) => (r === 'orcamento' && mode === 'simples' ? 'Orçamento' : TITLES[r])
+const title = (r: Route) => TITLES[r]
 
 export default function App() {
   // abre na última tela usada; storage pode falhar (modo privado, dados limpos) e aí cai no Início
@@ -69,7 +69,7 @@ export default function App() {
         <header className="flex shrink-0 items-center gap-1 border-b bg-sidebar px-3 py-2 md:hidden">
           <SidebarTrigger aria-label="Abrir menu" aria-controls="app-navigation" />
           <Logo />
-          <span className="ml-2 min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{title(route, mode)}</span>
+          <span className="ml-2 min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{title(route)}</span>
           <ThemeToggle />
           <ModeToggle />
           <EyeToggle />
@@ -81,7 +81,7 @@ export default function App() {
           <UpdateBanner />
           {route === 'investimentos-resumo' ? <ResumoInvestimentos onOpenProventos={m => { setProvMonth(m); setRoute('proventos') }} onOpenCarteira={(cls?: string) => { setCarteiraClass(cls ?? null); setRoute('carteira') }} onOpenImposto={() => setRoute('imposto')} onOpenNotas={() => setRoute('notas')} onOpenSettings={openSettings} /> : route === 'inicio' ? <Inicio onNavigate={setRoute} /> : route === 'gastos-resumo' ? <ResumoGastos onOpenLancamentos={() => setRoute('lancamentos')} onOpenAssinaturas={() => setRoute('assinaturas')} onOpenSettings={openSettings} /> : route === 'lancamentos' ? <Lancamentos onOpenSettings={openSettings} /> : route === 'assinaturas' ? <Assinaturas onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'categorias' ? <Categorias onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'orcamento' ? <Orcamento onOpenGastos={() => setRoute('gastos-resumo')} onOpenSettings={openSettings} onOpenImposto={() => setRoute('imposto')} /> : route === 'carteira' ? <Carteira key={carteiraClass ?? ''} initialClass={carteiraClass} onOpenSettings={openSettings} /> : route === 'notas' ? <Notas /> : route === 'proventos' ? <Proventos key={provMonth} initialMonth={provMonth} /> : route === 'imposto' ? <ImpostoIR /> : route === 'bens' ? <Bens onOpenCategorias={() => setRoute('categorias')} /> : route === 'pessoas' ? <Pessoas onOpen={(owner, name) => { openOn('orcamento'); actAs(owner, name) }} /> : route === 'configuracoes' ? <Configuracoes key={settingsAt} at={settingsAt} /> : (
             <>
-              <h1 className="text-xl font-bold text-foreground">{title(route, mode)}</h1>
+              <h1 className="text-xl font-bold text-foreground">{title(route)}</h1>
               <div className="text-xs text-muted-foreground">Em construção.</div>
             </>
           )}

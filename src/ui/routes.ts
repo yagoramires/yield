@@ -52,17 +52,13 @@ export const moduleOf = (r: Route): Module | null => ITEMS.find(i => i.route ===
 /** Rótulos das telas de um módulo (o setup mostra quais abas ele liga). */
 export const labelsOf = (m: Module): string[] => ITEMS.filter(i => i.module === m).map(i => i.label)
 
-export const SIMPLE_ROUTES: Route[] = ['inicio', 'lancamentos', 'orcamento', 'assinaturas', 'configuracoes']
-
 /**
- * Menu do modo: o simples guarda só as telas de SIMPLE_ROUTES (o Orçamento vira "Orçamento", o Início é o resumo do mês);
- * o avançado não tem o Início simples (o Orçamento é o Início). Pessoas aparece para gestor nos dois (e só para ele).
+ * Menu do modo: as mesmas telas nos dois, e o Início é o Orçamento (resumido no simples). A tela 'inicio' (resumo do mês) não está no menu. Pessoas aparece para gestor nos dois (e só para ele).
  */
-export const visibleRoutes = (mode: ViewMode, isGestor: boolean): typeof ROUTES =>
+export const visibleRoutes = (isGestor: boolean): typeof ROUTES =>
   ROUTES.flatMap(g => {
     const items = g.items
-      .filter(i => (i.gestor ? isGestor : mode === 'avancado' ? i.route !== 'inicio' : SIMPLE_ROUTES.includes(i.route)))
-      .map(i => (mode === 'simples' && i.route === 'orcamento' ? { ...i, label: 'Orçamento' } : i))
+      .filter(i => (i.gestor ? isGestor : i.route !== 'inicio'))
     return items.length ? [{ ...g, items }] : []
   })
 
@@ -70,7 +66,7 @@ export const gestorOnly = (r: Route): boolean => ITEMS.some(i => i.gestor && i.r
 
 /** Para onde mandar quem está numa tela que o menu não tem (módulo desligado, modo, gestor). null: fica. Modo ou gestor ainda desconhecidos não tiram ninguém da tela. */
 export function routeAfterLoad(route: Route, mode: ViewMode | null, isGestor: boolean | null, enabled: (m: Module | null) => boolean): Route | null {
-  const menu = visibleRoutes(mode ?? 'avancado', isGestor === true).flatMap(g => g.items).filter(i => enabled(i.module))
+  const menu = visibleRoutes(isGestor === true).flatMap(g => g.items).filter(i => enabled(i.module))
   const pending = gestorOnly(route) && isGestor === null // ainda lendo se é gestor: não manda embora
   const known = mode !== null || route !== 'inicio' // modo ainda desconhecido: o Início simples também fica
   if (pending ? enabled(moduleOf(route)) : !known || menu.some(i => i.route === route)) return null

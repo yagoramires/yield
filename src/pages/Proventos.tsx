@@ -5,6 +5,7 @@ import { addMonths, formatBRL, formatCents, monthOf } from '../domain/money'
 import type { Month } from '../domain/types'
 import { todayISO, useData } from '../state/DataProvider'
 import { HBars } from '../ui/charts'
+import { useViewMode } from '../ui/mode'
 import { useB3Import } from './configuracoes/useB3Import'
 import { buildDividend, byTicker, filterDividends, groupByMonth, KINDS, summary, yearTable, yieldOnCost, type DividendForm } from './proventos/build'
 import { ProventosModo } from './proventos/Modo'
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 
@@ -53,6 +55,7 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
   const [month, setMonth] = useState<Month>(() => initialMonth || all.map(d => monthOf(d.payDate)).sort().at(-1) || thisMonth)
   const [ticker, setTicker] = useState('')
   const [period, setPeriod] = useState<Period>('12m')
+  const simples = useViewMode() === 'simples'
   const [form, setForm] = useState<DividendForm | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
@@ -102,7 +105,9 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
   const line = (r: Row) => (
     <TableRow key={r.key}>
       <TableCell className="w-14 text-muted-foreground">{brDate(r.date)}</TableCell>
-      <TableCell className="max-w-48 truncate font-medium">{r.ticker}</TableCell>
+      <TableCell className="max-w-48 truncate font-medium">{r.id && !ticker
+        ? <Button variant="link" size="xs" className="h-auto p-0 font-medium text-foreground" title={`Ver todos os pagamentos de ${r.ticker}`} onClick={() => setTicker(r.ticker)}>{r.ticker}</Button>
+        : r.ticker}</TableCell>
       <TableCell className="text-muted-foreground max-sm:hidden">{shortBroker(r.broker)}{r.source && r.source !== 'b3' && <> <Badge variant="secondary">{r.source}</Badge></>}</TableCell>
       <TableCell className="text-right"><Badge variant="outline" className={KIND_TONE[r.kind]}>{r.kind}</Badge></TableCell>
       <TableCell className={cn(NUM, 'text-pos')}>+{formatCents(r.cents)}</TableCell>
@@ -116,21 +121,23 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
         actions={<>{b3.button('Importar da B3')}<Button size="sm" onClick={() => { setForm(emptyForm()); setFormError(null) }}>+ Provento</Button></>} />
       {error && <div role="alert" className={ERR}>{error}</div>}
       {b3.panel}
-      {form && (
-        <Card className="gap-3 p-4">
-          <h2 className={H2}>Novo provento</h2>
-          <div className="flex flex-wrap items-end gap-3">
-            <Label className={FIELD}>Ativo<Input className="h-8 w-24" autoFocus value={form.ticker} onChange={e => setForm({ ...form, ticker: e.target.value.toUpperCase() })} /></Label>
-            <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Tipo</span>
-              <Select ariaLabel="Tipo" value={form.kind} onChange={v => setForm({ ...form, kind: v as DividendForm['kind'] })} options={KINDS.map(k => ({ value: k, label: k }))} /></div>
-            <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Data do pagamento</span><DateField ariaLabel="Data do pagamento" value={form.payDate} onChange={v => setForm({ ...form, payDate: v })} /></div>
-            <Label className={FIELD}>Corretora (opcional)<Input className="h-8 w-32" value={form.broker} onChange={e => setForm({ ...form, broker: e.target.value })} /></Label>
-            <Label className={FIELD}>Valor<Input className="h-8 w-28" inputMode="decimal" placeholder="0,00" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} onKeyDown={e => e.key === 'Enter' && void save()} /></Label>
-          </div>
+      <Dialog open={form !== null} onOpenChange={o => { if (!o) setForm(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Novo provento</DialogTitle></DialogHeader>
+          {form && (
+            <div className="grid grid-cols-2 gap-3">
+              <Label className={FIELD}>Ativo<Input autoFocus value={form.ticker} onChange={e => setForm({ ...form, ticker: e.target.value.toUpperCase() })} /></Label>
+              <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Tipo</span>
+                <Select ariaLabel="Tipo" value={form.kind} onChange={v => setForm({ ...form, kind: v as DividendForm['kind'] })} options={KINDS.map(k => ({ value: k, label: k }))} /></div>
+              <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Data do pagamento</span><DateField ariaLabel="Data do pagamento" value={form.payDate} onChange={v => setForm({ ...form, payDate: v })} /></div>
+              <Label className={FIELD}>Valor<Input inputMode="decimal" placeholder="0,00" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} onKeyDown={e => e.key === 'Enter' && void save()} /></Label>
+              <Label className={cn(FIELD, 'col-span-2')}>Corretora (opcional)<Input value={form.broker} onChange={e => setForm({ ...form, broker: e.target.value })} /></Label>
+            </div>
+          )}
           {formError && <div role="alert" className={ERR}>{formError}</div>}
-          <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => setForm(null)}>Cancelar</Button><Button size="sm" onClick={() => void save()}>Salvar</Button></div>
-        </Card>
-      )}
+          <DialogFooter><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button><Button onClick={() => void save()}>Salvar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {all.length === 0 && juros.length === 0 ? <div className={INFO}>Nenhum provento ainda. Lance um provento ou importe os Proventos Recebidos da B3.</div> : (<>
         <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
@@ -159,7 +166,7 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
                 <ToggleGroupItem key={m} value={m} disabled={out} aria-label={`${monthLabel(m)}: ${formatBRL(v)}`} title={`${monthLabel(m)}: ${formatBRL(v)}`}
                   onClick={() => go(m)}
                   className="group flex h-full min-w-0 flex-1 shrink flex-col items-center justify-end gap-1 px-0 font-normal hover:bg-transparent data-[state=on]:bg-transparent disabled:pointer-events-auto disabled:cursor-default disabled:opacity-100">
-                  <span className={cn('font-mono text-2xs tabular-nums text-foreground', !on && 'invisible')}>{formatCents(v)}</span>
+                  <span className={cn('font-mono text-2xs tabular-nums text-foreground', !on && 'max-sm:invisible text-muted-foreground')}>{formatCents(v)}</span>
                   <span className={cn('w-full max-w-12 rounded-t-sm transition-colors', out ? 'bg-muted/50' : on ? 'bg-primary' : 'bg-primary/30 group-hover:bg-primary/50')}
                     style={{ height: `${Math.max(v ? 3 : 1, (v / max) * 100)}%` }} />
                   <span className={cn('text-2xs sm:text-2xs', on ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{monthName(m).slice(0, 3).toLowerCase()}</span>
@@ -196,7 +203,7 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
           )}
         </Card>
 
-        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+        {!simples && <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
           <Card className="h-full min-w-0 gap-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className={H2}>Por ativo</h2>
@@ -225,7 +232,7 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
             </Table>
             {sm.ytdPrevCents > 0 && <p className="text-xs text-muted-foreground">{sm.year} até hoje: {signedPct(sm.ytdCents / sm.ytdPrevCents - 1)} sobre {Number(sm.year) - 1} no mesmo período</p>}
           </Card>
-        </div>
+        </div>}
         {all.some(d => d.source === 'planilha') && <p className="text-xs text-muted-foreground">Da planilha antiga só vem o total do mês (dia 01). Ao importar o extrato da B3, ele substitui o valor da planilha naquele mês e ticker.</p>}
       </>)}
 

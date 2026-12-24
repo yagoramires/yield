@@ -19,6 +19,7 @@ import { useCats } from './lancamentos/cats'
 import { GastosHeader, GastosVazio } from './lancamentos/GastosHeader'
 import type { SectionId } from './configuracoes/secoes'
 import { monthName } from '../domain/text'
+import { useViewMode } from '../ui/mode'
 
 const WHERE_SHOWN = 7
 
@@ -42,6 +43,7 @@ export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLanc
   const { gastos } = useData()
   const { data, month, setFilter } = gastos
   const { byId, spendCat, label } = useCats()
+  const simples = useViewMode() === 'simples'
   if (!data.txns.length) return <><GastosHeader title="Resumo de gastos" /><GastosVazio onOpenSettings={onOpenSettings} /></>
 
   const today = todayISO()
@@ -114,22 +116,22 @@ export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLanc
             <p className="mt-2 text-xs text-muted-foreground">
               {diff === 0 ? `Igual a ${prevName} até o mesmo dia.` : <>
                 <b className={diff > 0 ? 'text-destructive' : 'text-pos'}>{formatBRL(Math.abs(diff))} a {diff > 0 ? 'mais' : 'menos'}</b> que {prevName} {isCurrent ? 'até o mesmo dia' : 'inteiro'}
-                {cmp.previousSameDayCents > 0 && ` (${diff > 0 ? '+' : '−'}${Math.round((Math.abs(diff) / cmp.previousSameDayCents) * 100)}%)`}.
-                {cause && <> {diff > 0 ? 'A maior parte veio de' : 'A maior queda foi em'} <b className="text-foreground">{label(byId.get(cause.id) ?? null)}</b>.</>}
+                {!simples && cmp.previousSameDayCents > 0 && ` (${diff > 0 ? '+' : '−'}${Math.round((Math.abs(diff) / cmp.previousSameDayCents) * 100)}%)`}.
+                {!simples && cause && <> {diff > 0 ? 'A maior parte veio de' : 'A maior queda foi em'} <b className="text-foreground">{label(byId.get(cause.id) ?? null)}</b>.</>}
               </>}
             </p>
           </div>
-          <div className="w-full shrink-0 sm:w-48">
+          {!simples && <div className="w-full shrink-0 sm:w-48">
             <Sparkline values={months.map(m => m.cents)} at={months.findIndex(m => m.month === month)} />
             <div className="flex justify-between text-2xs text-muted-foreground"><span>{monthName(months[0].month).slice(0, 3).toLowerCase()}</span><span>{monthName(months[5].month).slice(0, 3).toLowerCase()}</span></div>
             <div className="text-2xs text-muted-foreground">média {formatBRL(avg)}</div>
-          </div>
+          </div>}
         </Card>
 
-        <div className="grid items-stretch gap-4 md:grid-cols-2">
+        {!simples && <div className="grid items-stretch gap-4 md:grid-cols-2">
           {changeCard('Subiu', up, 'up')}
           {changeCard('Caiu', down, 'down')}
-        </div>
+        </div>}
 
         <Card className="gap-3 p-4">
           <div className="flex items-baseline justify-between gap-2"><h2 className="text-sm font-semibold">Pra onde foi o dinheiro</h2><span className="text-xs text-muted-foreground max-sm:hidden">por categoria</span></div>
@@ -154,7 +156,7 @@ export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLanc
             </div>
           )}
         </Card>
-        <p className="text-xs text-muted-foreground">Pagamento de fatura, transferências, investimentos e o que vai para Guardado não entram no gasto.</p>
+        {!simples && <p className="text-xs text-muted-foreground">Pagamento de fatura, transferências, investimentos e o que vai para Guardado não entram no gasto.</p>}
       </div>
     </>
   )

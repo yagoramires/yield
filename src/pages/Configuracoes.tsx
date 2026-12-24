@@ -17,6 +17,7 @@ import { useB3Import } from './configuracoes/useB3Import'
 import { filterSections, savedSection, saveSection, SECTIONS, type SectionId } from './configuracoes/secoes'
 import { useModules } from '../ui/prefs'
 import { ROUTES } from '../ui/routes'
+import { useViewMode } from '../ui/mode'
 import { plural } from '../domain/text'
 import { PageHeader } from '@/components/PageHeader'
 import { SettingRow } from '@/components/SettingRow'
@@ -75,6 +76,7 @@ export function Configuracoes({ at }: { at?: SectionId }) {
   const { data, gastos, binance, orcamento } = useData()
   const session = useSession()
   const modules = useModules()
+  const simples = useViewMode() === 'simples'
 
   useEffect(() => { if (at) document.getElementById(`cfg-${at}`)?.scrollIntoView({ block: 'start' }) }, [at])
 
@@ -104,6 +106,8 @@ export function Configuracoes({ at }: { at?: SectionId }) {
   }
 
   const shown = filterSections(query).filter(s => isDesktop || s.id !== 'atualizacoes') // na web o deploy já atualiza
+    // no simples os ajustes técnicos só aparecem pela busca, para nada ficar inalcançável
+    .filter(s => !simples || query.trim() !== '' || !['cotacoes', 'atualizacoes', 'privacidade', 'abas'].includes(s.id))
 
   return (
     <div className="flex flex-col gap-4">

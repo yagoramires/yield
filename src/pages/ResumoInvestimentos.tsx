@@ -20,6 +20,7 @@ import { cdiIndex, closeIndex, portfolioIndex } from '../domain/rentabilidade'
 import { brDay, monthName } from '../domain/text'
 import { todayISO, useData } from '../state/DataProvider'
 import { useHideValues } from '../ui/HideValues'
+import { useViewMode } from '../ui/mode'
 import { classVar } from './carteira/build'
 import { pct, sign, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
@@ -55,6 +56,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   const { data, derived, refreshing, refreshQuotesNow, gastos, orcamento } = useData()
   const { portfolio: p, darfs } = derived
   const { brl, short } = useHideValues()
+  const simples = useViewMode() === 'simples'
   const today = todayISO()
   const thisMonth = monthOf(today)
   const bolsaTrades = data.trades.filter(t => t.assetType !== 'ETF RF')
@@ -141,30 +143,31 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   return (
     <>
       {header}
-      <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
+      <div className={cn('grid auto-rows-fr grid-cols-2 items-stretch gap-4', !simples && 'lg:grid-cols-3')}>
         <KpiCard label="Patrimônio" value={<span className={KPI}>{brl(p.totalValueCents)}</span>}
           sub={`${reinvest > 0 ? `saiu do bolso ${brl(fromPocket)}` : `saiu do bolso ${brl(p.totalCostCents)}`}${p.missingQuotes.length ? ` · ${p.missingQuotes.length} sem cotação` : ''}`} />
         <KpiCard label="Resultado" value={<span className={KPI}>{sign(gain, brl(gain))}</span>}
           sub={gainBase > 0 ? `${pct(gain / gainBase)} · só a valorização, sem os proventos` : 'só a valorização, sem os proventos'} />
-        <KpiCard className="col-span-2 lg:col-span-1" label={<span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>}
+        {!simples && <KpiCard className="col-span-2 lg:col-span-1" label={<span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>}
           value={<span className={KPI}>{last12?.carteira != null ? idxPct(last12.carteira) : histError ? '—' : '…'}</span>}
-          sub={histError ? 'histórico indisponível agora' : !last12 ? 'baixando o histórico…' : [last12.cdi !== null && `CDI ${idxPct(last12.cdi)}`, last12.ibov != null && `Ibovespa ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ') || 'sem índices agora'} />
+          sub={histError ? 'histórico indisponível agora' : !last12 ? 'baixando o histórico…' : [last12.cdi !== null && `CDI ${idxPct(last12.cdi)}`, last12.ibov != null && `Ibovespa ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ') || 'sem índices agora'} />}
       </div>
 
       <Card className="mt-4 gap-3 p-4">
-        <Tabs defaultValue="valor" className="gap-3">
+        {/* key: ao trocar para o simples volta para Valor, que é a única aba dele */}
+        <Tabs key={simples ? 's' : 'a'} defaultValue="valor" className="gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Patrimônio em 12 meses</h2>
-            <TabsList><TabsTrigger value="valor">Valor</TabsTrigger><TabsTrigger value="rent">Rentabilidade × CDI</TabsTrigger></TabsList>
+            {!simples && <TabsList><TabsTrigger value="valor">Valor</TabsTrigger><TabsTrigger value="rent">Rentabilidade × CDI</TabsTrigger></TabsList>}
           </div>
           <TabsContent value="valor" className="flex flex-col gap-2">
             <Linhas className="h-56 sm:h-64" series={valorSeries} labels={labels} ticks={ticks} format={brl} tickFormat={short}
               ariaLabel={`Hoje: ${valueLine ? `valor ${brl(valueLine[12])}; ` : ''}o que saiu do bolso ${brl(pocketLine[12])}`} />
             <Legenda series={valorSeries} />
-            <p className="text-xs text-muted-foreground">
+            {!simples && <p className="text-xs text-muted-foreground">
               Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa pelo valor aplicado. Exterior, cripto e dólar não têm histórico no yield e só entram no patrimônio de hoje.
               {!hist && !histError && ' Baixando os fechamentos…'}{histError && ` Sem os fechamentos agora (${histError}): só a linha do que saiu do bolso.`}
-            </p>
+            </p>}
           </TabsContent>
           <TabsContent value="rent" className="flex flex-col gap-2">
             {histError ? <p className="text-sm text-muted-foreground">Não foi possível baixar o histórico: {histError}</p>
@@ -186,13 +189,13 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
         <Card className="mt-4 gap-3 p-4">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold">Onde está</h2>
-            <span className="text-xs text-muted-foreground">resultado · índice em 12 meses</span>
+            <span className="text-xs text-muted-foreground">{simples ? 'resultado' : 'resultado · índice em 12 meses'}</span>
           </div>
           <StackedBar legend={false} segments={buckets.map(b => ({ label: b.label, value: b.valueCents, color: bucketColor(b.key) }))} />
           <div className="flex flex-col">
             {buckets.map(b => (
               <Button key={b.key} type="button" variant="ghost" onClick={() => onOpenCarteira(b.key)}
-                className="grid h-auto grid-cols-[1fr_auto_auto] items-center justify-start gap-x-4 gap-y-0 rounded-none border-b px-0 py-2.5 text-left font-normal whitespace-normal last:border-0 hover:bg-accent/40 dark:hover:bg-accent/40 sm:grid-cols-[1fr_3rem_8rem_5rem_9rem]">
+                className={cn('grid h-auto grid-cols-[1fr_auto_auto] items-center justify-start gap-x-4 gap-y-0 rounded-none border-b px-0 py-2.5 text-left font-normal whitespace-normal last:border-0 hover:bg-accent/40 dark:hover:bg-accent/40', simples ? 'sm:grid-cols-[1fr_3rem_8rem_5rem]' : 'sm:grid-cols-[1fr_3rem_8rem_5rem_9rem]')}>
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="size-2.5 shrink-0 rounded-xs" style={{ background: bucketColor(b.key) }} />
                   <span className="truncate">{b.label} <span className="text-xs text-muted-foreground">{b.note}</span></span>
@@ -200,7 +203,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
                 <span className="hidden text-right text-muted-foreground tabular-nums sm:block">{Math.round(b.pct * 100)}%</span>
                 <Money cents={b.valueCents} className="text-right font-medium" />
                 <span className={cn('text-right tabular-nums', b.gainPct === null ? 'text-muted-foreground' : tone(b.gainPct))}>{b.gainPct === null ? '—' : `${b.usdGain ? 'US$ ' : ''}${pct(b.gainPct)}`}</span>
-                <span className="hidden truncate text-right text-xs text-muted-foreground sm:block">{bench(b.key) ?? (b.usdGain ? 'em dólar' : '')}</span>
+                {!simples && <span className="hidden truncate text-right text-xs text-muted-foreground sm:block">{bench(b.key) ?? (b.usdGain ? 'em dólar' : '')}</span>}
               </Button>
             ))}
           </div>
@@ -224,13 +227,13 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
           <FlowRow label="Proventos" onClick={() => onOpenProventos(thisMonth)}
             detail={[coverage && `pagam ${Math.round(coverage.pct * 100)}% do seu gasto`, `${brl(p.dividends12mCents + juros12m)} em 12 meses`, `desde o início ${brl(allDividends)}`].filter(Boolean).join(' · ')}
             value={<Money cents={provNow} sign="+" tone="pos" />} />
-          {due.length ? due.map(r => (
+          {!simples && (due.length ? due.map(r => (
             <FlowRow key={r.month} label={`DARF de ${monthName(r.month).toLowerCase()}`} onClick={onOpenImposto}
               detail={r.dueDate ? `vence ${brDay(r.dueDate)} · código ${DARF_CODE}` : `código ${DARF_CODE}`}
               badge={<Badge variant="outline" className="border-s-duvida/40 text-s-duvida">{r.status === 'a_vencer' ? 'a pagar' : r.status === 'em_aberto' ? 'em aberto' : 'pago a menor'}</Badge>}
               value={<Money cents={r.status === 'pago_a_menor' ? r.complementCents : r.darfCents} />} />
-          )) : <FlowRow label="DARF" detail="nenhum a vencer ou em aberto" value={<span className="text-muted-foreground">—</span>} onClick={onOpenImposto} />}
-          {incomplete.length > 0 && (
+          )) : <FlowRow label="DARF" detail="nenhum a vencer ou em aberto" value={<span className="text-muted-foreground">—</span>} onClick={onOpenImposto} />)}
+          {!simples && incomplete.length > 0 && (
             <p className="pt-2 text-xs text-muted-foreground">
               Imposto incompleto em {incomplete.map(r => monLabel(r.month)).join(', ')}: faltam notas antes destas datas.{' '}
               <Button variant="link" size="xs" className="h-auto p-0 text-xs" onClick={onOpenNotas}>Notas › Operação sem nota</Button>

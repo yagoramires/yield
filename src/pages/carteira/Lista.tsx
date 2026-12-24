@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { formatCents } from '../../domain/money'
+import { useViewMode } from '../../ui/mode'
 import { bySegment, classVar, fold, groupRf, type ClassSummary, type Item } from './build'
 import { pct } from './fmt'
 
@@ -16,6 +17,7 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
   groups: { c: ClassSummary; items: Item[] }[]; groupOf(i: Item): string | null /* subgrupo dentro da classe (tipo da renda fixa, segmento); null: sem subgrupo */; selected: string | null /* id do item ou 'cls:<chave>' */; dupIds: Set<string>
   onItem(id: string): void; onClass(key: string): void
 }) {
+  const simples = useViewMode() === 'simples'
   const [q, setQ] = useState('')
   const [showClosed, setShowClosed] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -69,7 +71,7 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
               </CollapsibleTrigger>
             </div>
             <CollapsibleContent className="flex flex-col">
-            {subgroups(c.key, open).map(g => g.label === null ? g.nodes.map(row) : (
+            {simples ? open.map(row) : subgroups(c.key, open).map(g => g.label === null ? g.nodes.map(row) : (
               <div key={g.label} className="flex flex-col">
                 <div className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 text-2xs text-muted-foreground">
                   <span className="truncate font-medium uppercase tracking-wide">{g.label}</span>
@@ -79,9 +81,9 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
                 {g.nodes.map(row)}
               </div>
             ))}
-            <Collapsible open={showClosed || !!needle} onOpenChange={setShowClosed} className="contents">
+            <Collapsible open={(!simples && showClosed) || !!needle} onOpenChange={setShowClosed} className="contents">
               <CollapsibleContent className="flex flex-col">{closed.map(row)}</CollapsibleContent>
-              {closed.length > 0 && !needle && (
+              {!simples && closed.length > 0 && !needle && (
                 <CollapsibleTrigger asChild>
                   <Button type="button" variant="ghost" className="h-auto justify-start px-2 py-1 text-left text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent">
                     {showClosed ? 'Esconder encerrados' : `Ver encerrados (${closed.length})`}

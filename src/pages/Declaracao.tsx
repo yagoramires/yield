@@ -9,6 +9,8 @@ import { normalizeBroker } from '../domain/ledger'
 import { editCents, formatBRL, formatCents } from '../domain/money'
 import type { AssetType } from '../domain/types'
 import { todayISO, useData } from '../state/DataProvider'
+import { useViewMode } from '../ui/mode'
+import { DeclaracaoSimples } from './declaracao/Simples'
 import { Cadastro } from './declaracao/Cadastro'
 import { CopiarPrograma, CopyButton, type Passo } from './declaracao/Copy'
 import { RendaVariavel, Rendimentos } from './declaracao/Rendimentos'
@@ -57,7 +59,13 @@ const STATUS_BEM: Record<StatusBem, string> = { ok: 'border-pos/40 text-pos', co
  * Pré-declaração. `embedded`: dentro de "Imposto de Renda", que já tem o título da tela.
  * `onProgresso` recebe o % pronto (a aba mostra). "Copiar pro programa" troca a tela pelo passo a passo, com "Voltar".
  */
-export function Declaracao({ embedded = false, onProgresso }: { embedded?: boolean; onProgresso?: (pct: number) => void }) {
+type Props = { embedded?: boolean; onProgresso?: (pct: number) => void }
+
+export function Declaracao(props: Props) {
+  return useViewMode() === 'simples' ? <DeclaracaoSimples {...props} /> : <DeclaracaoCompleta {...props} />
+}
+
+function DeclaracaoCompleta({ embedded = false, onProgresso }: Props) {
   const { api, data, derived, bens: meusBens } = useData()
   const thisYear = Number(todayISO().slice(0, 4))
   const firstYear = Math.min(thisYear - 1, ...data.trades.map(t => Number(t.settleDate.slice(0, 4))), ...data.rfMoves.map(m => Number(m.date.slice(0, 4))))

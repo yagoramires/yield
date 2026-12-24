@@ -23,6 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { KpiCard } from '@/components/KpiCard'
 import { PageHeader } from '@/components/PageHeader'
+import { useViewMode } from '../ui/mode'
 
 const COLOR: Record<PossessionKind, string> = { apartamento: TINT.areia, casa: TINT.areia, terreno: TINT.verde, imovel: TINT.areia, veiculo: TINT.azul, outro: TINT.violeta }
 const FIELD = 'grid gap-1.5 text-xs font-normal text-muted-foreground'
@@ -34,6 +35,8 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
   const { brl } = useHideValues()
   const [form, setForm] = useState<{ f: BemForm; editing: Possession | null } | null>(null)
   const [del, setDel] = useState<Possession | null>(null)
+  const [detail, setDetail] = useState<Possession | null>(null)
+  const simples = useViewMode() === 'simples'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const today = todayISO(), month = monthOf(today), lastYear = Number(today.slice(0, 4)) - 1
@@ -52,29 +55,73 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
   const tenhoCents = pat.investCents + pat.contasCents + pat.bensCents
   const financed = list.map(p => ({ p, debt: debtOf(p, month) })).filter(x => x.debt.cents > 0)
   const share = (c: number) => (tenhoCents > 0 ? Math.max(0, Math.min(100, (c / tenhoCents) * 100)) : 0)
-  const tenho: { key: string; label: string; cents: number }[] = [
+  const tenho: { key: string; label: string; cents: number; bem?: Possession }[] = [
     { key: 'invest', label: 'Investimentos', cents: pat.investCents },
     { key: 'contas', label: 'Saldo nas contas', cents: pat.contasCents },
-    ...list.map(p => ({ key: p.id, label: p.name, cents: valueOf(p) })),
+    ...list.map(p => ({ key: p.id, label: p.name, cents: valueOf(p), bem: p })),
   ].sort((a, b) => b.cents - a.cents)
-  const listRow = (key: string, label: string, cents: number, of: number, bar: string) => (
-    <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-t py-2.5 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_7rem_8.5rem]">
-      <span className="truncate text-sm text-foreground">{label}</span>
+  const ROW = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-t py-2.5 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_7rem_8.5rem]'
+  // linha de um bem abre o detalhe (editar e apagar ficam lá)
+  const listRow = (key: string, label: string, cents: number, of: number, bar: string, bem?: Possession) => {
+    const cells = <>
+      <span className="truncate text-left text-sm text-foreground">{label}</span>
       <span className="h-1.5 overflow-hidden rounded-full bg-muted max-sm:hidden" aria-hidden><span className={cn('block h-full rounded-full', bar)} style={{ width: `${of > 0 ? Math.max(1, (Math.max(0, cents) / of) * 100) : 0}%` }} /></span>
       <span className="text-right font-mono text-sm tabular-nums text-foreground">{brl(cents)}</span>
-    </div>
-  )
+    </>
+    return bem
+      ? <Button key={key} type="button" variant="ghost" onClick={() => setDetail(bem)} className={cn(ROW, 'h-auto w-full rounded-none px-1 font-normal hover:bg-accent/50')}>{cells}</Button>
+      : <div key={key} className={cn(ROW, 'px-1')}>{cells}</div>
+  }
+
+  const bemDetail = (p: Possession) => {
+    const value = valueOf(p), gain = p.valueCents != null && p.costCents > 0 ? (p.valueCents - p.costCents) / p.costCents : null
+    const n = installmentOf(p, month), debt = debtOf(p, month), end = lastInstallment(p)
+    const c = costsOf(p, gastos.data.txns, gastos.categorize, today)
+    const ir = irSituacao(p, lastYear)
+    const line = (k: string, v: ReactNode, cls?: string) => (
+      <div className="flex gap-3 border-t py-2 text-sm"><span className="w-24 shrink-0 text-muted-foreground">{k}</span><span className={cn('min-w-0 flex-1 text-right text-foreground', cls)}>{v}</span></div>
+    )
+    const d2 = (t: ReactNode) => <div className="text-xs text-muted-foreground">{t}</div>
+    return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex items-start justify-between gap-2 pr-6">
+          <span className="flex min-w-0 items-center gap-2.5">
+            <IconGlyph name={KIND[p.kind].icon} color={COLOR[p.kind]} size={32} />
+            <span className="flex min-w-0 flex-col"><b className="truncate text-sm text-foreground">{p.name}</b><small className={cn(MUTED, 'truncate')}>{KIND[p.kind].label}{p.details ? ` · ${p.details}` : ''}</small></span>
+          </span>
+          <span className="flex shrink-0 gap-1"><Button size="sm" variant="ghost" disabled={busy} onClick={() => { setDetail(null); open(p) }}>editar</Button><Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => { setDetail(null); setDel(p); setForm(null) }}>apagar</Button></span>
+        </div>
+        <div>
+          <div className="font-mono text-kpi font-semibold tracking-tight tabular-nums text-foreground">{brl(value)}</div>
+          <div className={MUTED}>{p.valueCents != null ? `vale hoje${p.valueAt ? `, atualizado em ${brDate(p.valueAt)}` : ''}` : 'valor da compra (informe quanto vale hoje no editar)'}
+            {gain !== null && <span className={cn('ml-1.5', gain >= 0 ? 'text-pos' : 'text-destructive')}>{gain >= 0 ? '+' : '−'}{Math.abs(gain * 100).toFixed(1).replace('.', ',')}% sobre a compra</span>}</div>
+        </div>
+        <div>
+          {line('Compra', `${brl(p.costCents)} em ${brDate(p.boughtAt)}`)}
+          {isFinanced(p) && <>
+            {line('Financiamento', n !== null ? `parcela ${n} de ${p.installmentsTotal} · ${brl(p.installmentCents!)}/mês até ${mmYYYY(end!)}` : end! < month ? `quitado em ${mmYYYY(end!)}` : `${p.installmentsTotal} parcelas de ${brl(p.installmentCents!)} a partir de ${mmYYYY(p.firstInstallment!)}`)}
+            {debt.cents > 0 && line('Falta pagar', <><span className="text-destructive">{brl(debt.cents)}</span>{d2(debt.estimated ? 'parcela × parcelas restantes, com juros' : 'saldo devedor informado')}</>)}
+          </>}
+          {line('Custos', p.categoryIds.length === 0 ? <span className="text-muted-foreground">escolha as categorias de custo no editar</span> : <>
+            {c.months ? `${brl(c.avgCents)}/mês em média` : 'sem meses fechados ainda'}{c.thisMonthCents > 0 && ` · ${brl(c.thisMonthCents)} este mês`}
+            {d2(<>{p.categoryIds.map(id => catName.get(id) ?? 'categoria apagada').join(', ')}{c.months ? ` · ${brl(c.totalCents)} em ${c.months} ${c.months === 1 ? 'mês' : 'meses'}` : ''}</>)}
+          </>)}
+          {line('IR', <>Grupo {KIND[p.kind].grupo} · Código {KIND[p.kind].codigo}{ir && d2(`em 31/12/${lastYear}: ${brl(ir.cents)} · discriminação em Declaração IR`)}</>)}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Bens" subtitle="imóveis, carro e o que ainda falta pagar" className="mb-0" actions={<Button size="sm" onClick={() => open(null)}>+ Adicionar bem</Button>} />
       {error && !form && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
 
-      <div className="grid grid-cols-1 sm:auto-rows-fr items-stretch gap-4 sm:grid-cols-3">
+      {!simples && <div className="grid grid-cols-1 sm:auto-rows-fr items-stretch gap-4 sm:grid-cols-3">
         <KpiCard label="Patrimônio total" value={<span className={cn(pat.totalCents < 0 ? 'text-destructive' : 'text-primary')}>{brl(pat.totalCents)}</span>} sub="o que eu tenho − o que eu devo" />
         <KpiCard label="Bens" value={brl(pat.bensCents)} sub={list.length ? `${list.length} ${list.length === 1 ? 'bem' : 'bens'} pelo valor de hoje` : 'nenhum cadastrado'} />
         <KpiCard label="Falta pagar" value={<span className={cn(pat.dividasCents > 0 && 'text-destructive')}>{brl(pat.dividasCents)}</span>} sub={financed.length ? 'financiamentos em aberto' : 'nada financiado'} />
-      </div>
+      </div>}
 
       <Card className="gap-2.5 p-4">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-sm tabular-nums">
@@ -97,12 +144,12 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
       <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
         <Card className="h-full min-w-0 gap-1 p-4">
           <div className="mb-1 flex items-baseline justify-between gap-2"><h2 className="text-sm font-semibold text-foreground">Tenho</h2><span className="font-mono text-xs tabular-nums text-muted-foreground">{brl(tenhoCents)}</span></div>
-          {tenho.map(t => listRow(t.key, t.label, t.cents, tenhoCents, 'bg-pos'))}
+          {tenho.map(t => listRow(t.key, t.label, t.cents, tenhoCents, 'bg-pos', t.bem))}
         </Card>
         <Card className="h-full min-w-0 gap-1 p-4">
           <div className="mb-1 flex items-baseline justify-between gap-2"><h2 className="text-sm font-semibold text-foreground">Devo</h2><span className="font-mono text-xs tabular-nums text-muted-foreground">{brl(pat.dividasCents)}</span></div>
           {financed.length === 0 ? <p className="py-2.5 text-sm text-muted-foreground">Nada financiado.</p>
-            : financed.map(({ p, debt }) => listRow(p.id, `Financiamento ${p.name}`, debt.cents, pat.dividasCents, 'bg-destructive'))}
+            : financed.map(({ p, debt }) => listRow(p.id, `Financiamento ${p.name}`, debt.cents, pat.dividasCents, 'bg-destructive', p))}
           <p className={cn(MUTED, 'mt-auto pt-2')}>Fatura do cartão fica em Gastos: ela não entra aqui.</p>
         </Card>
       </div>
@@ -130,52 +177,22 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
           </p>
           <Button size="sm" onClick={() => open(null)}>+ Adicionar bem</Button>
         </Card>
-      ) : (<>
+      ) : !simples ? (<>
         <h2 className="mt-2 text-sm font-semibold text-foreground">Seus bens</h2>
         <div className="grid grid-cols-1 lg:auto-rows-fr items-stretch gap-4 lg:grid-cols-2">
-          {list.map(p => {
-            const value = valueOf(p), gain = p.valueCents != null && p.costCents > 0 ? (p.valueCents - p.costCents) / p.costCents : null
-            const n = installmentOf(p, month), debt = debtOf(p, month), end = lastInstallment(p)
-            const c = costsOf(p, gastos.data.txns, gastos.categorize, today)
-            const ir = irSituacao(p, lastYear)
-            const line = (k: string, v: ReactNode, cls?: string) => (
-              <div className="flex gap-3 border-t py-2 text-sm"><span className="w-24 shrink-0 text-muted-foreground">{k}</span><span className={cn('min-w-0 flex-1 text-right text-foreground', cls)}>{v}</span></div>
-            )
-            const d2 = (t: ReactNode) => <div className="text-xs text-muted-foreground">{t}</div>
-            return (
-              <Card key={p.id} className="h-full min-w-0 gap-3 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <IconGlyph name={KIND[p.kind].icon} color={COLOR[p.kind]} size={32} />
-                    <span className="flex min-w-0 flex-col"><b className="truncate text-sm text-foreground">{p.name}</b><small className={cn(MUTED, 'truncate')}>{KIND[p.kind].label}{p.details ? ` · ${p.details}` : ''}</small></span>
-                  </span>
-                  <span className="flex shrink-0 gap-1"><Button size="sm" variant="ghost" disabled={busy} onClick={() => open(p)}>editar</Button><Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => { setDel(p); setForm(null) }}>apagar</Button></span>
-                </div>
-                <div>
-                  <div className="font-mono text-kpi font-semibold tracking-tight tabular-nums text-foreground">{brl(value)}</div>
-                  <div className={MUTED}>{p.valueCents != null ? `vale hoje${p.valueAt ? `, atualizado em ${brDate(p.valueAt)}` : ''}` : 'valor da compra (informe quanto vale hoje no editar)'}
-                    {gain !== null && <span className={cn('ml-1.5', gain >= 0 ? 'text-pos' : 'text-destructive')}>{gain >= 0 ? '+' : '−'}{Math.abs(gain * 100).toFixed(1).replace('.', ',')}% sobre a compra</span>}</div>
-                </div>
-                <div>
-                  {line('Compra', `${brl(p.costCents)} em ${brDate(p.boughtAt)}`)}
-                  {isFinanced(p) && <>
-                    {line('Financiamento', n !== null ? `parcela ${n} de ${p.installmentsTotal} · ${brl(p.installmentCents!)}/mês até ${mmYYYY(end!)}` : end! < month ? `quitado em ${mmYYYY(end!)}` : `${p.installmentsTotal} parcelas de ${brl(p.installmentCents!)} a partir de ${mmYYYY(p.firstInstallment!)}`)}
-                    {debt.cents > 0 && line('Falta pagar', <><span className="text-destructive">{brl(debt.cents)}</span>{d2(debt.estimated ? 'parcela × parcelas restantes, com juros' : 'saldo devedor informado')}</>)}
-                  </>}
-                  {line('Custos', p.categoryIds.length === 0 ? <span className="text-muted-foreground">escolha as categorias de custo no editar</span> : <>
-                    {c.months ? `${brl(c.avgCents)}/mês em média` : 'sem meses fechados ainda'}{c.thisMonthCents > 0 && ` · ${brl(c.thisMonthCents)} este mês`}
-                    {d2(<>{p.categoryIds.map(id => catName.get(id) ?? 'categoria apagada').join(', ')}{c.months ? ` · ${brl(c.totalCents)} em ${c.months} ${c.months === 1 ? 'mês' : 'meses'}` : ''}</>)}
-                  </>)}
-                  {line('IR', <>Grupo {KIND[p.kind].grupo} · Código {KIND[p.kind].codigo}{ir && d2(`em 31/12/${lastYear}: ${brl(ir.cents)} · discriminação em Declaração IR`)}</>)}
-                </div>
-              </Card>
-            )
-          })}
+          {list.map(p => <Card key={p.id} className="h-full min-w-0 p-4">{bemDetail(p)}</Card>)}
         </div>
-      </>)}
+      </>) : null}
 
       {form && <FormDialog key={form.editing?.id ?? 'novo'} initial={form.f} editing={form.editing} busy={busy} error={error} today={today} categories={gastos.data.categories.filter(c => c.countsAsSpending)}
         onCancel={() => { setForm(null); setError(null) }} onSave={salvar} onOpenCategorias={onOpenCategorias} />}
+
+      <Dialog open={detail !== null} onOpenChange={o => { if (!o) setDetail(null) }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader className="sr-only"><DialogTitle>{detail?.name}</DialogTitle><DialogDescription>detalhes do bem</DialogDescription></DialogHeader>
+          {detail && bemDetail(detail)}
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={del !== null} onOpenChange={o => { if (!o && !busy) setDel(null) }}>
         <AlertDialogContent>
