@@ -1,7 +1,8 @@
 import { PERFIS } from '../../domain/perfis'
-import { PERGUNTAS_PADRAO } from '../../domain/diagrama'
+import { PERGUNTAS_PADRAO, respostasDoTicker } from '../../domain/diagrama'
+import type { CorporateEvent } from '../../domain/types'
 import type { Portfolio } from '../../domain/portfolio'
-import { avisosPerfil, lerMetas, notasDaCarteira, novaPerguntaId, validarAporte, validarPergunta } from './build'
+import { aplicarRespostas, avisosPerfil, lerMetas, notasDaCarteira, novaPerguntaId, validarAporte, validarPergunta } from './build'
 
 test('avisosPerfil: meta sem posição e posição sem meta', () => {
   expect(avisosPerfil(PERFIS[2].metas, ['Ação', 'FII', 'ETF', 'renda_fixa'])).toEqual({ semPosicao: ['exterior', 'cripto'], semMeta: ['ETF'] })
@@ -62,4 +63,27 @@ test('novaPerguntaId segue <modelo>-<n> e não repete, nem o id de uma pergunta 
   expect(novaPerguntaId('fii', existentes)).toBe('fii-1002')
   vi.setSystemTime(2000)
   expect(novaPerguntaId('fii', [])).toBe('fii-2000')
+})
+
+describe('aplicarRespostas', () => {
+  const troca: CorporateEvent[] = [{ id: 'e1', kind: 'mudanca_ticker', ticker: 'VIIA3', newTicker: 'BHIA3', date: '2023-09-01' }]
+
+  it('grava no ticker atual sem tocar nos outros', () => {
+    const todas = { ITSA4: { a: true } }
+    expect(aplicarRespostas(todas, 'bhia3f', { b: false }, [])).toEqual({ ITSA4: { a: true }, BHIA3: { b: false } })
+    expect(todas).toEqual({ ITSA4: { a: true } })
+  })
+
+  it('pular tira a resposta, e sem nenhuma o ticker some', () => {
+    expect(aplicarRespostas({ BHIA3: { a: true, b: true } }, 'BHIA3', { b: true }, [])).toEqual({ BHIA3: { b: true } })
+    expect(aplicarRespostas({ BHIA3: { a: true } }, 'BHIA3', {}, [])).toEqual({})
+  })
+
+  it('no ticker renomeado, apaga o antigo e a resposta pulada não volta', () => {
+    const todas = { VIIA3: { a: true, b: true }, BHIA3: { c: false }, ITSA4: { a: true } }
+    const { a: _, ...editadas } = respostasDoTicker('BHIA3', todas, troca)
+    const salvas = aplicarRespostas(todas, 'BHIA3', editadas, troca)
+    expect(salvas).toEqual({ BHIA3: { b: true, c: false }, ITSA4: { a: true } })
+    expect(respostasDoTicker('BHIA3', salvas, troca)).toEqual({ b: true, c: false })
+  })
 })

@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { modeloDe, notaDe, respostasDoTicker } from '../../domain/diagrama'
 import { yahooSymbol } from '../../domain/ledger'
 import { editCents, formatCents } from '../../domain/money'
 import type { Cents } from '../../domain/types'
@@ -20,6 +21,7 @@ import type { SectionId } from '../configuracoes/secoes'
 import { Linhas } from '../resumoInvestimentos/Linhas'
 import { BOLSA, classTitle, type ClassKey, type ClassSummary, type Item } from './build'
 import { pct, qtyText, sign, when } from './fmt'
+import { Questionario } from './Questionario'
 import { Segmentos } from './Segmentos'
 import { useCloses } from './useCloses'
 
@@ -119,6 +121,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
   const [confirm, setConfirm] = useState<'asset' | 'price' | null>(null)
   const [seg, setSeg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [perguntando, setPerguntando] = useState(false)
   const run = async (fn: () => Promise<void>) => { try { await fn(); setError(null); await reload() } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) } }
 
   const symbol = item.kind === 'bolsa' ? yahooSymbol(item.row.ticker) : item.kind === 'manual' ? item.a.quoteSymbol : null
@@ -140,6 +143,9 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
     segment?.segment, brokers.join(', ') || null,
     item.kind === 'rf' ? item.h.issuer ?? (/^tesouro/i.test(item.h.name) ? 'Tesouro Nacional' : null) : null,
   ].filter(Boolean).join(' · ')
+
+  const modelo = item.kind === 'bolsa' ? modeloDe(item.row.assetType) : null
+  const nota = modelo && item.kind === 'bolsa' ? notaDe(respostasDoTicker(item.row.ticker, data.respostas, data.events), data.perguntas[modelo]) : null
 
   const menu: ReactNode[] = []
   if (item.kind === 'bolsa') {
@@ -229,6 +235,13 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
             </Row>
           )}
           {!simples && <Row label="Custo">{brl(item.row.costCents)}</Row>}
+          {modelo && nota && <>
+            <Row label="Nota">
+              <span className="mr-2">{nota.nota === null ? 'sem nota' : `${nota.nota} · ${nota.respondidas}/${nota.total}`}</span>
+              <Button variant="link" size="xs" className="h-auto p-0" onClick={() => setPerguntando(true)}>{nota.respondidas ? 'Revisar' : 'Responder'}</Button>
+            </Row>
+            <Questionario ticker={item.row.ticker} modelo={modelo} open={perguntando} onOpenChange={setPerguntando} />
+          </>}
         </>}
         {item.kind === 'rf' && <>
           {item.h.indexer && <Row label="Indexador">{item.h.indexer}</Row>}

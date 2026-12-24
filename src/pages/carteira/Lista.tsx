@@ -1,12 +1,14 @@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/ui/button'
 import { ChevronRight, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { formatCents } from '../../domain/money'
+import { useData } from '../../state/DataProvider'
 import { useViewMode } from '../../ui/mode'
+import { notasDaCarteira } from '../aportar/build'
 import { bySegment, classVar, fold, groupRf, type ClassSummary, type Item } from './build'
 import { pct } from './fmt'
 
@@ -18,6 +20,8 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
   onItem(id: string): void; onClass(key: string): void
 }) {
   const simples = useViewMode() === 'simples'
+  const { data, derived } = useData()
+  const notas = useMemo(() => notasDaCarteira(derived.portfolio, data), [derived.portfolio, data])
   const [q, setQ] = useState('')
   const [showClosed, setShowClosed] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -42,10 +46,12 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
       {!shown.length && <p className="px-2 py-4 text-sm text-muted-foreground">Nenhum ativo com “{q}”.</p>}
       {shown.map(({ c, items }) => {
         const open = items.filter(i => !i.closed), closed = items.filter(i => i.closed)
+        const nota = (i: (typeof items)[number]) => (i.kind === 'bolsa' ? notas.get(i.row.ticker) ?? null : null)
         const row = (i: (typeof items)[number]) => (
           <Button key={i.id} type="button" variant="ghost" onClick={() => onItem(i.id)} aria-current={selected === i.id || undefined}
             className={cn('h-auto min-h-9 justify-start gap-2 px-2 py-1.5 text-left font-normal hover:bg-accent/50', selected === i.id && 'bg-primary/15 text-foreground', i.closed && 'text-muted-foreground')}>
             <span className="min-w-0 truncate">{i.name}</span>
+            {nota(i) !== null && <Badge variant="secondary" className="h-5 px-1.5 text-2xs"><span className="sr-only">nota </span>{nota(i)}</Badge>}
             {i.valueCents === null && !i.closed && <Badge variant="outline" className="h-5 border-s-duvida/40 px-1.5 text-2xs text-s-duvida">sem cotação</Badge>}
             {dupIds.has(i.id) && <Badge variant="outline" className="h-5 border-s-duvida/40 px-1.5 text-2xs text-s-duvida">duplicado?</Badge>}
             {i.closed && <Badge variant="secondary" className="h-5 px-1.5 text-2xs">encerrado</Badge>}

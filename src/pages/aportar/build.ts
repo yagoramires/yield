@@ -1,6 +1,7 @@
-import { modeloDe, notaDe, respostasDoTicker, type Modelo, type Pergunta } from '../../domain/diagrama'
+import { modeloDe, notaDe, respostasDoTicker, type Modelo, type Pergunta, type Respostas } from '../../domain/diagrama'
 import type { Portfolio } from '../../domain/portfolio'
-import type { Cents } from '../../domain/types'
+import { normalizeTicker } from '../../domain/ledger'
+import type { Cents, CorporateEvent } from '../../domain/types'
 import type { Dataset } from '../../db/repo'
 import type { ClassKey } from '../carteira/build'
 import { parseMoney } from '../notas/build'
@@ -11,6 +12,13 @@ export function notasDaCarteira(p: Portfolio, d: Pick<Dataset, 'perguntas' | 're
     const modelo = modeloDe(r.assetType)
     return [r.ticker, modelo ? notaDe(respostasDoTicker(r.ticker, d.respostas, d.events), d.perguntas[modelo]).nota : null]
   }))
+}
+
+/** Respostas a gravar: o conjunto editado (já mesclado) vai para o ticker atual e as chaves antigas dele saem, senão a resposta pulada voltaria na leitura. */
+export function aplicarRespostas(todas: Respostas, ticker: string, editadas: Record<string, boolean>, events: CorporateEvent[]): Respostas {
+  // a chave é deste ativo se a leitura a alcança a partir do ticker atual
+  const outras: Respostas = Object.fromEntries(Object.entries(todas).filter(([k]) => !Object.keys(respostasDoTicker(ticker, { [k]: { x: true } }, events)).length))
+  return Object.keys(editadas).length ? { ...outras, [normalizeTicker(ticker)]: editadas } : outras
 }
 
 export function validarAporte(texto: string): Cents {
