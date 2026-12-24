@@ -1,9 +1,9 @@
-import type { BudgetLine, Category, Possession, Txn } from './records'
-import { installmentOf } from './bens'
-import type { Subscription } from './assinaturas'
-import { displayName, normalizeDescription } from './gastos'
-import { installmentIn, parcKey, purchaseOfKey, purchases, type Purchase } from './parcelas'
-import type { Cents, ISODate, Month } from './types'
+import type { BudgetLine, Category, Possession, Txn } from './records.ts'
+import { installmentOf } from './bens.ts'
+import type { Subscription } from './assinaturas.ts'
+import { displayName, normalizeDescription } from './gastos.ts'
+import { installmentIn, parcKey, purchaseOfKey, purchases, type Purchase } from './parcelas.ts'
+import type { Cents, ISODate, Month } from './types.ts'
 
 export interface Suggestion { key: string; reason: 'assinatura' | 'parcela'; name: string; amountCents: Cents; categoryId: string | null; installmentCurrent: number | null; installmentTotal: number | null; recurring: boolean }
 

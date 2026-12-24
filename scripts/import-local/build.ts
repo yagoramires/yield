@@ -7,6 +7,7 @@ const TABLES = [
   'accounts', 'transactions', 'categories', 'category_rules', 'category_overrides', 'subscription_dismissals', 'pluggy_items',
   'budget_months', 'income_sources', 'budget_lines', 'budget_dismissals', 'issuers', 'brokers', 'rf_moves', 'rf_positions',
   'crypto_balances', 'budget_goals', 'pluggy_investments', 'possessions', 'quote_dividends', 'asset_segments',
+  'budget_overrides', 'savings_goals',
 ]
 // R8: o perfil novo já nasce com as categorias padrão; o import sobrescreve. meta idem, por segurança.
 const UPSERT: Record<string, string> = { categories: 'id', meta: 'key' }

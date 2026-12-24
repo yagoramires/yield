@@ -2,7 +2,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
-import { DEFAULT_PJ, FIXAS_PADRAO, addLines, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource } from './orcamentoRepo'
+import { deleteCategory, loadGastos, saveCategory, setCategoryPlanKind } from './gastosRepo'
+import { DEFAULT_PJ, FIXAS_PADRAO, addLines, deleteOverride, loadPlano, resetPlano, saveOverride, saveTarget, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource } from './orcamentoRepo'
 
 let db: Db
 beforeEach(async () => { db = await createTestDb() })
@@ -228,5 +229,53 @@ describe('excluir mês e copiar para mês vazio', () => {
     await createMonth(db, '2026-11', [])
     await addLines(db, '2026-11', [linha('Luz'), linha('Água', { position: 1 })])
     expect((await loadOrcamento(db)).lines.map(l => [l.month, l.name])).toEqual([['2026-11', 'Luz'], ['2026-11', 'Água']])
+  })
+})
+
+describe('orçamento automático (migração 20261224000100)', () => {
+  let reserva = ''
+  const comAuto = async () => {
+    const d = await createTestDb()
+    reserva = await saveCategory(d, 'Reserva', false)
+    return d
+  }
+  const ov = (extra = {}) => ({ key: 'var:mercado', fromMonth: '2026-12', onlyMonth: false, removed: false, amountCents: 100, name: 'Mercado', categoryId: 'mercado', bloco: 'variavel' as const, ...extra })
+
+  test('categorias ganham plan_kind vazio e gravável', async () => {
+    const d = await comAuto()
+    expect(await d.select(`SELECT plan_kind AS "planKind" FROM categories WHERE id = ?`, [reserva])).toEqual([{ planKind: null }])
+    await setCategoryPlanKind(d, reserva, 'guardado')
+    expect((await loadGastos(d)).categories.find(c => c.id === reserva)?.planKind).toBe('guardado')
+  })
+
+  test('ajuste valendo apaga os valendo depois dele; "só este mês" convive', async () => {
+    const d = await comAuto()
+    await saveOverride(d, ov({ fromMonth: '2027-02', amountCents: 300 }))
+    await saveOverride(d, ov({ fromMonth: '2027-01', onlyMonth: true, amountCents: 200 }))
+    await saveOverride(d, ov({ amountCents: 100 }))
+    await saveOverride(d, ov({ amountCents: 150 })) // mesma chave: atualiza, não duplica
+    expect((await loadPlano(d)).overrides.map(o => [o.fromMonth, o.onlyMonth, o.amountCents])).toEqual([['2026-12', false, 150], ['2027-01', true, 200]])
+    await deleteOverride(d, { key: 'var:mercado', fromMonth: '2027-01', onlyMonth: true })
+    expect((await loadPlano(d)).overrides).toHaveLength(1)
+  })
+
+  test('voltar ao automático apaga do mês em diante e grava o neutro', async () => {
+    const d = await comAuto()
+    await saveOverride(d, ov({ fromMonth: '2026-10' }))
+    await saveOverride(d, ov({ key: 'manual:1', fromMonth: '2026-12', bloco: 'fixo' }))
+    await resetPlano(d, { deleteFrom: '2026-12', add: [{ ...ov(), amountCents: null, name: null, categoryId: null, bloco: null }] })
+    expect((await loadPlano(d)).overrides.map(o => [o.key, o.fromMonth, o.amountCents])).toEqual([['var:mercado', '2026-10', 100], ['var:mercado', '2026-12', null]])
+  })
+
+  test('objetivo guarda e tira o total; some com a categoria', async () => {
+    const d = await comAuto()
+    await saveTarget(d, reserva, 2400000)
+    await saveTarget(d, reserva, 2500000)
+    expect((await loadPlano(d)).targets).toEqual({ [reserva]: 2500000 })
+    await saveTarget(d, reserva, null)
+    expect((await loadPlano(d)).targets).toEqual({})
+    await saveTarget(d, reserva, 100)
+    await deleteCategory(d, reserva, null)
+    expect((await loadPlano(d)).targets).toEqual({})
   })
 })

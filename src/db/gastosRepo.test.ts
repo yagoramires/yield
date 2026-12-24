@@ -6,7 +6,7 @@ import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
 import {
   deleteAccount, deleteCategory, deletePluggyItem, deleteRule, dismissRuleSuggestion, dismissSubscription, insertTxns, loadGastos,
   replaceWindow, saveCategory, savePluggyItem, saveRule, setLastSync, setOverride, updateCategory, upsertAccount,
-  saveCompanyNames, saveOwnerNames,
+  saveCompanyNames, saveOwnerNames, setCategoryPlanKind, setCategoryParent, confirmSubscription,
 } from './gastosRepo'
 import { loadOrcamento, saveGoals, saveLine } from './orcamentoRepo'
 
@@ -204,4 +204,33 @@ test('remover o banco leva os investimentos lidos dele junto', async () => {
   await replaceBankInvestments(db, 'it1', [{ id: 'i1', itemId: 'it1', name: 'RDB Exemplo', type: 'FIXED_INCOME', subtype: 'RDB', balanceCents: 100, costCents: null, fetchedAt: '2026-10-30T12:00:00Z' }])
   await deletePluggyItem(db, 'it1')
   expect((await loadAll(db)).bankInvestments).toEqual([])
+})
+
+describe('plano, subcategorias e assinaturas confirmadas', () => {
+  test('plan_kind grava e volta ao automático (coluna da migração 023)', async () => {
+    await setCategoryPlanKind(db, 'lazer', 'guardado')
+    expect((await loadGastos(db)).categories.find(c => c.id === 'lazer')?.planKind).toBe('guardado')
+    await setCategoryPlanKind(db, 'lazer', null)
+    expect((await loadGastos(db)).categories.find(c => c.id === 'lazer')?.planKind).toBeNull()
+  })
+  test('sub fica dentro da categoria, um nível só, e volta ao primeiro nível quando o pai é apagado', async () => {
+    const pai = await saveCategory(db, 'Pets', true)
+    const sub = await saveCategory(db, 'Ração', true)
+    await setCategoryParent(db, sub, pai)
+    await setCategoryParent(db, 'mercado', 'alimentacao')
+    const cats = (await loadGastos(db)).categories
+    expect(cats.find(c => c.id === sub)?.parentId).toBe(pai)
+    expect(cats.find(c => c.id === 'mercado')?.parentId).toBe('alimentacao')
+    await expect(setCategoryParent(db, pai, 'lazer')).rejects.toThrow() // Pets tem sub
+    await expect(setCategoryParent(db, 'lazer', sub)).rejects.toThrow() // Ração já é sub
+    await deleteCategory(db, pai, null)
+    expect((await loadGastos(db)).categories.find(c => c.id === sub)?.parentId).toBeNull()
+    await setCategoryParent(db, 'mercado', null)
+    expect((await loadGastos(db)).categories.find(c => c.id === 'mercado')?.parentId).toBeNull()
+  })
+  test('confirmSubscription guarda a assinatura uma vez', async () => {
+    await confirmSubscription(db, 'c1|spotify')
+    await confirmSubscription(db, 'c1|spotify')
+    expect((await loadGastos(db)).confirmedSubs).toEqual(['c1|spotify'])
+  })
 })
