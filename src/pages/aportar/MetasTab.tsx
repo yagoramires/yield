@@ -8,7 +8,7 @@ import { PERFIS } from '../../domain/perfis'
 import { errText } from '../../domain/text'
 import { useData } from '../../state/DataProvider'
 import { carteiraClasses, classTitle, classVar, type ClassKey } from '../carteira/build'
-import { avisosPerfil } from './build'
+import { avisosPerfil, lerMetas } from './build'
 
 type Metas = Partial<Record<ClassKey, number>>
 type Draft = Partial<Record<ClassKey, string>>
@@ -27,16 +27,13 @@ export function MetasTab() {
   const draft = edited ?? toDraft(data.metasClasse)
   const classes = carteiraClasses(derived.portfolio).map(c => c.key)
   const rows = [...new Set([...classes, ...Object.keys(data.metasClasse), ...Object.keys(draft)])] as ClassKey[]
-  // campo vazio é classe sem meta
-  const filled = rows.filter(k => draft[k]?.trim()).map(k => [k, Number(draft[k]!.trim().replace(',', '.'))] as const)
-  const valid = filled.filter(([, v]) => v > 0 && v <= 100)
-  const metas: Metas = Object.fromEntries(valid)
-  const sum = valid.reduce((s, [, v]) => s + v, 0)
+  const { metas, soma, invalida, avisoSoma } = lerMetas(draft, rows)
+  const preenchidas = Object.entries(metas) as [ClassKey, number][]
   const { semPosicao, semMeta } = avisosPerfil(metas, classes)
 
   const change = (next: Draft) => { setError(null); setEdited(next) }
   const save = async () => {
-    if (filled.some(([, v]) => !(v >= 0 && v <= 100))) return setError('Cada meta é um número entre 0 e 100.')
+    if (invalida) return setError('Cada meta é um número entre 0 e 100.')
     try { await api.repo.saveMetasClasse(metas); await reload(); setEdited(null) } catch (e) { setError(`Não foi possível salvar: ${errText(e)}`) }
   }
 
@@ -61,12 +58,11 @@ export function MetasTab() {
             <span className="text-sm text-muted-foreground">%</span>
           </div>
         ))}
-        <p className="text-xs text-muted-foreground">Soma das metas: <b>{num(sum)}%</b></p>
-        <StackedBar segments={valid.map(([k, v]) => ({ label: classTitle(k), value: v, color: classVar(k) }))} />
-        {/* diferença em centésimos, para o erro de ponto flutuante não disparar o aviso em 99,99 */}
-        {Math.round(Math.abs(sum - 100) * 100) > 1 && <p className="text-sm text-s-duvida">as metas somam {num(sum)}%; o cálculo usa a proporção entre elas</p>}
-        {valid.length > 0 && semPosicao.length > 0 && <p className="text-sm text-s-duvida">Com meta e sem ativo para receber o aporte: {nomes(semPosicao)}. Essa parte fica como não alocada.</p>}
-        {valid.length > 0 && semMeta.length > 0 && <p className="text-sm text-s-duvida">Com posição e sem meta, não vão receber aporte: {nomes(semMeta)}.</p>}
+        <p className="text-xs text-muted-foreground">Soma das metas: <b>{num(soma)}%</b></p>
+        <StackedBar segments={preenchidas.map(([k, v]) => ({ label: classTitle(k), value: v, color: classVar(k) }))} />
+        {avisoSoma && <p className="text-sm text-s-duvida">as metas somam {num(soma)}%; o cálculo usa a proporção entre elas</p>}
+        {preenchidas.length > 0 && semPosicao.length > 0 && <p className="text-sm text-s-duvida">Com meta e sem ativo para receber o aporte: {nomes(semPosicao)}. Essa parte fica como não alocada.</p>}
+        {preenchidas.length > 0 && semMeta.length > 0 && <p className="text-sm text-s-duvida">Com posição e sem meta, não vão receber aporte: {nomes(semMeta)}.</p>}
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         <div><Button size="sm" onClick={() => void save()}>Salvar metas</Button></div>
       </Card>

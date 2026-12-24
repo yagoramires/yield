@@ -25,13 +25,13 @@ import type { SectionId } from './configuracoes/secoes'
 // valor do KPI menor no celular (2 colunas), para não cortar
 const KPI = 'font-mono'
 
-export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettings(at?: SectionId): void; initialClass?: string | null }) {
+export function Carteira({ onOpenSettings, initialClass = null, initialItem = null }: { onOpenSettings(at?: SectionId): void; initialClass?: string | null; initialItem?: string | null }) {
   const { data, derived, refreshing, refreshQuotesNow, binance } = useData()
   const { portfolio: p } = derived
   const { brl } = useHideValues()
   const isMobile = useIsMobile()
   const [sel, setSel] = useState<string | null>(null)
-  const [sheet, setSheet] = useState(!!initialClass)
+  const [sheet, setSheet] = useState(!!(initialClass || initialItem))
   const [form, setForm] = useState<AtivoForm | null>(null)
 
   const classes = carteiraClasses(p)
@@ -45,9 +45,9 @@ export function Carteira({ onOpenSettings, initialClass = null }: { onOpenSettin
   const groups = classes.map(c => ({ c, items: items.filter(i => i.cls === c.key).sort((a, b) => Number(a.closed) - Number(b.closed) || (b.valueCents ?? -1) - (a.valueCents ?? -1)) }))
   const dup = duplicates(p, data.manualAssets, derived.bank)
   const dupIds = new Set([...dup.keys()].map(id => `m:${id}`))
-  // escolha: a clicada; senão a classe pedida pelo Resumo; senão o primeiro ativo da maior classe
-  const fallback = initialClass ? `cls:${pickClass(classes, initialClass)}` : groups[0]?.items[0] ? groups[0].items[0].id : classes[0] ? `cls:${classes[0].key}` : null
   const valid = (s: string | null) => s !== null && (s.startsWith('cls:') ? classes.some(c => `cls:${c.key}` === s) : items.some(i => i.id === s))
+  // escolha: a clicada; senão o ativo pedido pelo Aportar ou a classe pedida pelo Resumo; senão o primeiro ativo da maior classe
+  const fallback = valid(initialItem) ? initialItem : initialClass ? `cls:${pickClass(classes, initialClass)}` : groups[0]?.items[0] ? groups[0].items[0].id : classes[0] ? `cls:${classes[0].key}` : null
   const current = valid(sel) ? sel : fallback
   const item = items.find(i => i.id === current)
   const cls = classes.find(c => (item ? c.key === item.cls : `cls:${c.key}` === current))
