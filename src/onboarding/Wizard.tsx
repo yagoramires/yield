@@ -1,9 +1,5 @@
-import { invoke } from '@tauri-apps/api/core'
-import { CalendarRange, Car, ChartLine, Check, CircleOff, ReceiptText, Sparkles, type LucideIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { gb, machineLabel, pickModel, type Hardware } from '../ai/catalog'
-import { getHardware } from '../ai/server'
-import { setAiSettings, useAiSettings } from '../ai/settings'
+import { CalendarRange, Car, ChartLine, Check, ReceiptText, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
 import { ImportarB3 } from '../pages/Configuracoes'
 import { Binance } from '../pages/configuracoes/Binance'
 import { OpenFinance } from '../pages/configuracoes/OpenFinance'
@@ -20,7 +16,6 @@ const STEPS = [
   { t: 'Seu perfil', d: 'nome, foto e PIN' },
   { t: 'Como você quer usar', d: 'abas do menu' },
   { t: 'Conectar contas', d: 'bancos e arquivos' },
-  { t: 'Assistente com IA', d: 'opcional' },
   { t: 'Pronto', d: 'resumo' },
 ]
 
@@ -39,31 +34,17 @@ export const disabledFrom = (chosen: Module[]): Module[] => USES.map(u => u.key)
 export function Wizard({ step }: { step: number }) {
   const { profile, profiles, save, hasPin } = useProfiles()
   const modules = useModules()
-  const ai = useAiSettings()
   const { gastos, data } = useData()
   const [uses, setUses] = useState<Module[]>(() => USES.map(u => u.key).filter(k => !modules.disabled.includes(k)))
-  const [iaChoice, setIaChoice] = useState<'sim' | 'nao' | null>(ai.off === null ? null : ai.off ? 'nao' : 'sim')
-  const [hw, setHw] = useState<Hardware | null>(null)
   const [tour, setTour] = useState(true)
-  useEffect(() => { if (step === 3) getHardware().then(setHw, () => {}) }, [step])
 
   const go = (n: number) => setOnboarding({ setup: Math.max(0, Math.min(n, SETUP_STEPS - 1)) })
-  const pick = hw ? pickModel(hw) : null
-  const model = pick && 'model' in pick ? pick.model : null
 
   const next = () => {
     if (step === 1) modules.set(disabledFrom(uses))
-    if (step === 3) {
-      if (iaChoice === 'sim' && ai.off === false && ai.modelId) { /* já usa o Assistente: mantém o modelo escolhido */ }
-      else if (iaChoice === 'sim' && model) {
-        setAiSettings({ off: false, modelId: model.id, tokS: null })
-        // baixa em segundo plano; o Assistente mostra o andamento (vem do Rust) e liga quando terminar
-        void invoke('ai_download', { url: model.url, sha256: model.sha256, file: model.file, bytes: model.bytes }).catch(() => {})
-      } else setAiSettings({ off: true })
-    }
     go(step + 1)
   }
-  const skip = () => { if (step === 3 && ai.off === null) setAiSettings({ off: true }); go(step + 1) }
+  const skip = () => go(step + 1)
   const finish = () => setOnboarding({ setup: null, tour })
 
   const others = profiles.filter(p => p.id !== profile.id)
@@ -124,24 +105,6 @@ export function Wizard({ step }: { step: number }) {
           </div>
         </>}
         {step === 3 && <>
-          <h1>Quer usar o Assistente?</h1>
-          <p className="lead">Uma IA que roda neste computador, responde perguntas sobre seus gastos e investimentos e aponta o que importa no mês. Nenhum dado financeiro sai daqui.</p>
-          <div className="wz-choice two" role="radiogroup" aria-label="Usar o Assistente">
-            <button type="button" role="radio" aria-checked={iaChoice === 'sim'} className={`wz-ch${iaChoice === 'sim' ? ' sel' : ''}`} disabled={!model} onClick={() => setIaChoice('sim')}>
-              <span className="tick" aria-hidden>{iaChoice === 'sim' && <Check size={12} />}</span>
-              <Sparkles size={20} aria-hidden />
-              <b>Sim, quero o Assistente</b>
-              <span className="t2">{!hw ? 'Vendo o que este computador aguenta…' : model ? `Baixa o ${model.name} (${gb(model.bytes)}) em segundo plano, uma vez só. ${machineLabel(hw)}.` : pick && 'unavailable' in pick ? pick.unavailable : ''}</span>
-            </button>
-            <button type="button" role="radio" aria-checked={iaChoice === 'nao'} className={`wz-ch${iaChoice === 'nao' ? ' sel' : ''}`} onClick={() => setIaChoice('nao')}>
-              <span className="tick" aria-hidden>{iaChoice === 'nao' && <Check size={12} />}</span>
-              <CircleOff size={20} aria-hidden />
-              <b>Agora não</b>
-              <span className="t2">A aba some do menu. Dá para ligar depois em Configurações › Assistente (IA).</span>
-            </button>
-          </div>
-        </>}
-        {step === 4 && <>
           <h1>Tudo pronto, {profile.name}</h1>
           <p className="lead">Seu yield ficou assim. Dá para mudar qualquer coisa em Configurações.</p>
           <div className="conn-list wz-sum">
@@ -151,7 +114,6 @@ export function Wizard({ step }: { step: number }) {
               gastos.data.pluggyItems.length ? `${gastos.data.pluggyItems.length} ${gastos.data.pluggyItems.length === 1 ? 'banco' : 'bancos'} pelo Open Finance` : null,
               data.cryptoBalances.length ? 'Binance conectada' : null,
             ].filter(Boolean).join(' · ') || 'Nenhuma ainda'}</div></div></div>
-            <div className="conn-row"><div className="grow"><b>Assistente</b><div className="muted">{ai.off === false ? 'Ligado; o modelo baixa em segundo plano' : 'Desligado'}</div></div></div>
           </div>
           <label className="toggle-row" style={{ marginTop: 16, maxWidth: 560 }}>
             <span>Mostrar um tour rápido pelo app<small>4 ou 5 balões apontando onde fica cada coisa</small></span>
@@ -163,7 +125,7 @@ export function Wizard({ step }: { step: number }) {
           <span className="sp" />
           {step > 0 && step < SETUP_STEPS - 1 && <button type="button" className="b ghost" onClick={skip}>Pular</button>}
           {step === 0 ? <button type="submit" form="wz-perfil" className="b pri">Continuar</button>
-            : step < SETUP_STEPS - 1 ? <button type="button" className="b pri" disabled={(step === 1 && !uses.length) || (step === 3 && (!iaChoice || (iaChoice === 'sim' && !model && !(ai.off === false && ai.modelId))))} onClick={next}>Continuar</button>
+            : step < SETUP_STEPS - 1 ? <button type="button" className="b pri" disabled={(step === 1 && !uses.length)} onClick={next}>Continuar</button>
               : <button type="button" className="b pri" onClick={finish}>Abrir o yield</button>}
         </div>
       </main>

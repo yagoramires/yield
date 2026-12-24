@@ -10,7 +10,6 @@ export const SECTIONS = [
   { id: 'importar', group: 'Dados', label: 'Importar arquivos', words: 'b3 área do investidor negociação posição movimentação xlsx orçamento csv planilha' },
   { id: 'renda', group: 'Dados', label: 'Renda e orçamento', words: 'fontes de renda salário clt pj mei pró-labore' },
   { id: 'proventos', group: 'Dados', label: 'Proventos', words: 'dividendos jcp rendimentos' },
-  { id: 'ia', group: 'Recursos', label: 'Assistente (IA)', words: 'ia local modelo inteligência artificial chat insights' },
   { id: 'cotacoes', group: 'Recursos', label: 'Cotações', words: 'yahoo finance atualizar preços' },
   { id: 'celular', group: 'App', label: 'Acesso pelo celular', words: 'celular iphone android relay qr parear remoto' },
   { id: 'backup', group: 'App', label: 'Backup', words: 'exportar importar restaurar senha .yield' },

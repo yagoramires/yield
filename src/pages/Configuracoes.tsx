@@ -1,6 +1,5 @@
 import { ChevronLeft, Search } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
-import { useAiSettings } from '../ai/settings'
 import { useData } from '../state/DataProvider'
 import { refreshLine } from './configuracoes/build'
 import { Backup } from './configuracoes/Backup'
@@ -11,7 +10,6 @@ import { Binance } from './configuracoes/Binance'
 import { Proventos } from './configuracoes/Proventos'
 import { Modulos } from './configuracoes/Modulos'
 import { Aparencia } from './configuracoes/Aparencia'
-import { IaLocal } from './configuracoes/IaLocal'
 import { Perfil } from './configuracoes/Perfil'
 import { Celular } from './configuracoes/Celular'
 import { IS_PHONE } from '../phone/phone'
@@ -63,7 +61,6 @@ const BODY: Record<SectionId, () => ReactNode> = {
   importar: () => <><ImportarB3 /><div style={{ marginTop: 12 }}><ImportarOrcamento /></div></>,
   renda: () => <FontesRenda />,
   proventos: () => <Proventos />,
-  ia: () => <IaLocal />,
   cotacoes: () => <Cotacoes />,
   celular: () => IS_PHONE ? <div className="card muted">Os celulares são pareados e esquecidos pelo Yield do computador.</div> : <Celular />,
   backup: () => <Backup />,
@@ -77,10 +74,8 @@ export function Configuracoes({ at }: { at?: SectionId }) {
   const [open, setOpen] = useState(!!at) // no celular: menu de seções ou a seção aberta
   const [query, setQuery] = useState('')
   const { gastos, binance } = useData()
-  const ai = useAiSettings()
   const badges: Partial<Record<SectionId, ReactNode>> = {
     contas: (gastos.lastSyncResult?.errors.length || binance.error) && <span className="pill bad">erro</span>,
-    ia: ai.off !== false && <span className="pill">off</span>,
   }
 
   const go = (id: SectionId) => { setSection(id); setOpen(true); saveSection(id) }

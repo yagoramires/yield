@@ -13,9 +13,6 @@ import { Assinaturas } from './pages/Assinaturas'
 import { Categorias } from './pages/Categorias'
 import { Orcamento } from './pages/Orcamento'
 import { Bens } from './pages/Bens'
-import { Assistente } from './pages/Assistente'
-import { useAiSettings } from './ai/settings'
-import { AiPergunta } from './pages/assistente/Pergunta'
 import { moduleOf, ROUTES, type Route } from './ui/routes'
 import { useModules } from './ui/prefs'
 import { EyeToggle, useHideValues } from './ui/HideValues'
@@ -45,11 +42,9 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem(scoped('yield.route'), route) } catch { /* sem storage, só não lembra */ } }, [route])
   // módulo desligado em Configurações: a tela dele sai do menu e o app vai para a primeira tela de um módulo ligado
   const { enabled } = useModules()
-  const ai = useAiSettings()
   useEffect(() => {
-    // Assistente desligado (ou ainda sem resposta) também sai, como um módulo desligado
-    if (!enabled(moduleOf(route)) || (route === 'assistente' && ai.off !== false)) setRoute(ROUTES.find(g => g.module && enabled(g.module))?.items[0].route ?? 'configuracoes')
-  }, [route, enabled, ai.off])
+    if (!enabled(moduleOf(route))) setRoute(ROUTES.find(g => g.module && enabled(g.module))?.items[0].route ?? 'configuracoes')
+  }, [route, enabled])
   const { profile, profiles, save } = useProfiles()
   const owner = useData().gastos.data.ownerNames[0]?.trim()
   useEffect(() => {
@@ -66,7 +61,7 @@ export default function App() {
   const navigate = (next: Route) => { setSettingsAt(undefined); setProvMonth(''); setCarteiraClass(null); setRoute(next); setMenuOpen(false) }
   const ob = useOnboarding()
   const endTour = useCallback(() => setOnboarding({ tour: false }), [])
-  // setup inicial no lugar do app (e da pergunta da IA, que vira um passo dele)
+  // setup inicial no lugar do app
   if (ob.setup !== null) return <Wizard step={ob.setup} />
   return (
     <div className="app">
@@ -79,10 +74,9 @@ export default function App() {
       </header>
       <Sidebar route={route} onNavigate={navigate} open={menuOpen} />
       {ob.tour && <Tour onDone={endTour} />}
-      {ai.off === null && <AiPergunta onUse={() => navigate('assistente')} />}
       <main className="main">
         <UpdateBanner />
-        {route === 'investimentos-resumo' ? <ResumoInvestimentos onNavigate={navigate} onOpenProventos={m => { setProvMonth(m); setRoute('proventos') }} onOpenCarteira={(cls?: string) => { setCarteiraClass(cls ?? null); setRoute('carteira') }} onOpenImposto={() => setRoute('imposto')} onOpenNotas={() => setRoute('notas')} onOpenSettings={openSettings} /> : route === 'gastos-resumo' ? <ResumoGastos onNavigate={navigate} onOpenLancamentos={() => setRoute('lancamentos')} onOpenAssinaturas={() => setRoute('assinaturas')} onOpenSettings={openSettings} /> : route === 'lancamentos' ? <Lancamentos onOpenSettings={openSettings} /> : route === 'assinaturas' ? <Assinaturas onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'categorias' ? <Categorias onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'orcamento' ? <Orcamento onNavigate={navigate} onOpenGastos={() => setRoute('gastos-resumo')} onOpenSettings={openSettings} /> : route === 'carteira' ? <Carteira key={carteiraClass ?? ''} initialClass={carteiraClass} onOpenSettings={openSettings} /> : route === 'notas' ? <Notas /> : route === 'proventos' ? <Proventos key={provMonth} initialMonth={provMonth} onNavigate={navigate} /> : route === 'imposto' ? <Imposto /> : route === 'declaracao' ? <Declaracao /> : route === 'bens' ? <Bens onOpenCategorias={() => setRoute('categorias')} /> : route === 'assistente' ? <Assistente /> : route === 'configuracoes' ? <Configuracoes key={settingsAt} at={settingsAt} /> : (
+        {route === 'investimentos-resumo' ? <ResumoInvestimentos onOpenProventos={m => { setProvMonth(m); setRoute('proventos') }} onOpenCarteira={(cls?: string) => { setCarteiraClass(cls ?? null); setRoute('carteira') }} onOpenImposto={() => setRoute('imposto')} onOpenNotas={() => setRoute('notas')} onOpenSettings={openSettings} /> : route === 'gastos-resumo' ? <ResumoGastos onOpenLancamentos={() => setRoute('lancamentos')} onOpenAssinaturas={() => setRoute('assinaturas')} onOpenSettings={openSettings} /> : route === 'lancamentos' ? <Lancamentos onOpenSettings={openSettings} /> : route === 'assinaturas' ? <Assinaturas onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'categorias' ? <Categorias onOpenLancamentos={() => setRoute('lancamentos')} /> : route === 'orcamento' ? <Orcamento onOpenGastos={() => setRoute('gastos-resumo')} onOpenSettings={openSettings} /> : route === 'carteira' ? <Carteira key={carteiraClass ?? ''} initialClass={carteiraClass} onOpenSettings={openSettings} /> : route === 'notas' ? <Notas /> : route === 'proventos' ? <Proventos key={provMonth} initialMonth={provMonth} /> : route === 'imposto' ? <Imposto /> : route === 'declaracao' ? <Declaracao /> : route === 'bens' ? <Bens onOpenCategorias={() => setRoute('categorias')} /> : route === 'configuracoes' ? <Configuracoes key={settingsAt} at={settingsAt} /> : (
           <>
             <h1>{TITLES[route]}</h1>
             <div className="muted">Em construção.</div>

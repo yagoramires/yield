@@ -1,11 +1,11 @@
-import { BriefcaseBusiness, CalendarRange, Car, ChartLine, Coins, FileCheck2, FileText, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Sparkles, Tags, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, CalendarRange, Car, ChartLine, Coins, FileCheck2, FileText, Landmark, LayoutDashboard, ReceiptText, Repeat, Settings, Tags, type LucideIcon } from 'lucide-react'
 
-export type Route = 'investimentos-resumo' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'orcamento' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'declaracao' | 'bens' | 'assistente' | 'configuracoes'
+export type Route = 'investimentos-resumo' | 'gastos-resumo' | 'lancamentos' | 'assinaturas' | 'categorias' | 'orcamento' | 'carteira' | 'notas' | 'proventos' | 'imposto' | 'declaracao' | 'bens' | 'configuracoes'
 // módulo que a pessoa pode desligar em Configurações; Sistema fica sempre
 export type Module = 'gastos' | 'orcamento' | 'investimentos' | 'bens'
 
 export const ROUTES: {
-  page: 'Últimos gastos' | 'Orçamento mensal' | 'Investimentos' | 'Bens' | 'Assistente' | 'Sistema'
+  page: 'Últimos gastos' | 'Orçamento mensal' | 'Investimentos' | 'Bens' | 'Sistema'
   module: Module | null
   items: { route: Route | null; label: string; disabled: boolean; icon: LucideIcon }[]
 }[] = [
@@ -31,8 +31,6 @@ export const ROUTES: {
     ],
   },
   { page: 'Bens', module: 'bens', items: [{ route: 'bens', label: 'Meus bens', disabled: false, icon: Car }] },
-  // fora dos módulos: quem liga e desliga é a escolha de usar IA (primeira abertura ou Configurações › Assistente (IA))
-  { page: 'Assistente', module: null, items: [{ route: 'assistente', label: 'Assistente', disabled: false, icon: Sparkles }] },
   { page: 'Sistema', module: null, items: [{ route: 'configuracoes', label: 'Configurações', disabled: false, icon: Settings }] },
 ]
 

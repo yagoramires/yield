@@ -6140,7 +6140,6 @@ dependencies = [
  "argon2",
  "hmac",
  "keyring",
- "libc",
  "libsqlite3-sys",
  "serde",
  "serde_json",
@@ -6153,7 +6152,6 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-updater",
  "tokio",
- "windows-sys 0.60.2",
 ]
 
 [[package]]

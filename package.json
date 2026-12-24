@@ -9,7 +9,6 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "llama": "bash scripts/build-llama.sh",
     "relay": "vite build && bun relay/server.ts"
   },
   "dependencies": {

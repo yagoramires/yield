@@ -6,7 +6,7 @@ import { SETUP_KEY } from '../profiles/profiles'
 export interface Onboarding { setup: number | null; tour: boolean }
 
 export const TOUR_KEY = 'yield.tour'
-export const SETUP_STEPS = 5
+export const SETUP_STEPS = 4
 
 const read = (): Onboarding => {
   try {

@@ -68,7 +68,7 @@ describe('canal do celular', () => {
     expect(await answer('remote:switch', { id: 'casa' })).toBeNull()
     await expect(answer('remote:switch', { id: 'inventado' })).rejects.toThrow(/desconhecido/)
     expect(await answer('vault_set_pluggy', {})).toBe('ran vault_set_pluggy')
-    for (const cmd of ['profile_set_pin', 'backup_export', 'profiles_write', 'profile_remove_files', 'ai_post', 'swap_database'])
+    for (const cmd of ['profile_set_pin', 'backup_export', 'profiles_write', 'profile_remove_files', 'swap_database'])
       await expect(answer(cmd, {})).rejects.toThrow(/não disponível/)
   })
 })

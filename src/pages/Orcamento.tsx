@@ -1,7 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { Sections } from '../ui/Sections'
-import { Insights } from './assistente/Insights'
-import type { Route } from '../ui/routes'
 import { ChevronRight, Plus } from 'lucide-react'
 import { setSubscriptionCanceled } from '../db/gastosRepo'
 import { addLines, createMonth, deleteLine, deleteMonth, dismissSuggestion, saveFixedCategories, saveGoals, saveLine, saveReservaLinks, saveReservas } from '../db/orcamentoRepo'
@@ -43,7 +41,7 @@ function Track({ real, planned, soft }: { real: number; planned: number; soft?: 
   return <div className="track" style={{ height: 6, marginTop: 4 }}><div className={`fill${soft ? ' soft' : ''}${real > planned ? ' over' : ''}`} style={{ width: `${pct(real, planned)}%` }} /></div>
 }
 
-export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavigate(r: Route): void; onOpenGastos(): void; onOpenSettings(at?: SectionId): void }) {
+export function Orcamento({ onOpenGastos, onOpenSettings }: { onOpenGastos(): void; onOpenSettings(at?: SectionId): void }) {
   const { db, gastos, orcamento, bens, data: carteira, reload: reloadAll } = useData()
   const { data, month, setMonth, reload } = orcamento
   const [form, setForm] = useState<Form | null>(null)
@@ -418,7 +416,6 @@ export function Orcamento({ onNavigate, onOpenGastos, onOpenSettings }: { onNavi
           <button className="b pri" disabled={busy} onClick={() => void run(`Não foi possível trazer ${lower(prev)}`, () => addLines(db, month, copy.filter(l => !lines.some(x => x.sourceId && x.sourceId === l.sourceId))))}>Trazer {lower(prev)}</button>
         </div>
       )}
-      <Insights area="orcamento" month={month} onNavigate={onNavigate} />
       <div className="kpis">
         <div className="k"><div className="muted">Entradas</div><div className="v">{formatBRL(sum.entradasCents + outrasCents)}</div><div className="s muted">{plural(entradas.length, 'entrada do plano', 'entradas do plano')}{outras.length > 0 ? ` · ${formatBRL(outrasCents)} recebidos na conta` : ' · líquido'}</div></div>
         <div className="k"><div className="muted">Fixos + parcelas</div><div className="v">{formatBRL(fixosCents + total(parcelas))}</div><div className="s muted">{vars.fixasCents > 0 ? `${formatBRL(vars.fixasCents)} fora do plano · ` : ''}{plural(parcelas.length, 'parcela', 'parcelas')}</div></div>
