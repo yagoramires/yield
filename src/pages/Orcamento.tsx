@@ -20,17 +20,22 @@ import { monthTotals, displayName } from '../domain/gastos'
 import { suggestForMonth } from '../domain/sugestoes'
 import { brDay, errText, monthName, plural } from '../domain/text'
 import type { Cents, Month } from '../domain/types'
+import { linhasDoPlano } from '../domain/potes'
 import { dismissedFor } from '../state/autoPlan'
 import { todayISO, useData } from '../state/DataProvider'
 import { MonthNav } from '../ui/MonthNav'
+import { useViewMode } from '../ui/mode'
 import type { Option } from '../ui/Select'
 import type { SectionId } from './configuracoes/secoes'
 import { parseMoney } from './notas/build'
 import { monthProgress, pace, planLines } from './orcamento/build'
 import { Bar, PlanoBloco, StatusBadge, type ItemView, type Patch } from './orcamento/PlanoBloco'
+import { Potes } from './orcamento/Potes'
 import { SaldoContas } from './orcamento/SaldoContas'
 
 const lower = (m: Month) => monthName(m).toLowerCase()
+// antes da primeira leitura: os potes são gravados inteiros, então o card espera o que está salvo
+const SEM_PLANO: PlanoData = { overrides: [], targets: {}, potes: {} }
 const daysIn = (m: Month) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate()
 
 /** Compras do mês, mais recentes primeiro, para abrir embaixo de uma linha. */
@@ -48,7 +53,8 @@ function Compras({ txns }: { txns: Txn[] }) {
 export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onOpenGastos(): void; onOpenSettings(at?: SectionId): void; onOpenImposto?(): void }) {
   const { api, gastos, orcamento, bens, derived } = useData()
   const { data, month, setMonth } = orcamento
-  const [plano, setPlano] = useState<PlanoData>({ overrides: [], targets: {}, potes: {} })
+  const [plano, setPlano] = useState(SEM_PLANO)
+  const simples = useViewMode() === 'simples'
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -115,7 +121,15 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
       guard: [...gStats.values()].reduce((s, g) => s + g.monthCents, 0),
     }
     const semCat = txns.filter(t => t.date.slice(0, 7) === month && t.amountCents < 0 && cat(t) === null)
-    return { kinds, cats, nameOf, plan, fixos, variaveis, guardado, entradas, plan$, real$, real, varRows, paid, recebidos, gStats, gBy, semCat, isG }
+    // potes: tem que ser o mesmo recorte do real$ acima; se mudar um, mude o outro
+    const linhas = linhasDoPlano({
+      fixos, variaveis, guardado,
+      pagoCents: it => (paid(it) ? -paid(it)!.amountCents : 0),
+      fixasForaDoPlano: real.fixas,
+      varRows: [...varRows.values()],
+      guardadoMes: new Map([...gStats].map(([id, s]) => [id, s.monthCents])),
+    })
+    return { linhas, kinds, cats, nameOf, plan, fixos, variaveis, guardado, entradas, plan$, real$, real, varRows, paid, recebidos, gStats, gBy, semCat, isG }
   }, [categories, plano, data, month, txns, cat, gastos.subscriptions, gastos.purchases, gastos.data.ownerNames, gastos.data.companyNames, accounts, bens.list, today])
 
   const progress = monthProgress(month, today)
@@ -300,6 +314,8 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
           <PlanoBloco {...blocoProps} title="Guardado" tone="sav" sign="−" groups={g(m.guardado)} totalCents={m.plan$.guard} view={guardView} categoryOptions={options('guardado')}
             sub={`${plural(m.guardado.length, 'objetivo', 'objetivos')} · guardou ${editCents(m.real$.guard)}`} onAdd={() => add('guardado', 'Novo objetivo')} addLabel="Nova categoria ou objetivo"
             footer={<p className="mt-2 text-2xs text-muted-foreground">Transferência pra uma conta sua (corretora, caixinha) só entra aqui depois que você a categoriza numa categoria de guardado.</p>} />
+          {!simples && plano !== SEM_PLANO && <Potes linhas={m.linhas} cats={m.cats} kinds={m.kinds} potes={plano.potes} rendaCents={m.plan$.ent} busy={busy}
+            onSave={p => void run('Não foi possível salvar os potes', () => api.orcamentoRepo.savePotes(p))} />}
         </div>
       </div>
 
