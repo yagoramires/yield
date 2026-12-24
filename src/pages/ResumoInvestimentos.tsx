@@ -27,6 +27,7 @@ import type { SectionId } from './configuracoes/secoes'
 import { spentByMonth } from './lancamentos/build'
 import { classLabel, dividendsByMonth, moneyBuckets, passiveCoverage, serieAportes, topPositions } from './resumoInvestimentos/build'
 import { Legenda, Linhas } from './resumoInvestimentos/Linhas'
+import { PrimeiroMilhao } from './resumoInvestimentos/PrimeiroMilhao'
 import { useHist } from './resumoInvestimentos/Rentabilidade'
 
 const monLabel = (m: string) => `${monthName(m).slice(0, 3).toLowerCase()}/${m.slice(2, 4)}`
@@ -180,6 +181,8 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
           </TabsContent>
         </Tabs>
       </Card>
+
+      <PrimeiroMilhao patrimonioCents={p.totalValueCents} aportes={pocketLine} />
 
       {buckets.length > 0 && (
         <Card className="mt-4 gap-3 p-4">
