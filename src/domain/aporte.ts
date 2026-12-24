@@ -1,3 +1,5 @@
+import { BOLSA, carteiraClasses, carteiraItems, type ClassKey } from '../pages/carteira/build'
+import type { Portfolio, PortfolioRow } from './portfolio'
 import type { Cents } from './types'
 
 export interface ItemDivisao { key: string; currentCents: Cents; weight: number }
@@ -26,4 +28,67 @@ export function dividirAporte(items: ItemDivisao[], amountCents: Cents): Map<str
     if (value > 0) result.set(g.key, value)
   })
   return result
+}
+
+export type Elegibilidade = 'ok' | 'sem_nota' | 'nota_baixa' | 'sem_cotacao'
+export interface SugestaoAtivo { ticker: string; valorCents: Cents; cotas: number | null; elegivel: Elegibilidade }
+export interface SugestaoClasse {
+  key: ClassKey; atualCents: Cents; depoisCents: Cents; pctAtual: number; pctDepois: number
+  valorCents: Cents          // tudo o que foi para a classe (inclui a sobra das cotas)
+  sobraCotasCents: Cents     // parte do valorCents que não vira cota inteira
+  porCusto: boolean          // alguma posição entrou pelo custo
+  ativos: SugestaoAtivo[]    // só nas classes da bolsa
+}
+export interface Sugestao { classes: SugestaoClasse[]; naoAlocado: { key: ClassKey | null; motivo: 'sem_posicao' | 'sem_elegivel' | 'sem_metas'; cents: Cents }[] }
+
+/** Nível 2: divide o valor da classe entre os ativos; peso = nota, ou igual se ninguém tem nota (ETF sempre igual). */
+function sugerirAtivos(cls: ClassKey, rows: PortfolioRow[], notas: Map<string, number | null>, amountCents: Cents): SugestaoAtivo[] {
+  const comNota = cls !== 'ETF' && rows.some(r => notas.get(r.ticker) != null)
+  const list = rows.map(r => {
+    const nota = notas.get(r.ticker)
+    const elegivel: Elegibilidade = !r.priceCents ? 'sem_cotacao' : !comNota ? 'ok' : nota == null ? 'sem_nota' : nota <= 0 ? 'nota_baixa' : 'ok'
+    return { r, elegivel, weight: comNota ? nota ?? 0 : 1 }
+  })
+  const valores = dividirAporte(list.filter(a => a.elegivel === 'ok').map(a => ({ key: a.r.ticker, currentCents: a.r.valueCents!, weight: a.weight })), amountCents)
+  return list.map(({ r, elegivel }) => {
+    const valorCents = valores.get(r.ticker) ?? 0
+    return { ticker: r.ticker, valorCents, cotas: elegivel === 'ok' ? Math.floor(valorCents / r.priceCents!) : null, elegivel }
+  })
+}
+
+/** Divide o aporte entre as classes pelas metas e, na bolsa, entre os ativos. Nunca sugere venda. */
+export function sugerirAporte(p: Portfolio, metas: Partial<Record<ClassKey, number>>, notas: Map<string, number | null>, amountCents: Cents): Sugestao {
+  const bolsa = carteiraItems(p, []).flatMap(i => (i.kind === 'bolsa' ? [i] : []))
+  const atual = new Map(carteiraClasses(p).map(c => [c.key, c.valueCents]))
+  const porCusto = new Set<ClassKey>()
+  for (const { cls, row } of bolsa) {
+    if (row.valueCents !== null) continue
+    porCusto.add(cls)
+    atual.set(cls, atual.get(cls)! + row.costCents)
+  }
+
+  const keys = new Set([...atual.keys(), ...(Object.keys(metas) as ClassKey[]).filter(k => metas[k]! > 0)])
+  const valores = dividirAporte([...keys].map(key => ({ key, currentCents: atual.get(key) ?? 0, weight: metas[key] ?? 0 })), amountCents)
+  const naoAlocado: Sugestao['naoAlocado'] = []
+  if (amountCents > 0 && !valores.size) naoAlocado.push({ key: null, motivo: 'sem_metas', cents: amountCents })
+  for (const key of keys) {
+    const cents = valores.get(key)
+    if (cents && !atual.has(key)) naoAlocado.push({ key, motivo: 'sem_posicao', cents })
+  }
+
+  const classes = [...atual].map(([key, atualCents]) => {
+    let valorCents = valores.get(key) ?? 0
+    const rows = BOLSA.includes(key) ? bolsa.flatMap(i => (i.row.assetType === key && i.row.qty > 0 ? [i.row] : [])) : []
+    const ativos = sugerirAtivos(key, rows, notas, valorCents)
+    if (BOLSA.includes(key) && valorCents > 0 && !ativos.some(a => a.elegivel === 'ok')) {
+      naoAlocado.push({ key, motivo: 'sem_elegivel', cents: valorCents })
+      valorCents = 0
+    }
+    const sobraCotasCents = BOLSA.includes(key) ? ativos.reduce((s, a, i) => s - (a.cotas ?? 0) * (rows[i].priceCents ?? 0), valorCents) : 0
+    return { key, atualCents, depoisCents: atualCents + valorCents, valorCents, sobraCotasCents, porCusto: porCusto.has(key), ativos }
+  })
+
+  const antes = classes.reduce((s, c) => s + c.atualCents, 0)
+  const depois = classes.reduce((s, c) => s + c.depoisCents, 0) // o não alocado não entra na carteira
+  return { classes: classes.map(c => ({ ...c, pctAtual: antes ? c.atualCents / antes : 0, pctDepois: depois ? c.depoisCents / depois : 0 })), naoAlocado }
 }
