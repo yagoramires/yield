@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Portfolio } from '../../domain/portfolio'
+import { reinvested } from '../../domain/reinvestimento'
 import type { Dividend, Trade } from '../../domain/types'
-import { classLabel, dividendsByMonth, investedByMonth, moneyBuckets, passiveCoverage, segmentSlices, topPositions } from './build'
+import { classLabel, dividendsByMonth, investedByMonth, moneyBuckets, passiveCoverage, segmentSlices, serieAportes, topPositions } from './build'
 
 const trade = (o: Partial<Trade>): Trade => ({
   id: 't', noteId: 'n', seq: 1, broker: 'X', tradeDate: '2026-01-10', settleDate: '2026-01-12', side: 'C', assetType: 'Ação',
@@ -21,6 +22,28 @@ describe('investedByMonth', () => {
   })
   it('meses antes da primeira compra valem zero', () => {
     expect(investedByMonth([trade({})], [], '2026-02', 3).map(m => m.cents)).toEqual([0, 10_000, 10_000])
+  })
+})
+
+describe('serieAportes', () => {
+  const trades = [
+    trade({ id: 'a', noteId: 'n1', tradeDate: '2026-01-10' }),
+    trade({ id: 'e', noteId: 'n2', tradeDate: '2026-02-10', assetType: 'ETF RF', ticker: 'BBBB11', qty: 1, priceCents: 500 }),
+    trade({ id: 'b', noteId: 'n3', tradeDate: '2026-03-10' }),
+  ]
+  const dividends: Dividend[] = [{ id: 'd', ticker: 'AAAA3', kind: 'Dividendo', payDate: '2026-02-15', amountCents: 300, broker: null, source: 'manual', sourceKey: null }]
+  const d = { trades, dividends, events: [], rfMoves: [] }
+
+  it('bolsa sem ETF RF, que entra na renda fixa; total é a soma', () => {
+    const r = serieAportes({ ...d, proventos: 'saco' }, '2026-03', 3)
+    expect(r.bolsa).toEqual(investedByMonth(trades.filter(t => t.assetType !== 'ETF RF'), [], '2026-03', 3).map(m => m.cents))
+    expect(r.rf).toEqual([0, 500, 500])
+    expect(r.total).toEqual(r.bolsa.map((c, i) => c + r.rf[i]))
+  })
+  it('proventos reinvestidos não contam como dinheiro do bolso', () => {
+    const paid = reinvested(trades, dividends, '2026-03-31').reinvestedCents
+    expect(paid).toBeGreaterThan(0)
+    expect(serieAportes({ ...d, proventos: 'reinvisto' }, '2026-03', 1).bolsa).toEqual([20_000 - paid])
   })
 })
 

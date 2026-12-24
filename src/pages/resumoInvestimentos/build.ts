@@ -4,7 +4,9 @@ import type { Portfolio } from '../../domain/portfolio'
 import type { Cents, CorporateEvent, Dividend, DividendKind, Month, Trade } from '../../domain/types'
 import { BOLSA, carteiraClasses } from '../carteira/build'
 import { SERIES, TINT } from '../../ui/palette'
-import type { AssetSegment } from '../../db/repo'
+import type { AssetSegment, Dataset } from '../../db/repo'
+import { reinvested } from '../../domain/reinvestimento'
+import { rfAppliedByMonth } from '../../domain/rendaFixa'
 import { yahooSymbol } from '../../domain/ledger'
 
 const CLASS_LABEL: Record<string, string> = { 'ETF RF': 'ETF de renda fixa', renda_fixa: 'Renda fixa', cripto: 'Cripto', dolar: 'Dólar', exterior: 'Exterior', outro: 'Outros' }
@@ -24,6 +26,15 @@ export function investedByMonth(trades: Trade[], events: CorporateEvent[], lastM
     const r = replay(trades.filter(t => t.tradeDate <= end), events.filter(e => e.date <= end))
     return { month, cents: r.positions.filter(p => p.qty > 0).reduce((s, p) => s + p.totalCostCents, 0) }
   })
+}
+
+/** O que saiu do bolso, acumulado mês a mês: bolsa (sem o reinvestido) + renda fixa aplicada (com os ETFs de RF). */
+export function serieAportes(d: Pick<Dataset, 'trades' | 'events' | 'dividends' | 'rfMoves' | 'proventos'>, lastMonth: Month, n: number): { bolsa: Cents[]; rf: Cents[]; total: Cents[] } {
+  const bolsa = investedByMonth(d.trades.filter(t => t.assetType !== 'ETF RF'), d.events, lastMonth, n)
+    .map(m => (d.proventos === 'reinvisto' ? Math.max(0, m.cents - Math.min(m.cents, reinvested(d.trades, d.dividends, `${m.month}-31`).reinvestedCents)) : m.cents))
+  const etfRf = investedByMonth(d.trades.filter(t => t.assetType === 'ETF RF'), d.events, lastMonth, n)
+  const rf = rfAppliedByMonth(d.rfMoves, lastMonth, n).map((m, i) => m.cents + etfRf[i].cents)
+  return { bolsa, rf, total: bolsa.map((c, i) => c + rf[i]) }
 }
 
 export function dividendsByMonth(dividends: Dividend[], lastMonth: Month, n: number): { month: Month; byKind: Record<DividendKind, Cents> }[] {

@@ -15,7 +15,7 @@ import { addMonths, monthOf } from '../domain/money'
 import { goalsFor, investido } from '../domain/orcamento'
 import { portfolioResult } from '../domain/portfolio'
 import { reinvested } from '../domain/reinvestimento'
-import { rfAppliedByMonth, rfJurosByMonth } from '../domain/rendaFixa'
+import { rfJurosByMonth } from '../domain/rendaFixa'
 import { cdiIndex, closeIndex, portfolioIndex } from '../domain/rentabilidade'
 import { brDay, monthName } from '../domain/text'
 import { todayISO, useData } from '../state/DataProvider'
@@ -25,7 +25,7 @@ import { classVar } from './carteira/build'
 import { pct, sign, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
 import { spentByMonth } from './lancamentos/build'
-import { classLabel, dividendsByMonth, investedByMonth, moneyBuckets, passiveCoverage, topPositions } from './resumoInvestimentos/build'
+import { classLabel, dividendsByMonth, moneyBuckets, passiveCoverage, serieAportes, topPositions } from './resumoInvestimentos/build'
 import { Legenda, Linhas } from './resumoInvestimentos/Linhas'
 import { useHist } from './resumoInvestimentos/Rentabilidade'
 
@@ -97,11 +97,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   const last12 = idx && { carteira: lastOf(idx.carteira), cdi: lastOf(idx.cdi), ibov: idx.ibov && lastOf(idx.ibov) }
 
   // Valor × o que saiu do bolso: bolsa pelos fechamentos do mês + renda fixa pelo aplicado (sem histórico de valor)
-  const invested = investedByMonth(bolsaTrades, data.events, thisMonth, 13)
-    .map(m => (data.proventos === 'reinvisto' ? Math.max(0, m.cents - Math.min(m.cents, reinvested(data.trades, data.dividends, `${m.month}-31`).reinvestedCents)) : m.cents))
-  const etfRf = investedByMonth(data.trades.filter(t => t.assetType === 'ETF RF'), data.events, thisMonth, 13)
-  const rfApplied = rfAppliedByMonth(data.rfMoves, thisMonth, 13).map((m, i) => m.cents + etfRf[i].cents)
-  const pocketLine = invested.map((c, i) => c + rfApplied[i])
+  const { rf: rfApplied, total: pocketLine } = serieAportes(data, thisMonth, 13)
   const valueLine = hist ? valueByMonth(bolsaTrades, data.events, hist.closes, months).map((c, i) => c + rfApplied[i]) : null
   const labels = months.map(monLabel)
   const ticks = [0, 3, 6, 9, 12]
