@@ -1,4 +1,4 @@
-import type { Cents } from './types'
+import type { Cents } from './types.ts'
 
 export const TAXA_PADRAO = 0.10, META_PADRAO_CENTS = 100_000_000, LIMITE_MESES = 1200
 

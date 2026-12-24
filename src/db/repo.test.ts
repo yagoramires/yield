@@ -4,8 +4,9 @@ import { replay } from '../domain/ledger'
 import {
   deleteEvent, deleteManualAsset, deleteNote, deletePayment, deleteQuote, getAlias, loadAll, renormalizeBrokers, replaceNote,
   saveAlias, saveEvent, saveManualAsset, saveNote, saveOpeningLoss, savePayment, setBonificacaoCost, upsertDividends, upsertQuote,
-  saveProventosMode,
+  saveProventosMode, saveMetasClasse, savePerguntas, saveRespostas, saveProjecaoConfig,
 } from './repo'
+import { PERGUNTAS_PADRAO } from '../domain/diagrama'
 
 let db: Db
 beforeEach(async () => { db = await createTestDb() })
@@ -253,4 +254,42 @@ test('proventos: reinvisto até a pessoa escolher sacar; a escolha fica gravada'
   expect((await loadAll(db)).proventos).toBe('reinvisto')
   await saveProventosMode(db, 'saco')
   expect((await loadAll(db)).proventos).toBe('saco')
+})
+
+describe('config do aporte', () => {
+  const padrao = { metasClasse: {}, perguntas: PERGUNTAS_PADRAO, respostas: {}, projecao: { metaCents: 100_000_000, taxaAnual: 0.10 } }
+
+  test('banco novo traz os padrões', async () => {
+    expect(await loadAll(db)).toMatchObject(padrao)
+  })
+
+  test('salvar de novo substitui o valor de cada chave', async () => {
+    await saveMetasClasse(db, { FII: 100 })
+    await savePerguntas(db, { acoes: [], fii: [] })
+    await saveRespostas(db, { ITSA4: { a: true } })
+    await saveProjecaoConfig(db, { metaCents: 1, taxaAnual: 0.05 })
+    const ultimo = {
+      metasClasse: { renda_fixa: 70, 'ETF RF': 30 },
+      perguntas: { acoes: [{ id: 'x', criterio: 'c', texto: 't' }], fii: [] },
+      respostas: { HGLG11: { b: false } },
+      projecao: { metaCents: 200, taxaAnual: 0.08 },
+    }
+    await saveMetasClasse(db, ultimo.metasClasse)
+    await savePerguntas(db, ultimo.perguntas)
+    await saveRespostas(db, ultimo.respostas)
+    await saveProjecaoConfig(db, ultimo.projecao)
+    expect(await loadAll(db)).toMatchObject(ultimo)
+  })
+
+  test('JSON inválido cai no padrão', async () => {
+    for (const key of ['carteira.metas_classe', 'diagrama.perguntas', 'diagrama.respostas', 'projecao.config']) {
+      await db.execute('INSERT INTO meta (key, value) VALUES (?, ?)', [key, '{x'])
+    }
+    expect(await loadAll(db)).toMatchObject(padrao)
+  })
+
+  test('classe desconhecida é descartada', async () => {
+    await db.execute('INSERT INTO meta (key, value) VALUES (?, ?)', ['carteira.metas_classe', '{"FII":50,"nft":50,"toString":1}'])
+    expect((await loadAll(db)).metasClasse).toEqual({ FII: 50 })
+  })
 })

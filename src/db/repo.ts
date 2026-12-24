@@ -1,9 +1,12 @@
+import { PERGUNTAS_PADRAO, type Perguntas, type Respostas } from '../domain/diagrama.ts'
 import { normalizeTicker } from '../domain/ledger.ts'
+import { META_PADRAO_CENTS, TAXA_PADRAO } from '../domain/projecao.ts'
 import type { OpeningLoss } from '../domain/tax.ts'
 import type { Cents, CorporateEvent, DarfPayment, Dividend, ISODate, Month, NewCorporateEvent, Trade } from '../domain/types.ts'
 import { normalizeBroker } from '../domain/ledger.ts'
 import type { Db } from './db.ts'
 import { loadCryptoBalances, loadRfMoves, loadRfPositions } from './rendaFixaRepo.ts'
+import type { ClassKey } from '../pages/carteira/build.ts'
 import type { BankInvestmentRow, CryptoBalance, ManualAsset, Quote, RfMove, RfPosition } from '../domain/records.ts'
 
 export interface Note { id: string; number: string; broker: string; tradeDate: ISODate; settleDate: ISODate; source: 'manual' | 'pdf' | 'planilha' | 'sem_nota'; sourceKey: string | null; label: string | null }
@@ -13,7 +16,16 @@ export interface QuoteDividends { symbol: string; sum12m: number; lastAmount: nu
 export interface AssetSegment { symbol: string; segment: string | null; source: 'yahoo' | 'manual' /* manual prevalece e nunca é sobrescrito */ }
 // meta de cada segmento dentro da classe da bolsa, em % (classe → segmento → %)
 export type SegmentTargets = Record<string, Record<string, number>>
-export interface Dataset { notes: Note[]; trades: Trade[]; events: CorporateEvent[]; dividends: Dividend[]; payments: DarfPayment[]; quotes: Quote[]; quoteDividends: QuoteDividends[]; segments: AssetSegment[]; segmentTargets: SegmentTargets; manualAssets: ManualAsset[]; rfMoves: RfMove[]; rfPositions: RfPosition[]; cryptoBalances: CryptoBalance[]; openingLoss: OpeningLoss | null; proventos: ProventosMode; bankInvestments: BankInvestmentRow[] }
+export interface Dataset { notes: Note[]; trades: Trade[]; events: CorporateEvent[]; dividends: Dividend[]; payments: DarfPayment[]; quotes: Quote[]; quoteDividends: QuoteDividends[]; segments: AssetSegment[]; segmentTargets: SegmentTargets; manualAssets: ManualAsset[]; rfMoves: RfMove[]; rfPositions: RfPosition[]; cryptoBalances: CryptoBalance[]; openingLoss: OpeningLoss | null; proventos: ProventosMode; bankInvestments: BankInvestmentRow[]; metasClasse: MetasClasse; perguntas: Perguntas; respostas: Respostas; projecao: ProjecaoConfig }
+export type MetasClasse = Partial<Record<ClassKey, number>>
+export interface ProjecaoConfig { metaCents: Cents; taxaAnual: number }
+
+// Record exaustivo: classe nova em ClassKey quebra o tsc aqui
+const CLASSES: Record<ClassKey, true> = { Ação: true, FII: true, ETF: true, BDR: true, 'ETF RF': true, renda_fixa: true, exterior: true, cripto: true, dolar: true, outro: true }
+
+function lerJson<T>(rows: { value: string }[], padrao: T, valida: (v: any) => T): T {
+  try { return rows.length ? valida(JSON.parse(rows[0].value)) : padrao } catch { return padrao }
+}
 // o que a pessoa faz com os proventos: reinvestir (entram na caixinha que paga as próximas compras) ou sacar
 export type ProventosMode = 'reinvisto' | 'saco'
 
@@ -21,7 +33,7 @@ type TradeInput = Omit<Trade, 'id' | 'noteId' | 'broker' | 'tradeDate' | 'settle
 type NoteInput = Omit<Note, 'id'>
 
 export async function loadAll(db: Db): Promise<Dataset> {
-  const [notes, trades, events, dividends, payments, quotes, quoteDividends, segments, manualAssets, rfMoves, rfPositions, cryptoBalances, opening, proventos, bankInvestments, targets] = await Promise.all([
+  const [notes, trades, events, dividends, payments, quotes, quoteDividends, segments, manualAssets, rfMoves, rfPositions, cryptoBalances, opening, proventos, bankInvestments, targets, metas, perguntas, respostas, projecao] = await Promise.all([
     db.select<Note>('SELECT id, number, broker, trade_date AS "tradeDate", settle_date AS "settleDate", source, source_key AS "sourceKey", label FROM notes ORDER BY trade_date, number'),
     db.select<Trade>(`SELECT t.id, t.note_id AS "noteId", t.seq, n.broker, n.trade_date AS "tradeDate", n.settle_date AS "settleDate", t.side, t.asset_type AS "assetType",
         t.ticker, t.qty, t.price_cents AS "priceCents", t.fees_cents AS "feesCents", t.irrf_cents AS "irrfCents"
@@ -39,12 +51,23 @@ export async function loadAll(db: Db): Promise<Dataset> {
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'investimentos.proventos'"),
     db.select<BankInvestmentRow>('SELECT id, item_id AS "itemId", name, type, subtype, balance_cents AS "balanceCents", cost_cents AS "costCents", fetched_at AS "fetchedAt" FROM pluggy_investments ORDER BY name'),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [SEGMENT_TARGETS_KEY]),
+    db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [METAS_CLASSE_KEY]),
+    db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [PERGUNTAS_KEY]),
+    db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [RESPOSTAS_KEY]),
+    db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [PROJECAO_KEY]),
   ])
   return {
     notes, trades, dividends, payments, quotes, quoteDividends, segments, manualAssets, rfMoves, rfPositions, cryptoBalances,
     openingLoss: opening.length ? JSON.parse(opening[0].value) as OpeningLoss : null,
     proventos: proventos[0]?.value === 'saco' ? 'saco' : 'reinvisto', bankInvestments,
     segmentTargets: targets.length ? JSON.parse(targets[0].value) as SegmentTargets : {},
+    metasClasse: lerJson<MetasClasse>(metas, {}, v => Object.fromEntries(Object.entries(v).filter(([k, pct]) => Object.hasOwn(CLASSES, k) && Number.isFinite(pct)))),
+    perguntas: lerJson(perguntas, PERGUNTAS_PADRAO, v => Array.isArray(v.acoes) && Array.isArray(v.fii) ? v : PERGUNTAS_PADRAO),
+    respostas: lerJson<Respostas>(respostas, {}, v => v && typeof v === 'object' ? v : {}),
+    projecao: lerJson(projecao, { metaCents: META_PADRAO_CENTS, taxaAnual: TAXA_PADRAO }, v => ({
+      metaCents: Number.isFinite(v.metaCents) ? v.metaCents : META_PADRAO_CENTS,
+      taxaAnual: Number.isFinite(v.taxaAnual) ? v.taxaAnual : TAXA_PADRAO,
+    })),
     events: events.map(e => {
       if (e.kind === 'mudanca_ticker') {
         const event = { id: e.id, kind: e.kind, ticker: e.ticker, newTicker: e.newTicker!, date: e.date }
@@ -257,6 +280,19 @@ const SEGMENT_TARGETS_KEY = 'carteira.metas_segmento'
 export async function saveSegmentTargets(db: Db, t: SegmentTargets): Promise<void> {
   await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [SEGMENT_TARGETS_KEY, JSON.stringify(t)])
 }
+
+const METAS_CLASSE_KEY = 'carteira.metas_classe'
+const PERGUNTAS_KEY = 'diagrama.perguntas'
+const RESPOSTAS_KEY = 'diagrama.respostas'
+const PROJECAO_KEY = 'projecao.config'
+
+async function saveJson(db: Db, key: string, value: unknown): Promise<void> {
+  await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)])
+}
+export const saveMetasClasse = (db: Db, m: MetasClasse) => saveJson(db, METAS_CLASSE_KEY, m)
+export const savePerguntas = (db: Db, p: Perguntas) => saveJson(db, PERGUNTAS_KEY, p)
+export const saveRespostas = (db: Db, r: Respostas) => saveJson(db, RESPOSTAS_KEY, r)
+export const saveProjecaoConfig = (db: Db, c: ProjecaoConfig) => saveJson(db, PROJECAO_KEY, c)
 
 export async function deletePayment(db: Db, month: Month): Promise<void> {
   await db.execute('DELETE FROM darf_payments WHERE month = ?', [month])

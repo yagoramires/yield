@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
 import { deleteCategory, loadGastos, saveCategory, setCategoryPlanKind } from './gastosRepo'
-import { DEFAULT_PJ, FIXAS_PADRAO, addLines, deleteOverride, loadPlano, resetPlano, saveOverride, saveTarget, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource } from './orcamentoRepo'
+import { DEFAULT_PJ, FIXAS_PADRAO, addLines, deleteOverride, loadPlano, resetPlano, saveOverride, saveTarget, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource, savePotes } from './orcamentoRepo'
 
 let db: Db
 beforeEach(async () => { db = await createTestDb() })
@@ -277,5 +277,18 @@ describe('orçamento automático (migração 20261224000100)', () => {
     await saveTarget(d, reserva, 100)
     await deleteCategory(d, reserva, null)
     expect((await loadPlano(d)).targets).toEqual({})
+  })
+})
+
+describe('potes', () => {
+  test('vazio, ida e volta, pote desconhecido e JSON inválido', async () => {
+    expect((await loadPlano(db)).potes).toEqual({})
+    await savePotes(db, { a: 'metas' })
+    await savePotes(db, { a: 'conforto', b: 'prazeres' })
+    expect((await loadPlano(db)).potes).toEqual({ a: 'conforto', b: 'prazeres' })
+    await db.execute("UPDATE meta SET value = ? WHERE key = 'orcamento.potes'", ['{"a":"metas","b":"viagem"}'])
+    expect((await loadPlano(db)).potes).toEqual({ a: 'metas' })
+    await db.execute("UPDATE meta SET value = '{x' WHERE key = 'orcamento.potes'")
+    expect((await loadPlano(db)).potes).toEqual({})
   })
 })

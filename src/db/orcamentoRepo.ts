@@ -1,3 +1,4 @@
+import { POTES, type Pote } from '../domain/potes.ts'
 import type { Cents, Month } from '../domain/types.ts'
 import type { Db } from './db.ts'
 import type { BudgetLine, Goal, IncomeSource, PjConfig } from '../domain/records.ts'
@@ -119,18 +120,26 @@ export async function deleteSource(db: Db, id: string): Promise<void> {
   await db.execute('DELETE FROM income_sources WHERE id = ?', [id])
 }
 
-export interface PlanoData { overrides: PlanOverride[]; targets: Record<string, Cents> /* categoria → total que quer juntar */ }
+export interface PlanoData { overrides: PlanOverride[]; targets: Record<string, Cents> /* categoria → total que quer juntar */; potes: Record<string, Pote> /* categoria → pote */ }
+
+const POTES_KEY = 'orcamento.potes'
+
+function lerJson<T>(rows: { value: string }[], padrao: T, valida: (v: any) => T): T {
+  try { return rows.length ? valida(JSON.parse(rows[0].value)) : padrao } catch { return padrao }
+}
 
 /** O que o plano automático precisa além do orçamento: os ajustes da pessoa e os objetivos (plan_kind e a sub vêm com as categorias, no gastosRepo). */
 export async function loadPlano(db: Db): Promise<PlanoData> {
-  const [overrides, targets] = await Promise.all([
+  const [overrides, targets, potes] = await Promise.all([
     db.select<Omit<PlanOverride, 'onlyMonth' | 'removed'> & { onlyMonth: number; removed: number }>(`SELECT key, from_month AS "fromMonth", only_month AS "onlyMonth", removed,
       amount_cents AS "amountCents", name, category_id AS "categoryId", bloco FROM budget_overrides ORDER BY from_month`),
     db.select<{ categoryId: string; targetCents: Cents | null }>('SELECT category_id AS "categoryId", target_cents AS "targetCents" FROM savings_goals'),
+    db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [POTES_KEY]),
   ])
   return {
     overrides: overrides.map(o => ({ ...o, onlyMonth: !!o.onlyMonth, removed: !!o.removed })),
     targets: Object.fromEntries(targets.flatMap(t => (t.targetCents === null ? [] : [[t.categoryId, t.targetCents]]))),
+    potes: lerJson<Record<string, Pote>>(potes, {}, v => Object.fromEntries(Object.entries(v).filter((e): e is [string, Pote] => (POTES as readonly unknown[]).includes(e[1])))),
   }
 }
 
@@ -155,6 +164,10 @@ export async function resetPlano(db: Db, r: { deleteFrom: Month; add: PlanOverri
 /** Total que quer juntar no objetivo; null tira. */
 export async function saveTarget(db: Db, categoryId: string, targetCents: Cents | null): Promise<void> {
   await db.execute('INSERT INTO savings_goals (category_id, target_cents) VALUES (?, ?) ON CONFLICT (owner_id, category_id) DO UPDATE SET target_cents = excluded.target_cents', [categoryId, targetCents])
+}
+
+export async function savePotes(db: Db, p: Record<string, Pote>): Promise<void> {
+  await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [POTES_KEY, JSON.stringify(p)])
 }
 
 export async function applySource(db: Db, sourceId: string, fromMonth: Month, amountCents: Cents): Promise<number> {

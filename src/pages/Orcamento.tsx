@@ -48,7 +48,7 @@ function Compras({ txns }: { txns: Txn[] }) {
 export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onOpenGastos(): void; onOpenSettings(at?: SectionId): void; onOpenImposto?(): void }) {
   const { api, gastos, orcamento, bens, derived } = useData()
   const { data, month, setMonth } = orcamento
-  const [plano, setPlano] = useState<PlanoData>({ overrides: [], targets: {} })
+  const [plano, setPlano] = useState<PlanoData>({ overrides: [], targets: {}, potes: {} })
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

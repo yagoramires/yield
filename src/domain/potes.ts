@@ -1,6 +1,6 @@
-import type { VarRow } from './orcamento'
-import type { PlanBloco, PlanItem } from './planoAuto'
-import type { Cents } from './types'
+import type { VarRow } from './orcamento.ts'
+import type { PlanBloco, PlanItem } from './planoAuto.ts'
+import type { Cents } from './types.ts'
 
 export const POTES = ['custos_fixos', 'conforto', 'metas', 'prazeres', 'liberdade', 'conhecimento'] as const
 export type Pote = typeof POTES[number]
