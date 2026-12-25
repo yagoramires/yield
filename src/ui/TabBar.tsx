@@ -6,8 +6,9 @@ import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
 
-const SHORT: Partial<Record<Route, string>> = { orcamento: 'Orçamento', 'gastos-resumo': 'Gastos' }
-const MAX = 6 // até aqui cabem todos; acima disso, 4 + "Mais" (abre o menu completo)
+const SHORT: Partial<Record<Route, string>> = { orcamento: 'Orçamento', 'gastos-resumo': 'Gastos', 'investimentos-resumo': 'Investimentos' }
+// fixas embaixo: o orçamento (Início) e os resumos de gastos e de investimentos; o resto fica no "Mais" (abre o menu completo)
+const FIXAS: Route[] = ['inicio', 'orcamento', 'gastos-resumo', 'investimentos-resumo']
 const TAB = 'h-14 min-w-0 flex-1 flex-col gap-1 rounded-none px-0.5 text-xs font-normal text-muted-foreground hover:bg-transparent aria-[current=page]:text-primary [&_svg]:size-4.5'
 
 /** Barra de abas fixa embaixo no celular (some a partir de md, onde o menu lateral fica sempre à vista). */
@@ -18,8 +19,8 @@ export function TabBar({ route, onNavigate }: { route: Route; onNavigate: (r: Ro
   const all = visibleRoutes(isGestor === true).flatMap(g => g.items).filter(i => enabled(i.module))
   // o Orçamento se chama Início no menu e assim fica
   const label = (r: Route, l: string) => (l === 'Início' ? l : SHORT[r] ?? l)
-  const more = all.length > MAX
-  const items = more ? all.slice(0, 4) : all
+  const items = all.filter(i => FIXAS.includes(i.route))
+  const more = items.length < all.length
   const inMore = more && !items.some(i => i.route === route) // tela aberta mora no "Mais"
   return (
     <nav aria-label="Abas" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden">
