@@ -1,7 +1,7 @@
 import { addMonths, formatCents, monthOf } from '../../domain/money'
 import { replay } from '../../domain/ledger'
 import type { Portfolio } from '../../domain/portfolio'
-import type { Cents, CorporateEvent, Dividend, DividendKind, Month, Trade } from '../../domain/types'
+import type { Cents, CorporateEvent, Dividend, DividendKind, ISODate, Month, Trade } from '../../domain/types'
 import { BOLSA, carteiraClasses } from '../carteira/build'
 import { SERIES, TINT } from '../../ui/palette'
 import type { AssetSegment, Dataset } from '../../db/repo'
@@ -28,20 +28,32 @@ export function investedByMonth(trades: Trade[], events: CorporateEvent[], lastM
   })
 }
 
-/** O que saiu do bolso, acumulado mês a mês: bolsa (sem o reinvestido) + renda fixa aplicada (com os ETFs de RF). */
-export function serieAportes(d: Pick<Dataset, 'trades' | 'events' | 'dividends' | 'rfMoves' | 'proventos'> & Partial<Pick<Dataset, 'saques'>>, lastMonth: Month, n: number): { bolsa: Cents[]; rf: Cents[]; total: Cents[] } {
+export interface Compra { date: ISODate; cents: Cents }
+
+/** Compras no exterior com data (em real pelo dólar de hoje, como no Patrimônio) e o aportado das que estão sem data. */
+export function comprasExterior(p: Pick<Portfolio, 'manual'>): { exterior: Compra[]; semDataCents: Cents } {
+  const ext = p.manual.filter(m => m.assetClass === 'exterior' && m.valueCents !== null && m.costCents)
+  return {
+    exterior: ext.flatMap(m => (m.purchaseDate ? [{ date: m.purchaseDate, cents: m.costCents! }] : [])),
+    semDataCents: ext.reduce((s, m) => s + (m.purchaseDate ? 0 : m.costCents!), 0),
+  }
+}
+
+/** O que saiu do bolso, acumulado mês a mês: bolsa (sem o reinvestido) + renda fixa aplicada (com os ETFs de RF) + exterior com data. */
+export function serieAportes(d: Pick<Dataset, 'trades' | 'events' | 'dividends' | 'rfMoves' | 'proventos'> & Partial<Pick<Dataset, 'saques'>> & { exterior: Compra[] }, lastMonth: Month, n: number): { bolsa: Cents[]; rf: Cents[]; exterior: Cents[]; total: Cents[] } {
   const bolsa = investedByMonth(d.trades.filter(t => t.assetType !== 'ETF RF'), d.events, lastMonth, n)
     .map(m => (d.proventos === 'reinvisto' ? Math.max(0, m.cents - Math.min(m.cents, reinvested(d.trades, d.dividends, `${m.month}-31`, d.saques).reinvestedCents)) : m.cents))
   const etfRf = investedByMonth(d.trades.filter(t => t.assetType === 'ETF RF'), d.events, lastMonth, n)
   const rf = rfAppliedByMonth(d.rfMoves, lastMonth, n).map((m, i) => m.cents + etfRf[i].cents)
-  return { bolsa, rf, total: bolsa.map((c, i) => c + rf[i]) }
+  const exterior = lastN(lastMonth, n).map(m => d.exterior.reduce((s, c) => s + (c.date.slice(0, 7) <= m ? c.cents : 0), 0))
+  return { bolsa, rf, exterior, total: bolsa.map((c, i) => c + rf[i] + exterior[i]) }
 }
 
 export type Periodo = '3m' | '12m' | '5a' | 'inicio'
 
-/** Mês da primeira compra na bolsa ou aplicação na renda fixa; null sem nenhuma. */
-export const primeiroMes = (d: Pick<Dataset, 'trades' | 'rfMoves'>): Month | null =>
-  [...d.trades.map(t => t.tradeDate), ...d.rfMoves.map(m => m.date)].reduce<string | null>((min, x) => (min === null || x < min ? x : min), null)?.slice(0, 7) ?? null
+/** Mês da primeira compra na bolsa ou no exterior ou aplicação na renda fixa; null sem nenhuma. */
+export const primeiroMes = (d: Pick<Dataset, 'trades' | 'rfMoves'> & { exterior: Compra[] }): Month | null =>
+  [...d.trades.map(t => t.tradeDate), ...d.rfMoves.map(m => m.date), ...d.exterior.map(c => c.date)].reduce<string | null>((min, x) => (min === null || x < min ? x : min), null)?.slice(0, 7) ?? null
 
 /** Pontos do gráfico (um por mês, até o atual). 5 anos e "desde o início" não começam antes da primeira compra; aí `doInicio` é true. */
 export function pontosDoPeriodo(periodo: Periodo, inicio: Month | null, atual: Month): { n: number; doInicio: boolean } {
@@ -51,21 +63,21 @@ export function pontosDoPeriodo(periodo: Periodo, inicio: Month | null, atual: M
   return periodo === '5a' && todos > 61 ? { n: 61, doInicio: false } : { n: todos, doInicio: true }
 }
 
-export interface Aporte { label: string; bolsa: Cents; rf: Cents }
+export interface Aporte { label: string; bolsa: Cents; rf: Cents; exterior: Cents }
 
 /** Quanto entrou do bolso em cada mês, já sem as retiradas (negativo: saiu mais do que entrou): a variação da série "saiu do bolso", então a soma fecha com ela.
  * Num período que não é do início, o 1º mês é só a partida e não entra. */
-export function aportesPorMes(serie: { bolsa: Cents[]; rf: Cents[] }, months: Month[], doInicio: boolean): Aporte[] {
+export function aportesPorMes(serie: { bolsa: Cents[]; rf: Cents[]; exterior: Cents[] }, months: Month[], doInicio: boolean): Aporte[] {
   const dif = (v: Cents[], i: number) => v[i] - (v[i - 1] ?? 0)
-  return months.map((label, i) => ({ label, bolsa: dif(serie.bolsa, i), rf: dif(serie.rf, i) })).slice(doInicio ? 0 : 1)
+  return months.map((label, i) => ({ label, bolsa: dif(serie.bolsa, i), rf: dif(serie.rf, i), exterior: dif(serie.exterior, i) })).slice(doInicio ? 0 : 1)
 }
 
 /** Soma os meses por ano. */
 export function porAno(meses: Aporte[]): Aporte[] {
   const out = new Map<string, Aporte>()
   for (const m of meses) {
-    const label = m.label.slice(0, 4), a = out.get(label) ?? { label, bolsa: 0, rf: 0 }
-    out.set(label, { label, bolsa: a.bolsa + m.bolsa, rf: a.rf + m.rf })
+    const label = m.label.slice(0, 4), a = out.get(label) ?? { label, bolsa: 0, rf: 0, exterior: 0 }
+    out.set(label, { label, bolsa: a.bolsa + m.bolsa, rf: a.rf + m.rf, exterior: a.exterior + m.exterior })
   }
   return [...out.values()]
 }

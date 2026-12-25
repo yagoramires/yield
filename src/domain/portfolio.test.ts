@@ -66,8 +66,8 @@ describe('buildPortfolio com renda fixa, exterior e cripto', () => {
   })
 
   test('exterior com aportado em US$: rendimento em dólar e aportado pelo dólar de hoje', () => {
-    const p = buildPortfolio([], [q('ZZZZ', 5000), q('BRL=X', 500)], [{ ...usd, costCents: 8000 }], [], TODAY)
-    expect(p.manual[0]).toMatchObject({ valueCents: 50000, usdCents: 10000, usdCostCents: 8000, costCents: 40000 })
+    const p = buildPortfolio([], [q('ZZZZ', 5000), q('BRL=X', 500)], [{ ...usd, costCents: 8000, purchaseDate: '2026-01-20' }], [], TODAY)
+    expect(p.manual[0]).toMatchObject({ valueCents: 50000, usdCents: 10000, usdCostCents: 8000, costCents: 40000, purchaseDate: '2026-01-20' })
     expect(p.byClass).toEqual([{ cls: 'exterior', costCents: 40000, valueCents: 50000 }])
     expect(p.totalCostCents).toBe(40000)
     expect(p.otherGainCents).toBe(10000)

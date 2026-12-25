@@ -43,7 +43,7 @@ export async function loadAll(db: Db): Promise<Dataset> {
     db.select<Quote>('SELECT symbol, price_cents AS "priceCents", fetched_at AS "fetchedAt", source FROM quotes ORDER BY symbol'),
     db.select<QuoteDividends>('SELECT symbol, sum_12m AS sum12m, last_amount AS "lastAmount", last_date AS "lastDate", fetched_at AS "fetchedAt" FROM quote_dividends ORDER BY symbol'),
     db.select<AssetSegment>('SELECT symbol, segment, source FROM asset_segments ORDER BY symbol'),
-    db.select<ManualAsset>('SELECT id, name, asset_class AS "assetClass", currency, cost_cents AS "costCents", quote_symbol AS "quoteSymbol", quantity, value_cents AS "valueCents", updated_at AS "updatedAt", source_key AS "sourceKey" FROM manual_assets ORDER BY name'),
+    db.select<ManualAsset>('SELECT id, name, asset_class AS "assetClass", currency, cost_cents AS "costCents", quote_symbol AS "quoteSymbol", quantity, value_cents AS "valueCents", updated_at AS "updatedAt", source_key AS "sourceKey", purchase_date AS "purchaseDate" FROM manual_assets ORDER BY name'),
     loadRfMoves(db), loadRfPositions(db), loadCryptoBalances(db),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [OPENING_LOSS_KEY]),
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'investimentos.proventos'"),
@@ -340,10 +340,10 @@ export async function saveManualAsset(db: Db, a: Omit<ManualAsset, 'id'> & { id?
   if (!a.id && a.sourceKey && (await db.select('SELECT 1 FROM manual_assets WHERE source_key = ?', [a.sourceKey])).length) return { skipped: 'duplicada' }
   const id = a.id ?? crypto.randomUUID()
   await db.execute(
-    `INSERT INTO manual_assets (id, name, asset_class, currency, cost_cents, quote_symbol, quantity, value_cents, updated_at, source_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO manual_assets (id, name, asset_class, currency, cost_cents, quote_symbol, quantity, value_cents, updated_at, source_key, purchase_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (owner_id, id) DO UPDATE SET name = excluded.name, asset_class = excluded.asset_class, currency = excluded.currency, cost_cents = excluded.cost_cents,
-       quote_symbol = excluded.quote_symbol, quantity = excluded.quantity, value_cents = excluded.value_cents, updated_at = excluded.updated_at, source_key = excluded.source_key`,
-    [id, a.name, a.assetClass, a.currency, a.costCents, a.quoteSymbol, a.quantity, a.valueCents, a.updatedAt, a.sourceKey],
+       quote_symbol = excluded.quote_symbol, quantity = excluded.quantity, value_cents = excluded.value_cents, updated_at = excluded.updated_at, source_key = excluded.source_key, purchase_date = excluded.purchase_date`,
+    [id, a.name, a.assetClass, a.currency, a.costCents, a.quoteSymbol, a.quantity, a.valueCents, a.updatedAt, a.sourceKey, a.purchaseDate ?? null],
   )
   return id
 }

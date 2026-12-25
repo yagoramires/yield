@@ -215,7 +215,11 @@ describe('eventos, pagamentos, cotações, manuais, aliases', () => {
     const id = await saveManualAsset(db, base)
     expect(typeof id).toBe('string')
     expect(await saveManualAsset(db, base)).toEqual({ skipped: 'duplicada' })
+    const compra = async () => (await loadAll(db)).manualAssets.find(x => x.id === id)?.purchaseDate
+    await saveManualAsset(db, { ...base, id: id as string, purchaseDate: '2025-03-10' })
+    expect(await compra()).toBe('2025-03-10')
     await saveManualAsset(db, { ...base, id: id as string, valueCents: 6000 })
+    expect(await compra()).toBeNull()
     await saveManualAsset(db, { ...base, id: 'prev', name: 'Previdência BTG', assetClass: 'previdencia', sourceKey: null })
     expect((await loadAll(db)).manualAssets.find(x => x.id === 'prev')?.assetClass).toBe('previdencia')
     await db.execute('DELETE FROM manual_assets WHERE id = ?', ['prev'])

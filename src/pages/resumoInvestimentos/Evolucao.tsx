@@ -12,7 +12,7 @@ import { useHideValues } from '../../ui/HideValues'
 import { useViewMode } from '../../ui/mode'
 import { pct, sign } from '../carteira/fmt'
 import { Barras } from './Barras'
-import { aportesPorMes, pontosDoPeriodo, porAno, serieAportes, type Periodo } from './build'
+import { aportesPorMes, comprasExterior, pontosDoPeriodo, porAno, serieAportes, type Periodo } from './build'
 import { Legenda, Linhas } from './Linhas'
 import type { Hist } from './Rentabilidade'
 
@@ -24,7 +24,7 @@ const ticksDe = (n: number) => [...new Set([0, 1, 2, 3, 4].map(i => Math.round((
 
 /** Como o patrimônio cresceu, o que foi investido e a rentabilidade, no período escolhido. */
 export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | null; histError: string | null; inicio: Month | null; thisMonth: Month }) {
-  const { data } = useData()
+  const { data, derived: { portfolio } } = useData()
   const { brl, short } = useHideValues()
   const simples = useViewMode() === 'simples'
   const [periodo, setPeriodo] = useState<Periodo>('12m')
@@ -34,22 +34,23 @@ export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | 
   const s = useMemo(() => {
     const months = Array.from({ length: n }, (_, i) => addMonths(thisMonth, i - n + 1))
     const trades = data.trades.filter(t => t.assetType !== 'ETF RF')
-    const serie = serieAportes(data, thisMonth, n), { rf, total } = serie
+    const { exterior, semDataCents } = comprasExterior(portfolio)
+    const serie = serieAportes({ ...data, exterior }, thisMonth, n), { total } = serie
     const aportes = aportesPorMes(serie, months, doInicio)
     return {
-      months, bolso: total,
-      valor: hist && valueByMonth(trades, data.events, hist.closes, months).map((c, i) => c + rf[i]),
+      months, semDataCents, temExterior: exterior.length > 0, bolso: total,
+      valor: hist && valueByMonth(trades, data.events, hist.closes, months).map((c, i) => c + serie.rf[i] + serie.exterior[i]),
       carteira: hist && portfolioIndex(trades, data.events, data.dividends, hist.closes, months),
       cdi: hist && cdiIndex(hist.cdi, months),
       ibov: hist?.ibov.size ? closeIndex(hist.ibov, months) : null,
       aportes, barras: n > 24 ? porAno(aportes) : aportes.map(c => ({ ...c, label: mesAno(c.label) })),
     }
-  }, [data, hist, thisMonth, n, doInicio])
+  }, [data, portfolio, hist, thisMonth, n, doInicio])
 
   const labels = s.months.map(mesAno), ticks = ticksDe(n)
   const linha = s.valor ?? s.bolso
   const cresceu = linha[n - 1] - linha[0], doBolso = s.bolso[n - 1] - s.bolso[0]
-  const aportado = s.aportes.reduce((t, c) => t + c.bolsa + c.rf, 0)
+  const aportado = s.aportes.reduce((t, c) => t + c.bolsa + c.rf + c.exterior, 0)
   const valorSeries = [
     ...(s.valor ? [{ label: 'valor', values: s.valor, color: 'var(--primary)', area: true }] : []),
     { label: 'o que saiu do bolso', values: s.bolso, color: 'var(--muted-foreground)', dashed: true },
@@ -62,6 +63,7 @@ export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | 
   const aportesSeries = [
     { label: 'bolsa', values: s.barras.map(b => b.bolsa), color: 'var(--primary)' },
     { label: 'renda fixa', values: s.barras.map(b => b.rf), color: 'var(--chart-2)' },
+    ...(s.temExterior ? [{ label: 'exterior', values: s.barras.map(b => b.exterior), color: 'var(--s-duvida)' }] : []),
   ]
   const altura = 'h-56 sm:h-64'
 
@@ -87,8 +89,8 @@ export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | 
             ariaLabel={`Hoje: ${s.valor ? `valor ${brl(linha[n - 1])}; ` : ''}o que saiu do bolso ${brl(s.bolso[n - 1])}`} />
           <Legenda series={valorSeries} />
           <p className="text-xs text-muted-foreground">
-            {simples ? 'Só bolsa e renda fixa (pelo valor aplicado). Previdência, exterior, cripto e dólar não têm histórico e entram só no Patrimônio.'
-              : 'Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa pelo valor aplicado. Previdência, exterior, cripto e dólar não têm histórico no yield e só entram no patrimônio de hoje.'}
+            {simples ? 'Só bolsa, renda fixa e exterior com data de compra (os dois pelo valor aplicado). Previdência, cripto e dólar não têm histórico e entram só no Patrimônio.'
+              : 'Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa e o exterior com data de compra, pelo valor aplicado. Previdência, cripto e dólar não têm histórico no yield e só entram no patrimônio de hoje.'}
             {!hist && !histError && ' Baixando os fechamentos…'}{histError && ` Sem os fechamentos agora (${histError}): só a linha do que saiu do bolso.`}
           </p>
         </TabsContent>
@@ -98,9 +100,10 @@ export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | 
               : <>Você colocou <b>{brl(aportado)}</b> do seu bolso no período, <span className="text-muted-foreground">já sem as retiradas. Média de {brl(Math.round(aportado / s.aportes.length))} por mês.</span></>}
           </p>
           <Barras className={altura} series={aportesSeries} labels={s.barras.map(b => b.label)} format={brl} tickFormat={short}
-            ariaLabel={`Aportes por ${n > 24 ? 'ano' : 'mês'}: ${s.barras.map(b => `${b.label} ${brl(b.bolsa + b.rf)}`).join('; ')}`} />
+            ariaLabel={`Aportes por ${n > 24 ? 'ano' : 'mês'}: ${s.barras.map(b => `${b.label} ${brl(b.bolsa + b.rf + b.exterior)}`).join('; ')}`} />
           <Legenda series={aportesSeries} />
-          <p className="text-xs text-muted-foreground">Cada barra é o total {n > 24 ? 'do ano' : 'do mês'}: compras e aplicações menos vendas e resgates (pelo custo){data.proventos === 'reinvisto' && ', sem os proventos reinvestidos'}. Abaixo de zero, saiu mais do que entrou.</p>
+          <p className="text-xs text-muted-foreground">Cada barra é o total {n > 24 ? 'do ano' : 'do mês'}: compras e aplicações menos vendas e resgates (pelo custo){data.proventos === 'reinvisto' && ', sem os proventos reinvestidos'}. Abaixo de zero, saiu mais do que entrou.{s.temExterior && ' Exterior pelo dólar de hoje.'}</p>
+          {s.semDataCents > 0 && <p className="text-xs text-muted-foreground">Faltam {brl(s.semDataCents)} do exterior sem data de compra. Para entrar aqui, edite o ativo na Carteira e informe a data.</p>}
         </TabsContent>
         {!simples && <TabsContent value="rent" className="flex flex-col gap-2">
           {histError ? <p className="text-sm text-muted-foreground">Não foi possível baixar o histórico: {histError}</p>

@@ -16,7 +16,7 @@ import { todayISO, useData } from '../../state/DataProvider'
 import { useHideValues } from '../../ui/HideValues'
 import { classTitle, classVar } from '../carteira/build'
 import { qtyText } from '../carteira/fmt'
-import { serieAportes } from '../resumoInvestimentos/build'
+import { comprasExterior, serieAportes } from '../resumoInvestimentos/build'
 import { notasDaCarteira, validarAporte } from './build'
 
 const FORA: Record<Exclude<Elegibilidade, 'ok'>, string> = {
@@ -35,7 +35,7 @@ const parte = (n: number) => n.toLocaleString('pt-BR', { style: 'percent', maxim
 export function AporteTab({ onOpenCarteira, onOpenMetas }: { onOpenCarteira(ticker?: string): void; onOpenMetas(): void }) {
   const { data, derived } = useData()
   const { brl, hidden } = useHideValues()
-  const [media] = useState(() => Math.round(aporteMedio(serieAportes(data, monthOf(todayISO()), 13).total) / 100) * 100)
+  const [media] = useState(() => Math.round(aporteMedio(serieAportes({ ...data, exterior: comprasExterior(derived.portfolio).exterior }, monthOf(todayISO()), 13).total) / 100) * 100)
   const [digitado, setTexto] = useState<string | null>(null) // null: a média, que some com os valores ocultos
   const sugerido = media > 0 && !hidden
   const texto = digitado ?? (sugerido ? editCents(media) : '')

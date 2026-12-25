@@ -6,7 +6,7 @@ import type { AssetType, Cents, Dividend, ISODate, Position } from './types'
 export interface PortfolioRow { ticker: string; assetType: AssetType; qty: number; avgPriceCents: Cents; costCents: Cents; priceCents: Cents | null; valueCents: Cents | null; varCents: Cents | null; varPct: number | null; quotedAt: string | null }
 export interface ManualRow {
   id: string; name: string; assetClass: ManualAsset['assetClass']; valueCents: Cents | null; usdCents: Cents | null /* só exterior */
-  costCents: Cents | null /* aportado em R$ (o do exterior pelo dólar de hoje) */; usdCostCents: Cents | null
+  costCents: Cents | null /* aportado em R$ (o do exterior pelo dólar de hoje) */; usdCostCents: Cents | null; purchaseDate?: ISODate | null
 }
 export interface CryptoRow { asset: string; qty: number; valueCents: Cents | null; costCents: Cents | null }
 export interface Portfolio { rows: PortfolioRow[]; manual: ManualRow[]; byClass: { cls: AssetType | ManualAsset['assetClass']; costCents: Cents | null; valueCents: Cents }[]; totalValueCents: Cents; totalCostCents: Cents; dividends12mCents: Cents; missingQuotes: string[]
@@ -32,7 +32,7 @@ export function buildPortfolio(positions: Position[], quotes: Quote[], manual: M
       // sem a data de cada compra não há o câmbio da época: o aportado em US$ vira real pelo dólar de hoje
       const toBrl = (usd: Cents | null) => (usd !== null && dollar ? Math.round((usd * dollar) / 100) : null)
       const usdCents = quote && a.quantity !== null ? Math.round(a.quantity * quote.priceCents) : null
-      return { id: a.id, name: a.name, assetClass: a.assetClass, usdCents, valueCents: toBrl(usdCents) ?? a.valueCents /* sem cotação: o valor informado em R$, como no ramo em real */, usdCostCents: a.costCents, costCents: toBrl(a.costCents) }
+      return { id: a.id, name: a.name, assetClass: a.assetClass, usdCents, valueCents: toBrl(usdCents) ?? a.valueCents /* sem cotação: o valor informado em R$, como no ramo em real */, usdCostCents: a.costCents, costCents: toBrl(a.costCents), purchaseDate: a.purchaseDate }
     }
     const valueCents = quote && a.quantity !== null ? Math.round(a.quantity * quote.priceCents) : a.valueCents
     return { id: a.id, name: a.name, assetClass: a.assetClass, valueCents, usdCents: null, costCents: a.costCents, usdCostCents: null }

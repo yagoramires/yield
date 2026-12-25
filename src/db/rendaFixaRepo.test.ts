@@ -81,7 +81,8 @@ describe('migração 009', () => {
     d.exec("INSERT INTO manual_assets (id, name, asset_class, quote_symbol, quantity, updated_at, source_key) VALUES ('m1', 'BTC à mão', 'cripto', 'BTC-BRL', 0.1, '2026-01-01', 'k1')")
     d.close()
     const migrado = await createLegacySqliteDb(path)
-    expect((await loadAll(migrado)).manualAssets).toEqual([{ id: 'm1', name: 'BTC à mão', assetClass: 'cripto', currency: 'BRL', costCents: null, quoteSymbol: 'BTC-BRL', quantity: 0.1, valueCents: null, updatedAt: '2026-01-01', sourceKey: 'k1' }])
+    expect(await migrado.select('SELECT id, name, asset_class, currency, quote_symbol, quantity, source_key FROM manual_assets'))
+      .toEqual([{ id: 'm1', name: 'BTC à mão', asset_class: 'cripto', currency: 'BRL', quote_symbol: 'BTC-BRL', quantity: 0.1, source_key: 'k1' }])
   })
 })
 
@@ -102,7 +103,7 @@ describe('migração 012', () => {
     d.exec("INSERT INTO crypto_balances (asset, qty, cost_cents, fetched_at) VALUES ('BTC', 0.1, 5000, '2026-01-01'), ('ETH', 1, NULL, '2026-01-01')")
     d.close()
     const migrado = await createLegacySqliteDb(path)
-    expect((await loadAll(migrado)).cryptoBalances.map(c => [c.asset, c.costManual, c.costPartial])).toEqual([['BTC', 1, 0], ['ETH', 0, 0]])
+    expect(await migrado.select('SELECT asset, cost_manual, cost_partial FROM crypto_balances ORDER BY asset')).toEqual([{ asset: 'BTC', cost_manual: 1, cost_partial: 0 }, { asset: 'ETH', cost_manual: 0, cost_partial: 0 }])
     expect((await migrado.select<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value).toBe('22')
   })
 })

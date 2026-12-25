@@ -23,7 +23,7 @@ import { classVar } from './carteira/build'
 import { pct, sign, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
 import { spentByMonth } from './lancamentos/build'
-import { classLabel, dividendsByMonth, moneyBuckets, passiveCoverage, primeiroMes, serieAportes, topPositions } from './resumoInvestimentos/build'
+import { classLabel, comprasExterior, dividendsByMonth, moneyBuckets, passiveCoverage, primeiroMes, serieAportes, topPositions } from './resumoInvestimentos/build'
 import { Evolucao } from './resumoInvestimentos/Evolucao'
 import { PrimeiroMilhao } from './resumoInvestimentos/PrimeiroMilhao'
 import { useHist } from './resumoInvestimentos/Rentabilidade'
@@ -60,7 +60,8 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   const thisMonth = monthOf(today)
   const bolsaTrades = data.trades.filter(t => t.assetType !== 'ETF RF')
   const months = Array.from({ length: 13 }, (_, i) => addMonths(thisMonth, i - 12))
-  const inicio = primeiroMes(data)
+  const { exterior } = comprasExterior(p)
+  const inicio = primeiroMes({ ...data, exterior })
   const { hist, error: histError } = useHist(bolsaTrades, data.events, inicio && inicio < months[0] ? inicio : months[0], thisMonth)
   const lastQuote = data.quotes.filter(q => q.source === 'yahoo').map(q => q.fetchedAt).sort().at(-1)
 
@@ -97,7 +98,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   } : null
   const last12 = idx && { carteira: lastOf(idx.carteira), cdi: lastOf(idx.cdi), ibov: idx.ibov && lastOf(idx.ibov) }
 
-  const { total: pocketLine } = serieAportes(data, thisMonth, 13)
+  const { total: pocketLine } = serieAportes({ ...data, exterior }, thisMonth, 13)
 
   // Onde está
   const buckets = moneyBuckets(p, { cryptoAt: data.cryptoBalances.find(c => c.qty > 0)?.fetchedAt ?? null, dollarCents: data.quotes.find(q => q.symbol === 'BRL=X')?.priceCents ?? null })

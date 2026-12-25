@@ -36,7 +36,7 @@ export function DateField({ value, onChange, ariaLabel }: { value: string; onCha
   return (
     <Popover open={open} onOpenChange={toggle}>
       <PopoverAnchor asChild>
-        <div className="relative inline-flex items-center">
+        <div className="relative inline-flex w-fit items-center">
           <Input className="h-8 w-34 pr-8 text-xs tabular-nums" aria-label={ariaLabel} placeholder="dd/mm/aaaa" inputMode="numeric" value={text}
             onChange={e => { const t = maskBR(e.target.value); setText(t); onChange(parseBR(t) ?? '') }} />
           <PopoverTrigger asChild>
