@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aporteMedio, LIMITE_MESES, META_PADRAO_CENTS, projecao, TAXA_PADRAO } from './projecao'
+import { aporteMedio, inflacaoAnual, LIMITE_MESES, META_PADRAO_CENTS, projecao, taxaReal, TAXA_PADRAO } from './projecao'
 
 const base = { inicialCents: 0, aporteCents: 0, taxaAnual: 0, metaCents: 12_000 }
 
@@ -34,6 +34,29 @@ describe('projecao', () => {
     expect(r.resultado).toEqual({ tipo: 'limite' })
     expect(r.serie).toHaveLength(101)
     expect(r.serie.at(-1)).toEqual({ ano: 100, cents: 1200 })
+  })
+})
+
+describe('inflação', () => {
+  it('média ao ano composta; menos de 12 meses não dá média', () => {
+    expect(inflacaoAnual(Array(12).fill(1))).toBeCloseTo(0.126825, 6)
+    expect(inflacaoAnual(Array(120).fill(1))).toBeCloseTo(0.126825, 6)
+    expect(inflacaoAnual(Array(11).fill(1))).toBeNull()
+  })
+  it('taxa real é a divisão, não a subtração', () => {
+    expect(taxaReal(0.10, 0.05)).toBeCloseTo(0.047619, 6)
+  })
+  it('chegar na meta em dinheiro de hoje é chegar na meta corrigida com o aporte corrigido', () => {
+    const i = { inicialCents: 5_000_000, aporteCents: 200_000, taxaAnual: 0.10, metaCents: 100_000_000 }, inflacao = 0.05
+    const r = projecao({ ...i, taxaAnual: taxaReal(0.10, inflacao) }).resultado
+    const taxa = 1.10 ** (1 / 12), infl = 1.05 ** (1 / 12)
+    let valor = i.inicialCents, meses = 0
+    while (valor < i.metaCents * infl ** meses) { meses++; valor = valor * taxa + i.aporteCents * infl ** meses }
+    expect(r).toEqual({ tipo: 'chega', meses })
+    expect(meses).toBeGreaterThan((projecao(i).resultado as { meses: number }).meses)
+  })
+  it('sem aporte e perdendo da inflação nunca chega', () => {
+    expect(projecao({ ...base, inicialCents: 500, taxaAnual: taxaReal(0.03, 0.05) }).resultado).toEqual({ tipo: 'nunca' })
   })
 })
 

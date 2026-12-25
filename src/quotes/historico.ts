@@ -23,8 +23,8 @@ export function parseYahooMonthly(json: unknown): Map<Month, Cents> {
   return out
 }
 
-/** Série SGS 4391 do Banco Central (CDI acumulado no mês, % a.m.): [{ data: 'dd/MM/aaaa', valor: '1.05' }]. */
-export function parseCdi(json: unknown): Map<Month, number> {
+/** Série mensal do SGS do Banco Central (% no mês): [{ data: 'dd/MM/aaaa', valor: '1.05' }]. */
+export function parseSgs(json: unknown): Map<Month, number> {
   const out = new Map<Month, number>()
   for (const p of Array.isArray(json) ? json as { data: string; valor: string }[] : []) {
     const [, mm, yyyy] = p.data.split('/')
@@ -39,9 +39,14 @@ export async function fetchMonthlyCloses(symbol: string, fetchFn: typeof fetch, 
   return parseYahooMonthly(await res.json())
 }
 
-export async function fetchCdi(from: Month, to: Month, fetchFn: typeof fetch): Promise<Map<Month, number>> {
+async function fetchSgs(serie: number, from: Month, to: Month, fetchFn: typeof fetch): Promise<Map<Month, number>> {
   const br = (m: Month, d: string) => `${d}/${m.slice(5)}/${m.slice(0, 4)}`
-  const res = await fetchFn(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.4391/dados?formato=json&dataInicial=${br(from, '01')}&dataFinal=${br(to, '28')}`)
+  const res = await fetchFn(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${serie}/dados?formato=json&dataInicial=${br(from, '01')}&dataFinal=${br(to, '28')}`)
   if (!res.ok) throw new Error(`Banco Central: HTTP ${res.status}`)
-  return parseCdi(await res.json())
+  return parseSgs(await res.json())
 }
+
+/** CDI acumulado no mês. */
+export const fetchCdi = (from: Month, to: Month, fetchFn: typeof fetch) => fetchSgs(4391, from, to, fetchFn)
+/** IPCA do mês (inflação oficial). */
+export const fetchIpca = (from: Month, to: Month, fetchFn: typeof fetch) => fetchSgs(433, from, to, fetchFn)

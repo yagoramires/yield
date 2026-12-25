@@ -40,6 +40,14 @@ export function useSectionOrder(page: string) {
   return [saved, (order: string[]) => sections.set({ ...all, [page]: order })] as const
 }
 
+const semInflacao = store<boolean>('yield.descontarInflacao', false)
+
+/** Projeção do primeiro milhão em dinheiro de hoje, neste aparelho. */
+export function useDescontarInflacao() {
+  const v = useSyncExternalStore(semInflacao.subscribe, semInflacao.get)
+  return [v === true, semInflacao.set] as const
+}
+
 export function useSidebarMini() {
   const v = useSyncExternalStore(mini.subscribe, mini.get)
   return { mini: v, toggle: () => mini.set(!v) }

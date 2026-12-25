@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCdi, parseYahooMonthly } from './historico'
+import { parseSgs, parseYahooMonthly } from './historico'
 
 describe('histórico de preços', () => {
   it('Yahoo mensal: mês pelo timestamp, ignora fechamento nulo', () => {
@@ -12,6 +12,6 @@ describe('histórico de preços', () => {
     expect([...parseYahooMonthly(json)]).toEqual([['2026-01', 10000], ['2026-02', 1050], ['2026-03', 1100]])
   })
   it('CDI do Banco Central: % do mês por mês', () => {
-    expect([...parseCdi([{ data: '01/09/2026', valor: '1.05' }, { data: '01/10/2026', valor: '0.98' }])]).toEqual([['2026-09', 1.05], ['2026-10', 0.98]])
+    expect([...parseSgs([{ data: '01/09/2026', valor: '1.05' }, { data: '01/10/2026', valor: '0.98' }])]).toEqual([['2026-09', 1.05], ['2026-10', 0.98]])
   })
 })
