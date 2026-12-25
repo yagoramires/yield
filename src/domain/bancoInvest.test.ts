@@ -28,5 +28,6 @@ it('sem nome que bata, liga todos do tipo do produto (subtipo da Pluggy): o sald
 
 it('carteira leva o que a B3 não mostra e o que não é reserva; sem renda fixa da B3, leva o CDB também', () => {
   expect(bankAssets(invs, new Set(['a']), true).map(a => [a.id, a.assetClass])).toEqual([['pluggy:c', 'outro'], ['pluggy:d', 'renda_fixa']])
+  expect(bankAssets(['RETIREMENT', 'PGBL', 'VGBL'].map(s => inv(s, 'Prev', 'SECURITY', s)), new Set(), true).map(a => a.assetClass)).toEqual(['previdencia', 'previdencia', 'previdencia'])
   expect(bankAssets(invs, new Set(), false).map(a => a.id)).toEqual(['pluggy:a', 'pluggy:b', 'pluggy:c', 'pluggy:d'])
 })

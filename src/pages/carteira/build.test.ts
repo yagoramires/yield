@@ -1,5 +1,5 @@
 import type { Portfolio } from '../../domain/portfolio'
-import { bySegment, carteiraClasses, carteiraItems, duplicates, groupRf, NO_SEGMENT, pickClass, rfGroup } from './build'
+import { bySegment, carteiraClasses, carteiraItems, composicao, comPrevidencia, duplicates, groupRf, NO_SEGMENT, pickClass, rfGroup, type Item } from './build'
 
 const row = (ticker: string, assetType: string, valueCents: number | null, costCents: number) => ({ ticker, assetType, valueCents, costCents, varCents: valueCents === null ? null : valueCents - costCents })
 const man = (id: string, assetClass: string, valueCents: number | null, o: object = {}) => ({ id, name: id, assetClass, valueCents, costCents: null, usdCents: null, usdCostCents: null, ...o })
@@ -85,4 +85,29 @@ test('duplicados: manual de renda fixa com título aberto da B3, de cripto com B
   expect(duplicates(P({}), manual, [asset('x', 'outro'), asset('y', 'renda_fixa')]).get('ouro')).toBe('do banco')
   expect(duplicates(P({}), manual, [asset('y', 'renda_fixa')]).get('cdb')).toBe('do banco')
   expect(duplicates(P({}), manual, []).size).toBe(0)
+})
+
+test('composição: renda fixa por tipo e vencimento, resto por ativo com os menores somados', () => {
+  const it = (name: string, valueCents: number | null, o: object = {}) => ({ kind: 'manual', id: name, name, valueCents, gainCents: null, gainPct: null, usd: false, closed: false, ...o }) as unknown as Item
+  const rf = (name: string, v: number, maturity: string | null, o: object = {}) => it(name, v, { kind: 'rf', h: { maturity }, gainCents: v / 10, ...o })
+  const [tipo, vence] = composicao('renda_fixa', [rf('CDB A', 100, '2027-12-25'), rf('CDB B', 200, '2027-12-26'), rf('Tesouro X', 600, '2040-01-01'), rf('Sem data', 100, null), rf('CDB velho', 999, '2020-01-01', { closed: true })], i => rfGroup(i.name), '2026-12-25')
+  expect(tipo.fatias.map(f => [f.label, f.valueCents, f.pct])).toEqual([['Tesouro', 600, 0.6], ['CDB', 300, 0.3], ['Outros', 100, 0.1]])
+  expect(tipo.fatias[0].gainPct).toBeCloseTo(60 / 540)
+  expect(vence.fatias.map(f => [f.label, f.valueCents])).toEqual([['Até 1 ano', 100], ['De 1 a 3 anos', 200], ['Mais de 5 anos', 600], ['Sem vencimento informado', 100]])
+
+  const nove = composicao('cripto', [...Array(9)].map((_, i) => it(`C${i}`, 10 + i)).concat(it('SEMCOT', null)), () => null, '2026-12-25')
+  expect(nove).toHaveLength(1)
+  expect(nove[0].fatias).toHaveLength(8)
+  expect(nove[0].fatias.at(-1)).toMatchObject({ label: 'Outros 2', valueCents: 21, resto: true })
+  expect(composicao('exterior', [it('VOO', 50), it('X', 50)], i => (i.name === 'VOO' ? 'Índice' : NO_SEGMENT), '2026-12-25').map(s => s.title)).toEqual(['Por segmento', 'Por ativo'])
+  expect(composicao('cripto', [it('SEMCOT', null)], () => null, '2026-12-25')).toEqual([])
+})
+
+test('previdência aparece vazia no fim da lista, uma vez só, e não numa carteira sem nada', () => {
+  expect(comPrevidencia([])).toEqual([])
+  const list = comPrevidencia(carteiraClasses(p))
+  expect(list.at(-1)).toMatchObject({ key: 'previdencia', label: 'Previdência', count: 0, valueCents: 0 })
+  const com = carteiraClasses(P({ totalValueCents: 1_000, manual: [man('PREV', 'previdencia', 1_000, { costCents: 900 })] as never }))
+  expect(comPrevidencia(com)).toEqual(com)
+  expect(com[0]).toMatchObject({ key: 'previdencia', gainCents: 100, count: 1 })
 })

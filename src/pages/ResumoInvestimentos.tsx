@@ -7,10 +7,8 @@ import { StackedBar } from '@/components/StackedBar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { DARF_CODE } from '../domain/darf'
-import { valueByMonth } from '../domain/evolucao'
 import { addMonths, monthOf } from '../domain/money'
 import { goalsFor, investido } from '../domain/orcamento'
 import { portfolioResult } from '../domain/portfolio'
@@ -25,8 +23,8 @@ import { classVar } from './carteira/build'
 import { pct, sign, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
 import { spentByMonth } from './lancamentos/build'
-import { classLabel, dividendsByMonth, moneyBuckets, passiveCoverage, serieAportes, topPositions } from './resumoInvestimentos/build'
-import { Legenda, Linhas } from './resumoInvestimentos/Linhas'
+import { classLabel, dividendsByMonth, moneyBuckets, passiveCoverage, primeiroMes, serieAportes, topPositions } from './resumoInvestimentos/build'
+import { Evolucao } from './resumoInvestimentos/Evolucao'
 import { PrimeiroMilhao } from './resumoInvestimentos/PrimeiroMilhao'
 import { useHist } from './resumoInvestimentos/Rentabilidade'
 
@@ -56,12 +54,14 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
 }) {
   const { data, derived, refreshing, refreshQuotesNow, gastos, orcamento } = useData()
   const { portfolio: p, darfs } = derived
-  const { brl, short } = useHideValues()
+  const { brl } = useHideValues()
   const simples = useViewMode() === 'simples'
   const today = todayISO()
   const thisMonth = monthOf(today)
   const bolsaTrades = data.trades.filter(t => t.assetType !== 'ETF RF')
-  const { hist, error: histError, months } = useHist(bolsaTrades, data.events, thisMonth)
+  const months = Array.from({ length: 13 }, (_, i) => addMonths(thisMonth, i - 12))
+  const inicio = primeiroMes(data)
+  const { hist, error: histError } = useHist(bolsaTrades, data.events, inicio && inicio < months[0] ? inicio : months[0], thisMonth)
   const lastQuote = data.quotes.filter(q => q.source === 'yahoo').map(q => q.fetchedAt).sort().at(-1)
 
   const header = (
@@ -85,7 +85,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   // Proventos reinvestidos (caixinha que paga as próximas compras) não saíram do bolso; o reinvestido nunca passa do custo cotado.
   const { gainCents: varTotal, baseCents: costQuoted } = portfolioResult(p)
   const allDividends = data.dividends.reduce((s, d) => s + d.amountCents, 0)
-  const reinvest = data.proventos === 'reinvisto' ? Math.min(reinvested(data.trades, data.dividends, today).reinvestedCents, costQuoted) : 0
+  const reinvest = data.proventos === 'reinvisto' ? Math.min(reinvested(data.trades, data.dividends, today, data.saques).reinvestedCents, costQuoted) : 0
   const fromPocket = Math.max(0, p.totalCostCents - reinvest)
   const gain = varTotal, gainBase = Math.max(0, costQuoted - reinvest)
 
@@ -97,21 +97,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   } : null
   const last12 = idx && { carteira: lastOf(idx.carteira), cdi: lastOf(idx.cdi), ibov: idx.ibov && lastOf(idx.ibov) }
 
-  // Valor × o que saiu do bolso: bolsa pelos fechamentos do mês + renda fixa pelo aplicado (sem histórico de valor)
-  const { rf: rfApplied, total: pocketLine } = serieAportes(data, thisMonth, 13)
-  const valueLine = hist ? valueByMonth(bolsaTrades, data.events, hist.closes, months).map((c, i) => c + rfApplied[i]) : null
-  const labels = months.map(monLabel)
-  const ticks = [0, 3, 6, 9, 12]
-  const valorSeries = [
-    ...(valueLine ? [{ label: 'valor', values: valueLine, color: 'var(--primary)', area: true }] : []),
-    { label: 'o que saiu do bolso', values: pocketLine, color: 'var(--muted-foreground)', dashed: true },
-  ]
-  const rentSeries = idx ? [
-    { label: 'bolsa', values: idx.carteira, color: 'var(--primary)' },
-    { label: 'CDI', values: idx.cdi, color: 'var(--chart-2)' },
-    ...(idx.ibov ? [{ label: 'Ibovespa', values: idx.ibov, color: 'var(--muted-foreground)', dashed: true }] : []),
-  ] : []
-  const idxTip = (v: number) => idxPct(v)!
+  const { total: pocketLine } = serieAportes(data, thisMonth, 13)
 
   // Onde está
   const buckets = moneyBuckets(p, { cryptoAt: data.cryptoBalances.find(c => c.qty > 0)?.fetchedAt ?? null, dollarCents: data.quotes.find(q => q.symbol === 'BRL=X')?.priceCents ?? null })
@@ -150,39 +136,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
           sub={histError ? 'histórico indisponível agora' : !last12 ? 'baixando o histórico…' : [last12.cdi !== null && `CDI ${idxPct(last12.cdi)}`, last12.ibov != null && `Ibovespa ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ') || 'sem índices agora'} />}
       </div>
 
-      <Card className="mt-4 gap-3 p-4">
-        {/* key: ao trocar para o simples volta para Valor, que é a única aba dele */}
-        <Tabs key={simples ? 's' : 'a'} defaultValue="valor" className="gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">Patrimônio em 12 meses</h2>
-            {!simples && <TabsList><TabsTrigger value="valor">Valor</TabsTrigger><TabsTrigger value="rent">Rentabilidade × CDI</TabsTrigger></TabsList>}
-          </div>
-          <TabsContent value="valor" className="flex flex-col gap-2">
-            <Linhas className="h-56 sm:h-64" series={valorSeries} labels={labels} ticks={ticks} format={brl} tickFormat={short}
-              ariaLabel={`Hoje: ${valueLine ? `valor ${brl(valueLine[12])}; ` : ''}o que saiu do bolso ${brl(pocketLine[12])}`} />
-            <Legenda series={valorSeries} />
-            {!simples && <p className="text-xs text-muted-foreground">
-              Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa pelo valor aplicado. Exterior, cripto e dólar não têm histórico no yield e só entram no patrimônio de hoje.
-              {!hist && !histError && ' Baixando os fechamentos…'}{histError && ` Sem os fechamentos agora (${histError}): só a linha do que saiu do bolso.`}
-            </p>}
-          </TabsContent>
-          <TabsContent value="rent" className="flex flex-col gap-2">
-            {histError ? <p className="text-sm text-muted-foreground">Não foi possível baixar o histórico: {histError}</p>
-              : !hist ? <p className="text-sm text-muted-foreground">Baixando o histórico de preços, do Ibovespa e do CDI…</p> : <>
-                <Linhas className="h-56 sm:h-64" series={rentSeries} labels={labels} ticks={ticks} format={idxTip}
-                  ariaLabel={`Rentabilidade em 12 meses: ${rentSeries.map(s => `${s.label} ${idxPct(lastOf(s.values)) ?? 'sem dado'}`).join('; ')}`} />
-                <Legenda series={rentSeries} />
-                <p className="text-xs text-muted-foreground">
-                  Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado), sobre fechamentos mensais do Yahoo. CDI do Banco Central.
-                  {!hist.ibov.size && ' Ibovespa indisponível agora: o Yahoo não respondeu.'}
-                  {hist.missing.length > 0 && ` Sem histórico para ${hist.missing.join(', ')}: entram pelo preço médio.`}
-                </p>
-              </>}
-          </TabsContent>
-        </Tabs>
-      </Card>
-
-      <PrimeiroMilhao patrimonioCents={p.totalValueCents} aportes={pocketLine} />
+      <Evolucao hist={hist} histError={histError} inicio={inicio} thisMonth={thisMonth} />
 
       {buckets.length > 0 && (
         <Card className="mt-4 gap-3 p-4">
@@ -255,6 +209,8 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
           ))}
         </Card>
       </div>
+
+      <PrimeiroMilhao patrimonioCents={p.totalValueCents} aportes={pocketLine} />
     </>
   )
 }

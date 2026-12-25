@@ -1,4 +1,4 @@
-import { MoreHorizontal, RefreshCw } from 'lucide-react'
+import { MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Money } from '@/components/Money'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -19,7 +19,8 @@ import { useViewMode } from '../../ui/mode'
 import { parseMoney } from '../notas/build'
 import type { SectionId } from '../configuracoes/secoes'
 import { Linhas } from '../resumoInvestimentos/Linhas'
-import { BOLSA, classTitle, type ClassKey, type ClassSummary, type Item } from './build'
+import { BOLSA, classTitle, type ClassKey, type ClassSummary, type Item, type Secao } from './build'
+import { Composicao } from './Composicao'
 import { pct, qtyText, sign, when } from './fmt'
 import { Questionario } from './Questionario'
 import { Segmentos } from './Segmentos'
@@ -86,10 +87,18 @@ export function BinanceInfo({ onOpenSettings }: { onOpenSettings(at?: SectionId)
   )
 }
 
-/** Painel de uma classe (ao clicar no título do grupo): total, resultado, avisos da classe e, na bolsa, os segmentos com meta. */
-export function ClassPanel({ c, dupCount, dupFrom, onOpenSettings }: { c: ClassSummary; dupCount: number; dupFrom: string | null; onOpenSettings(at?: SectionId): void }) {
+/** Painel de uma classe (ao clicar no título do grupo): total, resultado, avisos da classe e do que ela é feita (na bolsa, os segmentos com meta). */
+export function ClassPanel({ c, secoes, dupCount, dupFrom, onOpenSettings, onAdd }: { c: ClassSummary; secoes: Secao[]; dupCount: number; dupFrom: string | null; onOpenSettings(at?: SectionId): void; onAdd(): void }) {
   const { data, derived } = useData()
-  const simples = useViewMode() === 'simples'
+  // só a previdência aparece sem nada dentro (comPrevidencia)
+  if (!c.count) return (
+    <div className="flex flex-col items-start gap-3">
+      <h2 className="text-lg font-semibold">{c.label}</h2>
+      <p className="text-sm text-muted-foreground">Nenhuma previdência ainda. Cadastre o seu PGBL ou VGBL com o valor de hoje e quanto você já aportou: ele entra no patrimônio e o app mostra quanto rendeu.</p>
+      <p className="text-sm text-muted-foreground">Se o banco conectado informar a previdência, ela aparece aqui sozinha.</p>
+      <Button size="sm" onClick={onAdd}><Plus />Cadastrar previdência</Button>
+    </div>
+  )
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -105,7 +114,7 @@ export function ClassPanel({ c, dupCount, dupFrom, onOpenSettings }: { c: ClassS
       {c.key === 'exterior' && data.manualAssets.some(a => a.currency === 'USD' && a.costCents !== null) && <p className="text-xs text-muted-foreground">O rendimento do exterior é em dólar; no patrimônio e no resultado em reais, o aportado em US$ é convertido pelo dólar de hoje (sem a variação do câmbio).</p>}
       {c.key === 'renda_fixa' && !derived.portfolio.rf.length && <p className="text-xs text-muted-foreground">Nenhum título da B3 ainda. Importe a Posição e a Movimentação da Área do Investidor em <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onOpenSettings('importar')}>Configurações › Importar arquivos</Button>.</p>}
       {c.key === 'cripto' && <BinanceInfo onOpenSettings={onOpenSettings} />}
-      {!simples && BOLSA.includes(c.key) && <Segmentos cls={c.key} />}
+      {BOLSA.includes(c.key) ? <Segmentos cls={c.key} /> : <Composicao secoes={secoes} />}
     </div>
   )
 }

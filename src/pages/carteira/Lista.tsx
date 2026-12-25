@@ -27,7 +27,7 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (k: string, on = !expanded.has(k)) => setExpanded(e => { const n = new Set(e); if (on) n.add(k); else n.delete(k); return n })
   const needle = fold(q.trim())
-  const shown = groups.map(g => ({ ...g, items: g.items.filter(i => !needle || fold(i.name).includes(needle) || fold(g.c.label).includes(needle)) })).filter(g => g.items.length)
+  const shown = groups.map(g => ({ ...g, items: g.items.filter(i => !needle || fold(i.name).includes(needle) || fold(g.c.label).includes(needle)) })).filter(g => g.items.length || !needle)
 
   // só agrupa quando há mais de um subgrupo; renda fixa na ordem ETF, Tesouro, siglas, Outros; segmentos do maior para o menor
   const subgroups = (cls: string, list: Item[]): { label: string | null; valueCents: number; gainPct: number | null; nodes: Item[] }[] => {
@@ -67,10 +67,10 @@ export function Lista({ groups, groupOf, selected, dupIds, onItem, onClass }: {
                 className={cn('h-auto min-w-0 flex-1 justify-start gap-2 px-2 py-1.5 text-left text-xs font-normal hover:bg-accent dark:hover:bg-accent', selected === `cls:${c.key}` && 'bg-primary/15')}>
                 <span className="size-2 shrink-0 rounded-xs" style={{ background: classVar(c.key) }} aria-hidden />
                 <span className="font-semibold text-foreground">{c.label}</span>
-                <span className="text-muted-foreground">{Math.round(c.pct * 100)}%</span>
-                <span className="ml-auto text-muted-foreground tabular-nums">{formatCents(c.valueCents)}</span>
+                {c.count > 0 && <span className="text-muted-foreground">{Math.round(c.pct * 100)}%</span>}
+                <span className="ml-auto text-muted-foreground tabular-nums">{c.count > 0 ? formatCents(c.valueCents) : 'cadastrar'}</span>
               </Button>
-              <CollapsibleTrigger asChild>
+              <CollapsibleTrigger asChild disabled={!items.length} className="disabled:invisible">
                 <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground hover:bg-primary/15 hover:text-primary dark:hover:bg-primary/15" aria-label={`${isOpen ? 'Recolher' : 'Mostrar'} ${c.label}`}>
                   <ChevronRight className={cn('size-4 transition-transform', isOpen && 'rotate-90')} />
                 </Button>

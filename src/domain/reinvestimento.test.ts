@@ -11,3 +11,12 @@ it('compra usa primeiro os proventos guardados; o resto é do bolso; sobra fica 
   expect(reinvested(trades, divs, '2026-01-31')).toEqual({ reinvestedCents: 80_000, dividendsCents: 110_000 }) // 800 do mesmo dia entram antes; 300 ficam guardados
   expect(reinvested(trades, divs, '2026-03-31')).toEqual({ reinvestedCents: 130_000, dividendsCents: 130_000 })
 })
+
+it('saque de parte dos proventos: só o que sobrou paga a compra', () => {
+  const saque = (date: string, amountCents: number) => ({ id: date, date, amountCents })
+  const trades = [buy('2026-02-10', 100_000)], divs = [div('2026-01-20', 100_000)]
+  expect(reinvested(trades, divs, '2026-02-28', [saque('2026-01-25', 10_000)])).toEqual({ reinvestedCents: 90_000, dividendsCents: 100_000 })
+  expect(reinvested(trades, divs, '2026-02-28', [saque('2026-02-10', 10_000)]).reinvestedCents).toBe(90_000) // mesmo dia: o saque sai antes da compra
+  expect(reinvested(trades, divs, '2026-02-28', [saque('2026-01-25', 250_000)]).reinvestedCents).toBe(0) // passou da caixinha: não fica negativa
+  expect(reinvested(trades, divs, '2026-02-28', [saque('2026-02-11', 10_000)]).reinvestedCents).toBe(100_000) // depois da compra não muda o que ela usou
+})

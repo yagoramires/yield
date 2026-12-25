@@ -4,7 +4,7 @@ import { replay } from '../domain/ledger'
 import {
   deleteEvent, deleteManualAsset, deleteNote, deletePayment, deleteQuote, getAlias, loadAll, renormalizeBrokers, replaceNote,
   saveAlias, saveEvent, saveManualAsset, saveNote, saveOpeningLoss, savePayment, setBonificacaoCost, upsertDividends, upsertQuote,
-  saveProventosMode, saveMetasClasse, savePerguntas, saveRespostas, saveProjecaoConfig,
+  saveProventosMode, saveSaques, saveMetasClasse, savePerguntas, saveRespostas, saveProjecaoConfig,
 } from './repo'
 import { PERGUNTAS_PADRAO } from '../domain/diagrama'
 
@@ -216,6 +216,9 @@ describe('eventos, pagamentos, cotações, manuais, aliases', () => {
     expect(typeof id).toBe('string')
     expect(await saveManualAsset(db, base)).toEqual({ skipped: 'duplicada' })
     await saveManualAsset(db, { ...base, id: id as string, valueCents: 6000 })
+    await saveManualAsset(db, { ...base, id: 'prev', name: 'Previdência BTG', assetClass: 'previdencia', sourceKey: null })
+    expect((await loadAll(db)).manualAssets.find(x => x.id === 'prev')?.assetClass).toBe('previdencia')
+    await db.execute('DELETE FROM manual_assets WHERE id = ?', ['prev'])
     const m = (await loadAll(db)).manualAssets
     expect(m).toHaveLength(1)
     expect(m[0]).toMatchObject({ id, valueCents: 6000 })
@@ -254,6 +257,14 @@ test('proventos: reinvisto até a pessoa escolher sacar; a escolha fica gravada'
   expect((await loadAll(db)).proventos).toBe('reinvisto')
   await saveProventosMode(db, 'saco')
   expect((await loadAll(db)).proventos).toBe('saco')
+})
+
+test('saques de proventos: lista vazia no começo, grava inteira e descarta item quebrado', async () => {
+  const db = await createTestDb()
+  expect((await loadAll(db)).saques).toEqual([])
+  const ok = { id: 's1', date: '2026-12-10', amountCents: 10_000 }
+  await saveSaques(db, [ok, { ...ok, id: 's2', amountCents: -1 }])
+  expect((await loadAll(db)).saques).toEqual([ok])
 })
 
 describe('config do aporte', () => {

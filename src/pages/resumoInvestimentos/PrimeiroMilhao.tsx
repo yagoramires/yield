@@ -4,7 +4,9 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Progress } from '@/components/ui/progress'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
 import { proxyFetch } from '../../cloud/functions'
 import { addMonths, editCents, monthOf } from '../../domain/money'
 import { aporteMedio, inflacaoAnual, projecao, taxaReal } from '../../domain/projecao'
@@ -17,7 +19,6 @@ import { useHideValues } from '../../ui/HideValues'
 import { useViewMode } from '../../ui/mode'
 import { useDescontarInflacao } from '../../ui/prefs'
 import { parseMoney } from '../notas/build'
-import { Linhas } from './Linhas'
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 const prazo = (meses: number) => [
@@ -67,12 +68,14 @@ export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: 
     try { ajustado = parseMoney(aporteText, 'Aporte', false) } catch (e) { aporteError = errText(e) }
   }
   const aporteCents = ajustado ?? media
-  const { resultado, serie } = projecao({ inicialCents: patrimonioCents, aporteCents, taxaAnual: ipca === null ? taxaAnual : taxaReal(taxaAnual, ipca), metaCents })
+  const projetar = (meta: Cents) => projecao({ inicialCents: patrimonioCents, aporteCents, taxaAnual: ipca === null ? taxaAnual : taxaReal(taxaAnual, ipca), metaCents: meta })
+  const { resultado } = projetar(metaCents)
 
   const chegada = resultado.tipo === 'chega' ? addMonths(monthOf(todayISO()), resultado.meses) : null
-  const labels = serie.map(p => (p.ano === 0 ? 'hoje' : plural(p.ano, 'ano', 'anos')))
-  const ultimo = serie.length - 1
-  const ticks = [...new Set([0, Math.round(ultimo / 2), ultimo])]
+  // um quarto da meta por vez: quando chega em cada um, no mesmo ritmo
+  const marcos = [0.25, 0.5, 0.75, 1].map(f => { const cents = Math.round(metaCents * f); return { cents, r: projetar(cents).resultado } })
+  const feito = Math.min(1, patrimonioCents / metaCents)
+  const mesAno = (meses: number) => { const m = addMonths(monthOf(todayISO()), meses); return `${monthName(m).slice(0, 3).toLowerCase()}/${m.slice(0, 4)}` }
 
   const openChange = (next: boolean) => {
     if (next) { setForm({ taxa: String(+(taxaAnual * 100).toFixed(2)).replace('.', ','), meta: editCents(metaCents) }); setError(null) }
@@ -123,8 +126,17 @@ export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: 
           Aporte de {brl(aporteCents)} por mês ({ajustado === null ? 'estimado pela bolsa e renda fixa' : 'ajustado só agora'}), a {pct(taxaAnual)} ao ano{ipca !== null && <> ({pct(taxaReal(taxaAnual, ipca))} acima da inflação)</>}.
         </p>
       )}
-      {serie.length > 1 && <Linhas className="h-40" series={[{ label: 'projeção', values: serie.map(p => p.cents), color: 'var(--primary)', area: true }]}
-        labels={labels} ticks={ticks} format={brl} tickFormat={short} ariaLabel={`Projeção de ${brl(serie[0].cents)} até ${brl(serie[ultimo].cents)} em ${labels[ultimo]}`} />}
+      <div className="flex flex-col gap-1.5">
+        <Progress value={feito * 100} className="h-2.5" aria-label={`${Math.floor(feito * 100)}% do caminho até ${brl(metaCents)}`} />
+        <ul className="grid grid-cols-4 text-right text-xs">
+          {marcos.map(m => (
+            <li key={m.cents} className="flex flex-col border-r pr-1.5 last:border-0 last:pr-0">
+              <span className={cn('font-medium', m.r.tipo === 'atingida' && 'text-primary')}>{short(m.cents)}</span>
+              <span className="text-muted-foreground">{m.r.tipo === 'atingida' ? 'já passou' : m.r.tipo === 'chega' ? mesAno(m.r.meses) : '—'}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
       <Label className="flex items-center gap-2 text-xs font-normal"><Switch checked={descontar} onCheckedChange={setDescontar} />Descontar a inflação</Label>
       {ipcaError ? <p role="alert" className="text-xs text-destructive">Não foi possível buscar a inflação: {ipcaError}. Os valores estão sem descontar.</p> : (
         <p className="text-xs text-muted-foreground">

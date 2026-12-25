@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSgs, parseYahooMonthly } from './historico'
+import { parseSgs, parseYahooMonthly, rangeDe } from './historico'
 
 describe('histórico de preços', () => {
   it('Yahoo mensal: mês pelo timestamp, ignora fechamento nulo', () => {
@@ -14,4 +14,8 @@ describe('histórico de preços', () => {
   it('CDI do Banco Central: % do mês por mês', () => {
     expect([...parseSgs([{ data: '01/09/2026', valor: '1.05' }, { data: '01/10/2026', valor: '0.98' }])]).toEqual([['2026-09', 1.05], ['2026-10', 0.98]])
   })
+})
+
+it('janela do Yahoo cobre os meses pedidos', () => {
+  expect([12, 23, 24, 59, 60, 119, 120].map(rangeDe)).toEqual(['2y', '2y', '5y', '5y', '10y', '10y', 'max'])
 })

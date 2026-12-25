@@ -29,11 +29,14 @@ export function reservaInvestments(keys: string[], invs: BankInvestmentRow[], li
   return out
 }
 
+// a Pluggy manda previdência como SECURITY com um destes subtipos
+const PREVIDENCIA = /^(RETIREMENT|PGBL|VGBL)$/
+
 /** Investimentos do banco que entram na Carteira como itens só de leitura: fora os de uma reserva e os que a B3 já mostra. */
 export function bankAssets(invs: BankInvestmentRow[], reserved: Set<string>, hasB3Rf: boolean): ManualAsset[] {
   return invs.filter(i => !reserved.has(i.id) && !(hasB3Rf && i.type === 'FIXED_INCOME' && NA_B3.test(i.subtype ?? '')))
     .map(i => ({
-      id: `pluggy:${i.id}`, name: i.name, assetClass: i.type === 'FIXED_INCOME' ? 'renda_fixa' : 'outro', currency: 'BRL', costCents: i.costCents,
+      id: `pluggy:${i.id}`, name: i.name, assetClass: i.type === 'FIXED_INCOME' ? 'renda_fixa' : PREVIDENCIA.test(i.subtype ?? '') ? 'previdencia' : 'outro', currency: 'BRL', costCents: i.costCents,
       quoteSymbol: null, quantity: null, valueCents: i.balanceCents, updatedAt: i.fetchedAt.slice(0, 10), sourceKey: `pluggy:${i.id}`,
     }))
 }

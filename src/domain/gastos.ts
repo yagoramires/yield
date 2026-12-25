@@ -73,7 +73,7 @@ export function withFingerprints<T extends { date: ISODate; amountCents: Cents; 
 // \b no fim: "pag fatima" é um Pix, não fatura
 const FATURA_NA_CONTA = /pagamento.*fatura|pag(to)? fatura|fatura.*cart|\bpag(to|amento)?\s*(de\s*)?(fat|fatura|cart|cartao)\b/
 const PAGAMENTO_NO_CARTAO = /pagamento|pgto|pag fatura|pagto/
-const APLICACAO_NA_CONTA = /aplica|caixinha|guardad|rdb|cdb|invest/
+const APLICACAO_NA_CONTA = /aplica|caixinha|guardad|rdb|cdb|invest|previdencia(?! social)|\b[pv]gbl\b/ // "previdencia social" é INSS
 
 /** `paired`: o lançamento casou com outro de uma conta sua (`pairTransfers`); `ownerNames`: variações do nome do titular; `companyNames`: nome ou CNPJ da empresa dele. */
 export function categorize(t: Txn, account: Account, rules: CategoryRule[], overrides: Record<string, string>, categories: Category[], ctx: { paired?: boolean; prepaid?: boolean; ownerNames?: string[]; companyNames?: string[] } = {}): Category | null {

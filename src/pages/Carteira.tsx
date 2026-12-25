@@ -14,7 +14,7 @@ import { rfJurosByMonth } from '../domain/rendaFixa'
 import { todayISO, useData } from '../state/DataProvider'
 import { useHideValues } from '../ui/HideValues'
 import { AtivoDialog, emptyForm, formOf, type AtivoForm } from './carteira/AtivoDialog'
-import { carteiraClasses, carteiraItems, duplicates, NO_SEGMENT, pickClass, rfGroup, type Item } from './carteira/build'
+import { carteiraClasses, carteiraItems, composicao, comPrevidencia, duplicates, NO_SEGMENT, pickClass, rfGroup, type Item } from './carteira/build'
 import { yahooSymbol } from '../domain/ledger'
 import { pct, sign, when } from './carteira/fmt'
 import { Lista } from './carteira/Lista'
@@ -34,7 +34,7 @@ export function Carteira({ onOpenSettings, initialClass = null, initialItem = nu
   const [sheet, setSheet] = useState(!!(initialClass || initialItem))
   const [form, setForm] = useState<AtivoForm | null>(null)
 
-  const classes = carteiraClasses(p)
+  const classes = comPrevidencia(carteiraClasses(p))
   const items = carteiraItems(p, [...data.manualAssets, ...derived.bank])
   // subgrupo de cada ativo na lista: renda fixa pelo tipo (ETF, Tesouro, CDB…); bolsa e exterior pelo segmento
   const segOf = (symbol: string | null) => (symbol && data.segments.find(x => x.symbol === symbol)?.segment) || NO_SEGMENT
@@ -62,7 +62,8 @@ export function Carteira({ onOpenSettings, initialClass = null, initialItem = nu
   const panel = item && cls
     ? <ItemPanel key={item.id} item={item} classValueCents={cls.valueCents} dupFrom={item.kind === 'manual' ? dup.get(item.a.id) ?? null : null}
         onEdit={() => item.kind === 'manual' && setForm(formOf(item.a))} onOpenSettings={onOpenSettings} onGone={() => { setSel(null); setSheet(false) }} />
-    : cls ? <ClassPanel key={cls.key} c={cls} onOpenSettings={onOpenSettings}
+    : cls ? <ClassPanel key={cls.key} c={cls} onOpenSettings={onOpenSettings} onAdd={() => setForm(emptyForm(cls.key))}
+        secoes={composicao(cls.key, groups.find(g => g.c.key === cls.key)!.items, groupOf, todayISO())}
         dupCount={groups.find(g => g.c.key === cls.key)!.items.filter(i => dupIds.has(i.id)).length}
         dupFrom={groups.find(g => g.c.key === cls.key)!.items.map(i => (i.kind === 'manual' ? dup.get(i.a.id) : undefined)).find(Boolean) ?? null} />
     : null

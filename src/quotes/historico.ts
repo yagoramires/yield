@@ -33,6 +33,9 @@ export function parseSgs(json: unknown): Map<Month, number> {
   return out
 }
 
+/** Menor janela do Yahoo que cobre `meses` para trás. */
+export const rangeDe = (meses: number) => (meses < 24 ? '2y' : meses < 60 ? '5y' : meses < 120 ? '10y' : 'max')
+
 export async function fetchMonthlyCloses(symbol: string, fetchFn: typeof fetch, range = '2y'): Promise<Map<Month, Cents>> {
   const res = await fetchFn(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1mo&events=split`, { headers: { 'User-Agent': UA } })
   if (!res.ok) throw new Error(`Yahoo ${symbol}: HTTP ${res.status}`)

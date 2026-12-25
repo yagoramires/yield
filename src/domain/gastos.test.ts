@@ -87,9 +87,10 @@ describe('categorize', () => {
   })
   it('aplicação saindo da conta é investimento', () => {
     const id = (description: string, amountCents = -50000, a = conta) => categorize(txn({ description, amountCents }), a, [], {}, categories)?.id ?? null
-    for (const d of ['APLICACAO CDB', 'Dinheiro guardado na caixinha', 'APLIC RDB', 'INVESTIMENTO TESOURO'])
+    for (const d of ['APLICACAO CDB', 'Dinheiro guardado na caixinha', 'APLIC RDB', 'INVESTIMENTO TESOURO', 'DEB AUT BTG PREVIDÊNCIA', 'APORTE VGBL'])
       expect(id(d), d).toBe('investimento')
     expect(id('IFOOD')).toBeNull()
+    expect(id('PREVIDENCIA SOCIAL INSS', -50000)).toBeNull()
     expect(id('APLICACAO CDB', 50000)).toBeNull() // entrada não é aplicação
     expect(id('APLICACAO CDB', -50000, cartao)).toBeNull()
   })

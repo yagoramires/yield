@@ -16,7 +16,7 @@ export const TEST_OWNER = '00000000-0000-4000-8000-000000000001'
 
 const MIGRATIONS = ['001_init.sql', '002_gastos.sql', '003_orcamento.sql', '004_fontes_renda.sql', '005_categoria_pluggy.sql', '006_categoria_visual.sql', '007_fonte_clt.sql', '008_cadastro_ir.sql', '009_renda_fixa_cripto.sql', '010_aportado_manual.sql', '011_etf_renda_fixa.sql', '012_aportado_cripto.sql', '013_fonte_mei.sql', '014_orcamento_blocos.sql', '015_metas.sql', '016_saldo_contas.sql', '017_investimentos_banco.sql', '018_ai_insights.sql', '019_bens.sql', '020_proventos_yahoo.sql', '021_segmento.sql', '022_segmento_refaz.sql'].map(f => readFileSync(new URL(`../../scripts/import-local/legacy-sql/${f}`, import.meta.url), 'utf8'))
 
-const SCHEMA = ['20261221000000_schema.sql', '20261224000000_unique_imports.sql', '20261224000100_orcamento_auto.sql'].map(f => readFileSync(new URL(`../../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n')
+const SCHEMA = ['20261221000000_schema.sql', '20261224000000_unique_imports.sql', '20261224000100_orcamento_auto.sql', '20261225000000_previdencia.sql'].map(f => readFileSync(new URL(`../../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n')
 
 // O que o Supabase já tem antes das migrations: auth.users, os papéis e os grants padrão do schema public.
 const SUPABASE_STUB = `

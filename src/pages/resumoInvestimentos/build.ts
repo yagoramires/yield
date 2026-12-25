@@ -9,7 +9,7 @@ import { reinvested } from '../../domain/reinvestimento'
 import { rfAppliedByMonth } from '../../domain/rendaFixa'
 import { yahooSymbol } from '../../domain/ledger'
 
-const CLASS_LABEL: Record<string, string> = { 'ETF RF': 'ETF de renda fixa', renda_fixa: 'Renda fixa', cripto: 'Cripto', dolar: 'Dólar', exterior: 'Exterior', outro: 'Outros' }
+const CLASS_LABEL: Record<string, string> = { 'ETF RF': 'ETF de renda fixa', renda_fixa: 'Renda fixa', previdencia: 'Previdência', cripto: 'Cripto', dolar: 'Dólar', exterior: 'Exterior', outro: 'Outros' }
 export const classLabel = (c: string) => CLASS_LABEL[c] ?? c
 // Cor fixa por classe (barra empilhada, bolinhas e o quadradinho do ticker), igual no Resumo e na Declaração.
 // cor fixa por classe (segue a classe, não a posição), na ordem validada da paleta
@@ -29,12 +29,45 @@ export function investedByMonth(trades: Trade[], events: CorporateEvent[], lastM
 }
 
 /** O que saiu do bolso, acumulado mês a mês: bolsa (sem o reinvestido) + renda fixa aplicada (com os ETFs de RF). */
-export function serieAportes(d: Pick<Dataset, 'trades' | 'events' | 'dividends' | 'rfMoves' | 'proventos'>, lastMonth: Month, n: number): { bolsa: Cents[]; rf: Cents[]; total: Cents[] } {
+export function serieAportes(d: Pick<Dataset, 'trades' | 'events' | 'dividends' | 'rfMoves' | 'proventos'> & Partial<Pick<Dataset, 'saques'>>, lastMonth: Month, n: number): { bolsa: Cents[]; rf: Cents[]; total: Cents[] } {
   const bolsa = investedByMonth(d.trades.filter(t => t.assetType !== 'ETF RF'), d.events, lastMonth, n)
-    .map(m => (d.proventos === 'reinvisto' ? Math.max(0, m.cents - Math.min(m.cents, reinvested(d.trades, d.dividends, `${m.month}-31`).reinvestedCents)) : m.cents))
+    .map(m => (d.proventos === 'reinvisto' ? Math.max(0, m.cents - Math.min(m.cents, reinvested(d.trades, d.dividends, `${m.month}-31`, d.saques).reinvestedCents)) : m.cents))
   const etfRf = investedByMonth(d.trades.filter(t => t.assetType === 'ETF RF'), d.events, lastMonth, n)
   const rf = rfAppliedByMonth(d.rfMoves, lastMonth, n).map((m, i) => m.cents + etfRf[i].cents)
   return { bolsa, rf, total: bolsa.map((c, i) => c + rf[i]) }
+}
+
+export type Periodo = '3m' | '12m' | '5a' | 'inicio'
+
+/** Mês da primeira compra na bolsa ou aplicação na renda fixa; null sem nenhuma. */
+export const primeiroMes = (d: Pick<Dataset, 'trades' | 'rfMoves'>): Month | null =>
+  [...d.trades.map(t => t.tradeDate), ...d.rfMoves.map(m => m.date)].reduce<string | null>((min, x) => (min === null || x < min ? x : min), null)?.slice(0, 7) ?? null
+
+/** Pontos do gráfico (um por mês, até o atual). 5 anos e "desde o início" não começam antes da primeira compra; aí `doInicio` é true. */
+export function pontosDoPeriodo(periodo: Periodo, inicio: Month | null, atual: Month): { n: number; doInicio: boolean } {
+  if (periodo === '3m' || periodo === '12m') return { n: periodo === '3m' ? 4 : 13, doInicio: false }
+  const idx = (m: Month) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5))
+  const todos = Math.max(2, idx(atual) - idx(inicio ?? atual) + 1)
+  return periodo === '5a' && todos > 61 ? { n: 61, doInicio: false } : { n: todos, doInicio: true }
+}
+
+export interface Aporte { label: string; bolsa: Cents; rf: Cents }
+
+/** Quanto entrou do bolso em cada mês, já sem as retiradas (negativo: saiu mais do que entrou): a variação da série "saiu do bolso", então a soma fecha com ela.
+ * Num período que não é do início, o 1º mês é só a partida e não entra. */
+export function aportesPorMes(serie: { bolsa: Cents[]; rf: Cents[] }, months: Month[], doInicio: boolean): Aporte[] {
+  const dif = (v: Cents[], i: number) => v[i] - (v[i - 1] ?? 0)
+  return months.map((label, i) => ({ label, bolsa: dif(serie.bolsa, i), rf: dif(serie.rf, i) })).slice(doInicio ? 0 : 1)
+}
+
+/** Soma os meses por ano. */
+export function porAno(meses: Aporte[]): Aporte[] {
+  const out = new Map<string, Aporte>()
+  for (const m of meses) {
+    const label = m.label.slice(0, 4), a = out.get(label) ?? { label, bolsa: 0, rf: 0 }
+    out.set(label, { label, bolsa: a.bolsa + m.bolsa, rf: a.rf + m.rf })
+  }
+  return [...out.values()]
 }
 
 export function dividendsByMonth(dividends: Dividend[], lastMonth: Month, n: number): { month: Month; byKind: Record<DividendKind, Cents> }[] {
@@ -66,10 +99,10 @@ export function passiveCoverage(dividends12mCents: Cents, monthlySpentCents: Cen
   return { pct: avgDividendsCents / avgSpentCents, avgDividendsCents, avgSpentCents, gapCents: Math.max(0, avgSpentCents - avgDividendsCents) }
 }
 
-export type BucketKey = 'bolsa' | 'renda_fixa' | 'exterior' | 'cripto' | 'dolar' | 'outro'
+export type BucketKey = 'bolsa' | 'renda_fixa' | 'previdencia' | 'exterior' | 'cripto' | 'dolar' | 'outro'
 export interface MoneyBucket { key: BucketKey; label: string; valueCents: Cents; pct: number; gainCents: Cents | null; gainPct: number | null; usdGain: boolean; note: string }
 
-/** "Onde está seu dinheiro": bolsa (ações, FIIs, ETFs, BDRs), renda fixa, exterior, cripto e dólar; só os que têm valor. */
+/** "Onde está seu dinheiro": bolsa (ações, FIIs, ETFs, BDRs), renda fixa, previdência, exterior, cripto e dólar; só os que têm valor. */
 export function moneyBuckets(p: Portfolio, ctx: { cryptoAt: string | null; dollarCents: Cents | null }): MoneyBucket[] {
   const classes = carteiraClasses(p)
   const of = (keys: string[]) => classes.filter(c => keys.includes(c.key))
@@ -77,12 +110,13 @@ export function moneyBuckets(p: Portfolio, ctx: { cryptoAt: string | null; dolla
   const notes: Record<BucketKey, string> = {
     bolsa: 'ações, FIIs, ETFs, BDRs',
     renda_fixa: ((n: number) => `${n} ${n === 1 ? 'título' : 'títulos'}`)(of(['renda_fixa'])[0]?.count ?? 0),
+    previdencia: 'PGBL e VGBL',
     exterior: `US$ ${formatCents(p.manual.reduce((s, m) => s + (m.usdCents ?? 0), 0))}`,
     cripto: ctx.cryptoAt ? `Binance, ${hhmm(ctx.cryptoAt)}` : 'informado à mão',
     dolar: ctx.dollarCents ? `dólar R$ ${formatCents(ctx.dollarCents)}` : 'sem cotação do dólar',
     outro: 'ativos manuais',
   }
-  const parts: [BucketKey, string, string[]][] = [['bolsa', 'Bolsa', BOLSA], ['renda_fixa', 'Renda fixa', ['renda_fixa']], ['exterior', 'Exterior', ['exterior']], ['cripto', 'Cripto', ['cripto']], ['dolar', 'Dólar', ['dolar']], ['outro', 'Outros', ['outro']]]
+  const parts: [BucketKey, string, string[]][] = [['bolsa', 'Bolsa', BOLSA], ['renda_fixa', 'Renda fixa', ['renda_fixa']], ['previdencia', 'Previdência', ['previdencia']], ['exterior', 'Exterior', ['exterior']], ['cripto', 'Cripto', ['cripto']], ['dolar', 'Dólar', ['dolar']], ['outro', 'Outros', ['outro']]]
   return parts.map(([key, label, keys]) => {
     const list = of(keys)
     const valueCents = list.reduce((s, c) => s + c.valueCents, 0)

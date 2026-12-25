@@ -1,7 +1,7 @@
 import type { ClassKey, ManualAsset } from '../../domain/records'
 import type { CryptoRow, ManualRow, Portfolio, PortfolioRow } from '../../domain/portfolio'
 import type { RfHolding } from '../../domain/rendaFixa'
-import type { Cents } from '../../domain/types'
+import type { Cents, ISODate } from '../../domain/types'
 
 export type { ClassKey }
 export interface ClassSummary {
@@ -10,7 +10,7 @@ export interface ClassSummary {
   count: number; missingQuotes: number
 }
 
-const LABEL: Record<string, string> = { Ação: 'Ações', FII: 'FIIs', ETF: 'ETFs', BDR: 'BDRs', renda_fixa: 'Renda fixa', exterior: 'Exterior', cripto: 'Cripto', dolar: 'Dólar', outro: 'Outros' }
+const LABEL: Record<string, string> = { Ação: 'Ações', FII: 'FIIs', ETF: 'ETFs', BDR: 'BDRs', renda_fixa: 'Renda fixa', previdencia: 'Previdência', exterior: 'Exterior', cripto: 'Cripto', dolar: 'Dólar', outro: 'Outros' }
 export const BOLSA: ClassKey[] = ['Ação', 'FII', 'ETF', 'BDR']
 export const classTitle = (k: string) => LABEL[k] ?? k
 
@@ -42,6 +42,10 @@ export function carteiraClasses(p: Portfolio): ClassSummary[] {
   }).sort((a, b) => b.valueCents - a.valueCents)
 }
 
+/** Previdência fica na lista mesmo vazia, como atalho para cadastrar; carteira sem nada continua vazia. */
+export const comPrevidencia = (list: ClassSummary[]): ClassSummary[] => !list.length || list.some(c => c.key === 'previdencia') ? list
+  : [...list, { key: 'previdencia', label: classTitle('previdencia'), valueCents: 0, pct: 0, gainCents: null, costCents: null, gainPct: null, usdGain: false, count: 0, missingQuotes: 0 }]
+
 /** Classe a abrir: a pedida (se tiver itens); 'bolsa' = a maior da bolsa; senão a maior. */
 export function pickClass(list: ClassSummary[], wanted: string | null): ClassKey | null {
   if (wanted === 'bolsa') return list.find(c => BOLSA.includes(c.key))?.key ?? list[0]?.key ?? null
@@ -51,7 +55,7 @@ export function pickClass(list: ClassSummary[], wanted: string | null): ClassKey
 // cor de cada classe nos tokens do tema (bolinha da lista, barra do Resumo)
 const CLASS_VAR: Record<string, string> = {
   Ação: 'var(--chart-2)', FII: 'var(--chart-1)', ETF: 'var(--chart-5)', BDR: 'var(--chart-3)', 'ETF RF': 'var(--pos)', renda_fixa: 'var(--pos)',
-  cripto: 'var(--chart-4)', exterior: 'var(--s-duvida)', dolar: 'var(--sav)', outro: 'var(--muted-foreground)',
+  previdencia: 'color-mix(in oklab, var(--chart-4), var(--chart-3))', cripto: 'var(--chart-4)', exterior: 'var(--s-duvida)', dolar: 'var(--sav)', outro: 'var(--muted-foreground)',
 }
 export const classVar = (k: string) => CLASS_VAR[k] ?? CLASS_VAR.outro
 
@@ -91,6 +95,7 @@ export function duplicates(p: Portfolio, manual: ManualAsset[], bank: ManualAsse
   const openRf = p.rf.some(h => !h.closed)
   const from: Partial<Record<ManualAsset['assetClass'], string | false>> = {
     renda_fixa: (openRf || bankOf('renda_fixa')) && (openRf ? 'da B3 ou do banco' : 'do banco'),
+    previdencia: bankOf('previdencia') && 'do banco',
     outro: bankOf('outro') && 'do banco',
     cripto: p.crypto.length > 0 && 'da Binance',
   }
@@ -121,4 +126,41 @@ export function groupRf<T>(items: RfGroupItem<T>[], rank: (g: string) => number 
   const list = [...groups.values()]
   if (byValue) list.sort((a, b) => rank(a.label) - rank(b.label) || b.valueCents - a.valueCents)
   return list.map(({ costCents, ...g }) => ({ ...g, gainPct: g.gainCents !== null && costCents > 0 ? g.gainCents / costCents : null }))
+}
+
+export interface Fatia { label: string; valueCents: Cents; pct: number /* da seção, 0..1 */; gainPct: number | null; usd: boolean; resto: boolean /* sem grupo ou soma dos menores: cor neutra */ }
+export interface Secao { title: string; fatias: Fatia[] }
+const VENCE = ['Até 1 ano', 'De 1 a 3 anos', 'De 3 a 5 anos', 'Mais de 5 anos', 'Sem vencimento informado']
+const TOP = 7
+
+/** Do que uma classe fora da bolsa é feita: renda fixa por tipo e vencimento; exterior por segmento (se houver) e ativo; o resto por ativo. */
+export function composicao(cls: ClassKey, items: Item[], groupOf: (i: Item) => string | null, today: ISODate): Secao[] {
+  const open = items.filter(i => !i.closed && (i.valueCents ?? 0) > 0)
+  const total = open.reduce((s, i) => s + i.valueCents!, 0)
+  if (!total) return []
+  const por = (title: string, group: (i: Item) => string, rank: (g: string) => number, resto: string): Secao => ({
+    title,
+    fatias: groupRf(open.map(i => ({ group: group(i), valueCents: i.valueCents, gainCents: i.usd ? null : i.gainCents, node: i })), rank, true)
+      .map(g => ({ label: g.label, valueCents: g.valueCents, pct: g.valueCents / total, gainPct: g.gainPct, usd: false, resto: g.label === resto })),
+  })
+
+  if (cls === 'renda_fixa') {
+    const ano = (n: number) => `${Number(today.slice(0, 4)) + n}${today.slice(4)}`
+    const vence = (i: Item) => {
+      const m = i.kind === 'rf' ? i.h.maturity : null
+      return VENCE[!m ? 4 : m <= ano(1) ? 0 : m <= ano(3) ? 1 : m <= ano(5) ? 2 : 3]
+    }
+    const tipos = por('Por tipo', i => groupOf(i) ?? 'Outros', g => (g === 'Outros' ? 1 : 0), 'Outros')
+    return open.some(i => i.kind === 'rf' && i.h.maturity) ? [tipos, por('Por vencimento', vence, g => VENCE.indexOf(g), VENCE[4])] : [tipos]
+  }
+
+  const sorted = [...open].sort((a, b) => b.valueCents! - a.valueCents!)
+  // um ativo a mais que o limite aparece pelo nome: "Outros 1" não diz nada
+  const corte = sorted.length > TOP + 1 ? TOP : sorted.length
+  const fatias = sorted.slice(0, corte).map((i): Fatia => ({ label: i.name, valueCents: i.valueCents!, pct: i.valueCents! / total, gainPct: i.gainPct, usd: i.usd, resto: false }))
+  const menores = sorted.slice(corte).reduce((s, i) => s + i.valueCents!, 0)
+  if (menores) fatias.push({ label: `Outros ${sorted.length - corte}`, valueCents: menores, pct: menores / total, gainPct: null, usd: false, resto: true })
+  const ativos: Secao = { title: 'Por ativo', fatias }
+  const temSegmento = open.some(i => (groupOf(i) ?? NO_SEGMENT) !== NO_SEGMENT)
+  return temSegmento ? [por('Por segmento', i => groupOf(i) ?? NO_SEGMENT, bySegment, NO_SEGMENT), ativos] : [ativos]
 }

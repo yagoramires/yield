@@ -12,8 +12,8 @@ import { useHideValues } from '../../ui/HideValues'
 import { FII_SEGMENTS, segmentSlices } from '../resumoInvestimentos/build'
 import type { ClassKey } from './build'
 
-const COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--sav)', 'var(--s-duvida)', 'var(--pos)']
-const pctText = (p: number) => `${String(Math.round(p * 10) / 10).replace('.', ',')}%`
+export const COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--sav)', 'var(--s-duvida)', 'var(--pos)']
+export const pctText = (p: number) => `${String(Math.round(p * 10) / 10).replace('.', ',')}%`
 
 /** Sugestões do campo de segmento: os de FII e os que já existem nos ativos. */
 export function SegmentOptions({ id, segments }: { id: string; segments: AssetSegment[] }) {
