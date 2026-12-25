@@ -13,6 +13,27 @@ export function monthProgress(month: Month, today: ISODate): number {
 /** Onde o gasto fecha no ritmo atual; null no primeiro instante do mês e fora do mês corrente. */
 export const pace = (realCents: Cents, progress: number): Cents | null => (progress > 0 && progress < 1 ? Math.round(realCents / progress) : null)
 
+type Totais = { ent: Cents; fix: Cents; var: Cents; guard: Cents }
+/**
+ * As parcelas do "Vai sobrar": entradas, fixos e guardado valem o maior entre o plano e o que já aconteceu; os variáveis, onde
+ * fecham no ritmo atual (o plano, em mês futuro). Sobra = entradas menos as outras três.
+ */
+export function contaDaSobra(plan: Totais, real: Totais, progress: number): Totais & { sobra: Cents } {
+  const ent = Math.max(plan.ent, real.ent), fix = Math.max(plan.fix, real.fix), guard = Math.max(plan.guard, real.guard)
+  const variaveis = progress >= 1 ? real.var : progress <= 0 ? plan.var : Math.max(pace(real.var, progress) ?? 0, real.var)
+  return { ent, fix, var: variaveis, guard, sobra: ent - fix - variaveis - guard }
+}
+
+/**
+ * Mês atual com saldo de banco: parte do que há nas contas hoje e soma só o que ainda falta acontecer. Assim o dinheiro que veio
+ * de outra conta sua (que não é entrada) e foi investido não deixa o mês negativo. `fixosAPagar` são as linhas ainda não pagas.
+ */
+export function contaDoSaldo(saldo: Cents, fatura: Cents, fixosAPagar: Cents, plan: Totais, real: Totais, progress: number): Totais & { sobra: Cents } {
+  const c = contaDaSobra(plan, real, progress)
+  const ent = c.ent - real.ent, variaveis = c.var - real.var, guard = c.guard - real.guard
+  return { ent, fix: fixosAPagar, var: variaveis, guard, sobra: saldo - fatura + ent - fixosAPagar - variaveis - guard }
+}
+
 // planejado = saídas que contam como gasto mais a meta dos variáveis (o limite total ou a soma das metas por categoria);
 // reservado = investimentos (bloco ou categoria fora do gasto), que o Resumo não soma
 export function spendingPlan(lines: BudgetLine[], categories: Category[], goals: Map<string, Cents> = new Map()): { plannedCents: Cents; reservedCents: Cents } {

@@ -28,10 +28,10 @@ import { useViewMode } from '../ui/mode'
 import type { Option } from '../ui/Select'
 import type { SectionId } from './configuracoes/secoes'
 import { parseMoney } from './notas/build'
-import { monthProgress, pace, planLines } from './orcamento/build'
+import { contaDaSobra, contaDoSaldo, monthProgress, planLines } from './orcamento/build'
 import { Bar, PlanoBloco, StatusBadge, type ItemView, type Patch } from './orcamento/PlanoBloco'
 import { Potes } from './orcamento/Potes'
-import { SaldoContas } from './orcamento/SaldoContas'
+import { liveAccounts, SaldoContas } from './orcamento/SaldoContas'
 
 const lower = (m: Month) => monthName(m).toLowerCase()
 // antes da primeira leitura: os potes são gravados inteiros, então o card espera o que está salvo
@@ -133,12 +133,34 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
   }, [categories, plano, data, month, txns, cat, gastos.subscriptions, gastos.purchases, gastos.data.ownerNames, gastos.data.companyNames, accounts, bens.list, today])
 
   const progress = monthProgress(month, today)
-  const varProj = progress >= 1 ? m.real$.var : progress <= 0 ? m.plan$.var : Math.max(pace(m.real$.var, progress) ?? 0, m.real$.var)
-  const sobra = Math.max(m.plan$.ent, m.real$.ent) - Math.max(m.plan$.fix, m.real$.fix) - varProj - Math.max(m.plan$.guard, m.real$.guard)
   const gastou = m.real$.fix + m.real$.var, previsto = m.plan$.fix + m.plan$.var
   const planoTotal = m.plan$.fix + m.plan$.var + m.plan$.guard
   const past = progress >= 1
   const restam = month === monthOf(today) ? daysIn(month) - Number(today.slice(8, 10)) : null
+
+  // o saldo do banco é o de hoje: só serve para o mês atual; nos outros meses (ou sem banco) a conta é entradas menos saídas
+  const { withBal, totalCents: saldo, faturaCents } = liveAccounts(gastos.data)
+  const peloSaldo = restam !== null && withBal.length > 0
+  const conta = peloSaldo
+    ? contaDoSaldo(saldo, faturaCents, sumItems(m.fixos.filter(i => !m.paid(i))), m.plan$, m.real$, progress)
+    : contaDaSobra(m.plan$, m.real$, progress)
+  const { sobra } = conta
+  const jaFoi = (cents: Cents, real: Cents, verbo: string) => cents !== real && <> · {verbo} <Money cents={real} />{!past && ' até agora'}</>
+  const parcelas = peloSaldo ? [
+    { nome: 'Nas contas hoje', cents: saldo, nota: null },
+    { nome: 'Fatura aberta do cartão', cents: -faturaCents, nota: null },
+    { nome: 'Ainda vai entrar', cents: conta.ent, nota: null },
+    { nome: 'Fixos a pagar', cents: -conta.fix, nota: null },
+    { nome: 'Variáveis até o fim do mês', cents: -conta.var, nota: null },
+    { nome: 'Falta guardar', cents: -conta.guard, nota: null },
+  ].filter((p, i) => i === 0 || p.cents !== 0) : [
+    { nome: 'Entradas', cents: conta.ent, nota: jaFoi(conta.ent, m.real$.ent, 'entrou') },
+    { nome: 'Custos fixos', cents: -conta.fix, nota: jaFoi(conta.fix, m.real$.fix, 'pagou') },
+    { nome: 'Custos variáveis', cents: -conta.var, nota: jaFoi(conta.var, m.real$.var, 'gastou') },
+    { nome: 'Guardado', cents: -conta.guard, nota: jaFoi(conta.guard, m.real$.guard, 'guardou') },
+  ]
+  const titulo = peloSaldo ? (sobra < 0 ? 'Vai faltar na conta até o fim do mês' : 'Vai sobrar na conta no fim do mês')
+    : past ? (sobra < 0 ? 'Saiu mais do que entrou' : 'Sobrou') : `${sobra < 0 ? 'Vai faltar' : 'Vai sobrar'}, no ritmo atual`
 
   // escrita do modo editar: o ajuste vale do mês em diante, ou só nele
   const change = (it: PlanItem, patch: Patch, onlyMonth: boolean) => void run('Não foi possível salvar o ajuste', () => api.orcamentoRepo.saveOverride(overrideFor(it, month, onlyMonth, patch)))
@@ -249,15 +271,23 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
 
       <div className="grid items-stretch gap-4 lg:grid-cols-3">
         <Card className="h-full min-w-0 gap-0 p-4 lg:col-span-2">
-          <div className="text-xs text-muted-foreground">{past ? 'Sobrou' : 'Vai sobrar, no ritmo atual'}</div>
+          <div className="text-xs text-muted-foreground">{titulo}</div>
           <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight"><Money cents={sobra} sign={sobra >= 0 ? '+' : '−'} tone={sobra >= 0 ? 'pos' : 'destructive'} /></div>
-          <div className="relative mt-3">
+          <div className="mt-2 flex flex-col gap-1 text-xs">
+            {parcelas.map(({ nome, cents, nota }) => (
+              <div key={nome} className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 text-muted-foreground">{nome}{nota}</span>
+                <Money cents={Math.abs(cents)} sign={cents > 0 ? '+' : cents < 0 ? '−' : undefined} />
+              </div>
+            ))}
+          </div>
+          <div className="relative mt-4">
             <Bar real={gastou} plan={previsto} />
             {!past && progress > 0 && <span aria-hidden className="absolute -top-1 h-3.5 w-0.5 rounded bg-foreground" style={{ left: `${progress * 100}%` }} />}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Gastou <Money cents={gastou} className="text-foreground" /> de <Money cents={previsto} />{!past && progress > 0 && ' · o traço é onde você deveria estar hoje'}</p>
         </Card>
-        <SaldoContas data={gastos.data} onOpenBancos={() => onOpenSettings('contas')} />
+        <SaldoContas data={gastos.data} onGerenciar={() => onOpenSettings('contas')} />
       </div>
 
       <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-4">

@@ -1,12 +1,40 @@
 import { describe, expect, it } from 'vitest'
 import type { BudgetLine, Category } from '../../domain/records'
-import { monthProgress, pace, planLines, spendingPlan } from './build'
+import { contaDaSobra, contaDoSaldo, monthProgress, pace, planLines, spendingPlan } from './build'
 
 describe('monthProgress', () => {
   it('dia 15 de um mês de 30 é metade', () => expect(monthProgress('2026-09', '2026-09-15')).toBeCloseTo(0.5))
   it('mês passado é 1 e futuro é 0', () => {
     expect(monthProgress('2026-08', '2026-09-15')).toBe(1)
     expect(monthProgress('2026-10', '2026-09-15')).toBe(0)
+  })
+})
+
+describe('contaDoSaldo', () => {
+  const plan = { ent: 10000, fix: 3000, var: 2000, guard: 1000 }
+  it('parte do saldo, tira a fatura e só conta o que ainda falta acontecer', () => {
+    expect(contaDoSaldo(5000, 800, 1200, plan, { ent: 4000, fix: 1800, var: 1500, guard: 400 }, 0.5))
+      .toEqual({ ent: 6000, fix: 1200, var: 1500, guard: 600, sobra: 6900 })
+  })
+  it('investir mais que a meta com dinheiro de outra conta não deixa o mês negativo', () => {
+    const real = { ent: 10000, fix: 3000, var: 1000, guard: 20000 }
+    expect(contaDaSobra(plan, real, 0.5).sobra).toBe(-15000)
+    expect(contaDoSaldo(4000, 0, 0, plan, real, 0.5).sobra).toBe(3000)
+  })
+})
+
+describe('contaDaSobra', () => {
+  const plan = { ent: 10000, fix: 3000, var: 2000, guard: 1000 }
+  it('no meio do mês: o maior entre plano e real, com os variáveis no ritmo', () => {
+    expect(contaDaSobra(plan, { ent: 4000, fix: 3500, var: 1500, guard: 0 }, 0.5)).toEqual({ ent: 10000, fix: 3500, var: 3000, guard: 1000, sobra: 2500 })
+  })
+  it('guardar mais do que entrou deixa a sobra negativa', () => {
+    expect(contaDaSobra(plan, { ent: 0, fix: 0, var: 0, guard: 20000 }, 0.5).sobra).toBe(-13000)
+  })
+  it('mês futuro usa o plano; mês passado usa o variável gasto, sem projetar', () => {
+    const real = { ent: 0, fix: 0, var: 500, guard: 0 }
+    expect(contaDaSobra(plan, real, 0).var).toBe(2000)
+    expect(contaDaSobra(plan, real, 1).var).toBe(500)
   })
 })
 
