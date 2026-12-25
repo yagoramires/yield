@@ -1,4 +1,4 @@
-import type { BudgetLine, Txn } from './records.ts'
+import type { BudgetLine, Category, Txn } from './records.ts'
 import { normalizeDescription } from './gastos.ts'
 import { monthOf, monthsBetween } from './money.ts'
 import type { Cents, ISODate, Month } from './types.ts'
@@ -79,6 +79,19 @@ export function prepaidTxnIds(ps: Purchase[], today: ISODate): Set<string> {
 /** A compra de uma linha do plano aceita das sugestões (chave "parc:…@mês"); null para linha à mão ou compra que sumiu dos lançamentos. */
 export const purchaseOfKey = (ps: Purchase[], sourceKey: string | null): Purchase | null =>
   sourceKey?.startsWith('parc:') ? ps.find(p => p.keys.has(sourceKey.replace(/@\d{4}-\d{2}$/, ''))) ?? null : null
+
+/**
+ * Parcela do plano com a categoria que a compra tem hoje nos lançamentos (a da parcela mais recente): a gravada na linha é a de quando
+ * ela entrou no plano e não acompanha a troca feita em Lançamentos.
+ */
+export function withPurchaseCategory(lines: BudgetLine[], ps: Purchase[], txns: Txn[], cat: (t: Txn) => Category | null): BudgetLine[] {
+  const byId = new Map(txns.map(t => [t.id, t]))
+  return lines.map(l => {
+    const p = purchaseOfKey(ps, l.sourceKey), last = p && byId.get(p.members.find(x => x.n === p.maxN)!.txnId)
+    const c = last && cat(last)
+    return c ? { ...l, categoryId: c.id } : l
+  })
+}
 
 /**
  * Linhas de parcela do plano (aceitas das sugestões), do mês `from` em diante, que não deveriam estar lá: compra já quitada no cartão

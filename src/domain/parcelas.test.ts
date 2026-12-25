@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import type { BudgetLine, Txn } from './records'
-import { installmentIn, prepaidTxnIds, purchaseOfKey, purchases, staleInstallmentLines } from './parcelas'
+import type { BudgetLine, Category, Txn } from './records'
+import { installmentIn, prepaidTxnIds, purchaseOfKey, purchases, staleInstallmentLines, withPurchaseCategory } from './parcelas'
 
 let seq = 0
 const t = (date: string, installment: string, amountCents: number, description: string, accountId = 'xp'): Txn =>
@@ -74,4 +74,14 @@ test('antecipada: parcelas 2+ da mesma compra na mesma data não são gasto do m
   const ids = prepaidTxnIds(purchases([...air, ...normal], '2026-11-10'), '2026-11-10')
   expect([...ids].sort()).toEqual(air.slice(2).map(x => x.id).sort())
   expect(prepaidTxnIds(purchases(air, '2026-12-05'), '2026-12-05').size).toBe(0) // mês fechado: como o banco mandou
+})
+
+test('a parcela do plano segue a categoria atual da compra; linha à mão e compra sem categoria ficam como estão', () => {
+  const txns = [t('2026-10-05', '1/3', 10000, 'LOJA X', 'nu'), t('2026-11-05', '2/3', 10000, 'LOJA X', 'nu')]
+  const ps = purchases(txns, TODAY)
+  const linha = (sourceKey: string | null) => ({ categoryId: 'lazer', sourceKey }) as BudgetLine
+  const linhas = [linha('parc:nu|loja x|3|10000@2026-12'), linha(null)]
+  const compras = { id: 'compras' } as Category
+  expect(withPurchaseCategory(linhas, ps, txns, x => (x.id === txns[1].id ? compras : null)).map(l => l.categoryId)).toEqual(['compras', 'lazer'])
+  expect(withPurchaseCategory(linhas, ps, txns, () => null).map(l => l.categoryId)).toEqual(['lazer', 'lazer'])
 })

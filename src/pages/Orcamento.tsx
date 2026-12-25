@@ -20,6 +20,7 @@ import { monthTotals, displayName } from '../domain/gastos'
 import { suggestForMonth } from '../domain/sugestoes'
 import { brDay, errText, monthName, plural } from '../domain/text'
 import type { Cents, Month } from '../domain/types'
+import { withPurchaseCategory } from '../domain/parcelas'
 import { linhasDoPlano } from '../domain/potes'
 import { dismissedFor } from '../state/autoPlan'
 import { todayISO, useData } from '../state/DataProvider'
@@ -80,7 +81,8 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
     const isG = (c: Category) => kinds.get(c.id) === 'guardado'
 
     const dismissed = dismissedFor(data.dismissed, month)
-    const lines = monthLines(data, month, ls => suggestForMonth(month, gastos.subscriptions, txns, cat, ls, dismissed, bens.list, today, gastos.purchases))
+    const base = monthLines(data, month, ls => suggestForMonth(month, gastos.subscriptions, txns, cat, ls, dismissed, bens.list, today, gastos.purchases))
+    const lines = canEditMonth(month, today) ? withPurchaseCategory(base, gastos.purchases, txns, cat) : base // mês fechado não muda
 
     // limite automático de cada variável: a meta antiga, se houver, senão a média de 3 meses; entra também o que teve gasto no mês
     const goals = goalsAt(data.goals, month), avgs = averageByCategory(txns, cat, month)
@@ -179,9 +181,11 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
     api.orcamentoRepo.saveOverride(on ? overrideFor(it, month, false, { amountCents: 0 }) : { key: it.key, fromMonth: month, onlyMonth: false, removed: false, amountCents: null, name: null, categoryId: null, bloco: null }))
 
   const label = (id: string) => { const c = m.cats.find(x => x.id === id)!; const p = c.parentId && m.cats.find(x => x.id === c.parentId); return p ? `${p.name} › ${c.name}` : c.name }
+  // parcela e assinatura são custo fixo no plano, mas a compra pode ser de uma categoria variável (Compras, Lazer)
+  const deCompra = (it: PlanItem) => it.line?.installmentTotal != null || it.key.startsWith('sub:')
   const options = (bloco: PlanBloco) => (it: PlanItem): Option[] => [
     { value: '', label: 'Sem categoria' },
-    ...m.cats.filter(c => bloco === 'entrada' || m.kinds.get(c.id) === (bloco === 'guardado' ? 'guardado' : bloco) || c.id === it.categoryId)
+    ...m.cats.filter(c => bloco === 'entrada' || m.kinds.get(c.id) === bloco || (deCompra(it) && m.kinds.get(c.id) === 'variavel') || c.id === it.categoryId)
       .map(c => ({ value: c.id, label: label(c.id) })).sort((a, b) => a.label.localeCompare(b.label)),
   ]
   const blocoProps = { editing: editing && editable, monthLabel: lower(month), busy, onChange: change, onRemove: remove, onMove: move }
