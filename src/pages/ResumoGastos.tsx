@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ChartContainer } from '@/components/ui/chart'
 import { cn } from '@/lib/utils'
+import { planKindOf } from '../domain/categoriaPlano'
 import { monthTotals, NO_FILTER } from '../domain/gastos'
 import { addMonths, formatBRL, monthOf } from '../domain/money'
+import { guardadoPorMes } from '../domain/planoAuto'
 import type { Cents } from '../domain/types'
 import { todayISO, useData } from '../state/DataProvider'
 import { categoryLook } from '../ui/CategoryIcon'
@@ -40,7 +42,7 @@ function Sparkline({ values, at }: { values: Cents[]; at: number }) {
 }
 
 export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLancamentos(): void; onOpenAssinaturas(): void; onOpenSettings(at?: SectionId): void }) {
-  const { gastos } = useData()
+  const { gastos, orcamento } = useData()
   const { data, month, setFilter } = gastos
   const { byId, spendCat, label } = useCats()
   const simples = useViewMode() === 'simples'
@@ -79,6 +81,10 @@ export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLanc
   const sorted = [...where.values()].sort((a, b) => b.value - a.value)
   const rest = sorted.slice(WHERE_SHOWN).reduce((s, x) => s + x.value, 0)
   const segments = [...sorted.slice(0, WHERE_SHOWN), ...(rest ? [{ label: `Outras (${sorted.length - WHERE_SHOWN})`, value: rest, color: 'var(--muted-foreground)' }] : [])]
+
+  // o mesmo número do card Guardado do Início: não é gasto, mas saiu da conta no mês
+  const guardado = [...guardadoPorMes(data.txns, gastos.categorize, c => planKindOf(c, byId) === 'guardado', new Set(orcamento.data.reservas))]
+    .map(([id, porMes]) => ({ id, cents: porMes.get(month) ?? 0 })).filter(g => g.cents !== 0).sort((a, b) => b.cents - a.cents)
 
   const changeCard = (title: string, list: typeof changes, tone: 'up' | 'down') => (
     <Card className="h-full min-w-0 gap-1 p-4">
@@ -127,6 +133,19 @@ export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLanc
             <div className="text-2xs text-muted-foreground">média {formatBRL(avg)}</div>
           </div>}
         </Card>
+
+        {guardado.length > 0 && <Card className="gap-1 p-4">
+          <div className="flex items-baseline justify-between gap-2"><h2 className="text-sm font-semibold">Investido e guardado</h2><Money cents={guardado.reduce((s, g) => s + g.cents, 0)} tone="sav" className="text-sm font-semibold" /></div>
+          <p className="text-xs text-muted-foreground">Já descontados os resgates. Não entra no gasto, porque o dinheiro continua seu.</p>
+          <div className="divide-y">
+            {guardado.map(g => (
+              <Button key={g.id} variant="ghost" className="h-auto w-full justify-between gap-2 rounded-none px-0 py-2 font-normal hover:bg-transparent hover:underline" onClick={() => open({ categoryId: g.id })}>
+                <span className="min-w-0 truncate text-left text-sm">{label(byId.get(g.id) ?? null)}</span>
+                <Money cents={g.cents} className="text-sm" />
+              </Button>
+            ))}
+          </div>
+        </Card>}
 
         {!simples && <div className="grid items-stretch gap-4 md:grid-cols-2">
           {changeCard('Subiu', up, 'up')}
