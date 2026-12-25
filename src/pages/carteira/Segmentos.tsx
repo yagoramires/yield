@@ -75,18 +75,17 @@ export function Segmentos({ cls }: { cls: ClassKey }) {
         </div>
       ) : <>
         <StackedBar legend={false} segments={slices.map(s => ({ label: s.segment ?? 'Sem segmento', value: s.valueCents, color: color(s.segment) }))} />
-        {hasTargets && <StackedBar legend={false} className="opacity-60" segments={slices.filter(s => s.targetPct).map(s => ({ label: s.segment!, value: s.targetPct!, color: color(s.segment) }))} />}
         <ul className="flex flex-col text-sm">
           {slices.map(s => (
             <li key={s.segment ?? '-'} className="flex items-center gap-2 border-b py-2 last:border-0">
               <span className="size-2 shrink-0 rounded-full" style={{ background: color(s.segment) }} />
-              <span className="min-w-0 flex-1 truncate">{s.segment ?? 'Sem segmento'} <span className="text-xs text-muted-foreground">{pctText(s.pct * 100)}{s.targetPct !== null && ` · meta ${pctText(s.targetPct)}`}</span></span>
+              <span className="min-w-0 flex-1">{s.segment ?? 'Sem segmento'} <span className="text-xs text-muted-foreground">{pctText(s.pct * 100)}{s.targetPct !== null && ` · meta ${pctText(s.targetPct)}`}</span></span>
               {s.gapCents !== null && <span className={cn('text-xs', s.gapCents > total * 0.005 ? 'text-pos' : 'text-muted-foreground')}>{gapText(s.gapCents)}</span>}
               <Money cents={s.valueCents} className="w-28 text-right" />
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">{hasTargets ? `Metas somam ${pctText(targetSum)}. "Faltam" é quanto aportar para chegar na meta com o total de hoje; a segunda barra é a meta.` : 'Defina a % que quer em cada segmento para ver quanto falta aportar. O segmento de cada ativo fica no painel dele.'}</p>
+        <p className="text-xs text-muted-foreground">{hasTargets ? `Metas somam ${pctText(targetSum)}. "Faltam" é quanto aportar para chegar na meta com o total de hoje.` : 'Defina a % que quer em cada segmento para ver quanto falta aportar. O segmento de cada ativo fica no painel dele.'}</p>
       </>}
     </section>
   )
