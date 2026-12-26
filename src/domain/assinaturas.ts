@@ -28,11 +28,16 @@ function addMonths(d: ISODate, n: number): ISODate {
 /** Começo da chave das adicionadas à mão, no lugar de "conta|descrição". */
 export const MANUAL = 'manual:'
 
-const WORDS: Record<string, string> = { vivo: 'telefonica' } // a Vivo cobra como Telefônica Brasil
+const WORDS: Record<string, string> = { vivo: 'telefonica', net: 'claro' } // a Vivo cobra como Telefônica Brasil e a NET, como Claro
 
 /** Palavras do extrato para procurar, escritas pela pessoa (separadas por vírgula) ou tiradas do nome da assinatura. */
 export const termsOf = (text: string): string[] => [...new Set(text.split(',').map(normalizeDescription).filter(w => w.length >= 3))]
 export const defaultTerms = (name: string): string[] => termsOf(name).flatMap(w => (WORDS[w] ? [w, WORDS[w]] : [w]))
+
+// como o banco descreve o pagamento, e não quem recebeu
+const GENERIC = new Set('debito automatico pagamento pagto pgto conta boleto efetuado efetuada cobranca fatura pix transferencia enviado enviada pelo para via compra cartao credito mensal mensalidade plano servico servicos ltda brasil com das dos'.split(' '))
+/** Quem recebe, em palavras: o mesmo na conta escrita à mão, no Pix, no boleto e no débito automático ("Vivo" e "TELEFONICA BRASIL" dão igual). */
+export const payeeWords = (text: string): string[] => normalizeDescription(text).split(' ').filter(w => w.length >= 3 && !GENERIC.has(w)).map(w => WORDS[w] ?? w)
 
 const autoKey = (t: Txn) => `${t.accountId}|${normalizeDescription(t.description)}`
 

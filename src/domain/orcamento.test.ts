@@ -37,6 +37,28 @@ describe('sourceNet', () => {
   })
 })
 
+describe('conta fixa paga por Pix, boleto ou débito automático', () => {
+  const pays = (l: Partial<BudgetLine>, t: Partial<Txn>, c: Category | null = null) =>
+    custos([line({ grupo: 'fixo', categoryId: 'contas', sourceKey: null, amountCents: 12000, ...l })], [txn(t)], () => c, '2026-03', new Map(), new Set(['contas', 'moradia'])).paid.size === 1
+  const claro = { name: 'Débito Automático - Claro', sourceKey: 'sub:c1|debito automatico claro@2026-03' }
+  const pix = 'Transferência enviada pelo Pix|'
+  it('a assinatura que mudou de forma de pagamento está paga', () => {
+    expect(pays(claro, { description: `${pix}CLARO S A`, amountCents: -12000 })).toBe(true)
+    expect(pays(claro, { description: 'Pagamento de boleto efetuado|CLARO', amountCents: -12500 }, cat('contas'))).toBe(true)
+  })
+  it('a conta à mão vale com outro valor, outra categoria ou o nome de cobrança da operadora', () => {
+    expect(pays({ name: 'Net' }, { description: `${pix}NET SERVICOS`, amountCents: -13200 })).toBe(true)
+    expect(pays({ name: 'Net', categoryId: null }, { description: 'Débito automático - CLARO', amountCents: -12000 }, cat('contas'))).toBe(true)
+    expect(pays({ name: 'Vivo', categoryId: 'moradia' }, { description: 'TELEFONICA BRASIL S A', amountCents: -13000 }, cat('contas'))).toBe(true)
+  })
+  it('outra pessoa, valor distante, transferência sua e outra compra na loja da assinatura não pagam', () => {
+    expect(pays(claro, { description: `${pix}CLARA SOUZA`, amountCents: -12000 })).toBe(false)
+    expect(pays({ name: 'Net' }, { description: `${pix}NET SERVICOS`, amountCents: -30000 })).toBe(false)
+    expect(pays({ name: 'Net' }, { description: 'NET', amountCents: -12000 }, cat('transferencia', false))).toBe(false)
+    expect(pays({ name: 'Apple', sourceKey: 'sub:c1|apple@2026-03' }, { description: 'APPLE COM BILL', amountCents: -16000 }, cat('contas'))).toBe(false)
+  })
+})
+
 describe('monthSummary', () => {
   it('soma entradas, saídas e saldo', () => {
     expect(monthSummary([line({ kind: 'entrada', amountCents: 5000 }), line({ amountCents: 1200 }), line({ amountCents: 300 })])).toEqual({ entradasCents: 5000, saidasCents: 1500, saldoCents: 3500 })

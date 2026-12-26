@@ -2,7 +2,7 @@ import type { Api } from '../cloud/remote'
 import type { Category, Possession, Txn } from '../domain/records'
 import type { GastosData } from '../db/gastosRepo'
 import type { OrcamentoData } from '../db/orcamentoRepo'
-import { MANUAL, withSubscriptionPrice, type Subscription } from '../domain/assinaturas'
+import { MANUAL, payeeWords, withSubscriptionPrice, type Subscription } from '../domain/assinaturas'
 import { monthOf } from '../domain/money'
 import { copyLines, withSources } from '../domain/orcamento'
 import { purchases, staleInstallmentLines, type Purchase } from '../domain/parcelas'
@@ -17,7 +17,7 @@ export const dismissedFor = (ds: OrcamentoData['dismissed'], month: Month): stri
 // dispensa do mês atual que a pessoa excluiu: o automático não o recria
 export const MES_APAGADO = 'mes-apagado'
 
-const firstWord = (name: string) => fold(name).split(/[^a-z0-9]+/).find(w => w.length >= 3) ?? fold(name)
+const firstWord = (name: string) => payeeWords(name)[0] ?? fold(name)
 
 /**
  * O plano se mantém sozinho: o mês que começou nasce do último planejado; parcela quitada no cartão ou repetida sai (deste mês em diante);

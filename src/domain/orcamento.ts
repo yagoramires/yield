@@ -1,5 +1,5 @@
 import type { Account, BudgetLine, Category, Goal, Grupo, IncomeSource, PjConfig, Txn } from './records.ts'
-import type { Subscription } from './assinaturas.ts'
+import { payeeWords, type Subscription } from './assinaturas.ts'
 import { fold, monthTotals, normalizeDescription, shortName } from './gastos.ts'
 import { addMonths, monthOf, monthsBetween } from './money.ts'
 import { ownerMention } from './transferencias.ts'
@@ -130,7 +130,7 @@ export function goalsAt(goals: Goal[], month: Month): Map<string, Cents> {
 
 /**
  * Lançamentos do mês que já estão planejados em outro bloco, e qual linha cada um pagou: assinaturas aceitas, parcelas aceitas
- * (pela chave da sugestão) e, para as outras linhas de custo fixo e parcela, um lançamento de valor a até 5% da linha na mesma
+ * (pela chave da sugestão), contas fixas pagas a quem está no nome delas e, para as outras linhas de custo fixo e parcela, um lançamento de valor a até 5% da linha na mesma
  * categoria ou sem categoria (Pix para outra pessoa fica sem). A conta das categorias em `fixed` que mudou de valor (luz, água)
  * fica com o lançamento mais parecido da categoria dela, até 50% de diferença. Parcela que não está no plano conta como gasto.
  */
@@ -153,8 +153,19 @@ function planned(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | n
     // outra compra igual no mesmo mês é gasto; outra parcela da mesma compra não (banco que data todas pela compra)
     if (!first) { used.add(t.id); paid.set(line.id, t) } else if (total && t.installment !== first.installment) used.add(t.id)
   }
+  // a mesma conta paga de outro jeito (Pix, boleto, débito automático) muda de descrição e às vezes de categoria: vale quem recebeu.
+  // 15% de folga no valor, como na detecção; 50% na conta à mão que caiu sem categoria ou num custo fixo (luz, água)
+  const byName = ls.filter(l => !paid.has(l.id) && blocoOf(l) === 'fixo' && !l.sourceKey?.startsWith('parc:')).flatMap(l => {
+    const payee = payeeWords(l.name)[0], sub = !!l.sourceKey?.startsWith('sub:')
+    return !payee ? [] : ofMonth.flatMap(t => {
+      const c = cat(t), diff = Math.abs(-t.amountCents - l.amountCents)
+      if (used.has(t.id) || t.installment || (c && !c.countsAsSpending) || !payeeWords(t.description).includes(payee)) return []
+      return diff <= l.amountCents * (!sub && (!c || fixed.has(c.id)) ? 0.5 : 0.15) ? [{ l, t, diff }] : []
+    })
+  }).sort((a, b) => a.diff - b.diff)
+  for (const { l, t } of byName) if (!used.has(t.id) && !paid.has(l.id)) { used.add(t.id); paid.set(l.id, t) }
   for (const l of ls) {
-    if (blocoOf(l) === 'variavel' || blocoOf(l) === 'meta' || /^(sub|parc):/.test(l.sourceKey ?? '')) continue
+    if (paid.has(l.id) || blocoOf(l) === 'variavel' || blocoOf(l) === 'meta' || /^(sub|parc):/.test(l.sourceKey ?? '')) continue
     const t = ofMonth.find(t => {
       const c = cat(t)
       // sem categoria vale (Pix para outra pessoa), menos para a fatura: um Pix qualquer não paga o cartão

@@ -74,6 +74,14 @@ test('assinatura que já está escrita à mão no mês não entra de novo', asyn
   expect((await loadOrcamento(db)).lines.map(l => l.name)).toEqual(['streaming premium'])
 })
 
+test('conta à mão com o nome da marca não ganha outra linha com o nome de cobrança', async () => {
+  const db = await createTestDb()
+  await createMonth(db, '2026-11', [{ ...aluguel, name: 'Vivo' }, { ...aluguel, name: 'Net' }])
+  const subs = ['TELEFONICA BRASIL S A', 'Débito automático - CLARO'].map(name => ({ ...sub, name, merchantKey: `nu|${name}` }))
+  await autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), { txns: [] } as unknown as GastosData, () => null, subs, [], '2026-11-03')
+  expect((await loadOrcamento(db)).lines.map(l => l.name).sort()).toEqual(['Net', 'Vivo'])
+})
+
 test('assinatura que mudou de valor: a linha do mês e as dos próximos acompanham, e rodar de novo não muda nada', async () => {
   const db = await createTestDb()
   const line = { ...aluguel, name: 'Streaming', amountCents: 3990, sourceKey: 'sub:xp|streaming@2026-11' }
