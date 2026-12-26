@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { type PlanoData } from '../db/orcamentoRepo'
 import type { Category, Txn } from '../domain/records'
 import { addMonths, editCents, monthOf } from '../domain/money'
 import { averageByCategory, catGoal, custos, goalsAt, outrasEntradas } from '../domain/orcamento'
@@ -38,12 +37,10 @@ import { QuitarParcelas } from './orcamento/QuitarParcelas'
 import { liveAccounts, SaldoContas } from './orcamento/SaldoContas'
 
 const lower = (m: Month) => monthName(m).toLowerCase()
-// antes da primeira leitura: os potes são gravados inteiros, então o card espera o que está salvo
-const SEM_PLANO: PlanoData = { overrides: [], targets: {}, potes: {} }
 const daysIn = (m: Month) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate()
 
-/** Compras do mês, mais recentes primeiro, para abrir embaixo de uma linha. */
-function Compras({ txns }: { txns: Txn[] }) {
+/** Lançamentos do mês (compras, ou o que `nome` disser), mais recentes primeiro, para abrir embaixo de uma linha. */
+function Compras({ txns, nome = ['compra', 'compras'] }: { txns: Txn[]; nome?: [string, string] }) {
   const { alias } = useData().gastos
   if (!txns.length) return <p className="py-1 text-xs text-muted-foreground">Nenhuma compra neste mês.</p>
   return <>{txns.slice(0, 8).map(t => (
@@ -52,24 +49,23 @@ function Compras({ txns }: { txns: Txn[] }) {
       <span className="min-w-0 flex-1 truncate" title={t.description}>{alias(t.description) ?? displayName(t.description)}{t.pending && <span className="text-muted-foreground"> · pendente</span>}</span>
       <Money cents={Math.abs(t.amountCents)} sign={t.amountCents < 0 ? '−' : '+'} />
     </div>
-  ))}{txns.length > 8 && <p className="py-1 text-xs text-muted-foreground">+ {plural(txns.length - 8, 'compra', 'compras')} · ver em Lançamentos</p>}</>
+  ))}{txns.length > 8 && <p className="py-1 text-xs text-muted-foreground">+ {plural(txns.length - 8, ...nome)} · ver em Lançamentos</p>}</>
 }
 
 export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: { onOpenLancamentos(): void; onOpenSettings(at?: SectionId): void; onOpenImposto?(): void }) {
   const { api, gastos, orcamento, bens, derived, reload } = useData()
-  const { data, month, setMonth } = orcamento
-  const [plano, setPlano] = useState(SEM_PLANO)
+  const { data, plano, reloadPlano, month, setMonth } = orcamento
   const simples = useViewMode() === 'simples'
   const [editing, setEditing] = useState(false)
   const [renaming, setRenaming] = useState<Alvo | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { api.orcamentoRepo.loadPlano().then(setPlano, e => setError(`Não foi possível ler o plano: ${errText(e)}`)) }, [api])
+  useEffect(() => { reloadPlano().catch(e => setError(`Não foi possível ler o plano: ${errText(e)}`)) }, [reloadPlano]) // o que mudou em outro aparelho
 
   // toda escrita passa por aqui: grava, relê os ajustes e mostra o erro em pt-BR
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(true)
-    try { await fn(); setPlano(await api.orcamentoRepo.loadPlano()); setError(null) } catch (e) { setError(`${what}: ${errText(e)}`) }
+    try { await fn(); await reloadPlano(); setError(null) } catch (e) { setError(`${what}: ${errText(e)}`) }
     setBusy(false)
   }
 
@@ -123,7 +119,7 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
     const varRows = new Map(real.variaveis.filter(r => r.categoryId === null || kinds.get(r.categoryId) === 'variavel').map(r => [r.categoryId, r]))
     const lineId = (it: PlanItem) => it.line?.id ?? `ov:${it.key}`
     const paid = (it: PlanItem) => real.paid.get(lineId(it))
-    const recebidos = outrasEntradas([], txns, accounts, cat, month, { names: gastos.data.ownerNames, companies: gastos.data.companyNames })
+    const recebidos = outrasEntradas([], txns, accounts, cat, month, { names: gastos.data.ownerNames, companies: gastos.data.companyNames }).reverse()
 
     const fixos = of('fixo'), variaveis = of('variavel'), guardado = of('guardado'), entradas = of('entrada')
     const plan$ = { ent: sumItems(entradas), fix: sumItems(fixos), var: sumItems(variaveis), guard: sumItems(guardado) }
@@ -147,6 +143,7 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
 
   const progress = monthProgress(month, today)
   const gastou = m.real$.fix + m.real$.var, previsto = m.plan$.fix + m.plan$.var
+  const renda = m.entradas.length ? m.plan$.ent : m.real$.ent // sem renda prevista no plano, vale a que entrou
   const planoTotal = m.plan$.fix + m.plan$.var + m.plan$.guard
   const past = progress >= 1
   const restam = month === monthOf(today) ? daysIn(month) - Number(today.slice(8, 10)) : null
@@ -327,7 +324,7 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
       </div>
 
       <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
-        <KpiCard label="Entrou" about="entrada" icon={<ArrowDownLeft />} value={<Money cents={m.real$.ent} />} sub={<>de <Money cents={m.plan$.ent} /> previsto</>} />
+        <KpiCard label="Entrou" about="entrada" icon={<ArrowDownLeft />} value={<Money cents={m.real$.ent} />} sub={m.entradas.length ? <>de <Money cents={m.plan$.ent} /> previsto</> : plural(m.recebidos.length, 'entrada', 'entradas')} />
         <KpiCard label="Custos fixos" about="contas" icon={<Receipt />} value={<Money cents={m.real$.fix} />} sub={<>de <Money cents={m.plan$.fix} /> · {past ? plural(aPagar.length, 'não apareceu', 'não apareceram') : `${aPagar.length} a pagar`}</>} />
         <KpiCard label="Custos variáveis" about="gastos" icon={<ShoppingCart />} value={<Money cents={m.real$.var} />} progress={m.plan$.var ? (m.real$.var / m.plan$.var) * 100 : undefined}
           sub={m.plan$.var ? <>{Math.round((m.real$.var / m.plan$.var) * 100)}% de <Money cents={m.plan$.var} /></> : 'sem limite'} />
@@ -358,8 +355,9 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
       <div>
         <div className="mb-2 flex items-baseline gap-2"><h2 className="text-sm font-semibold">Plano do mês</h2><span className="text-xs text-muted-foreground">abra um bloco ou categoria pra ver o detalhe</span></div>
         <div className="flex flex-col gap-2.5">
-          <PlanoBloco {...blocoProps} title="Entradas" tone="pos" sign="+" groups={g(m.entradas).map(x => (x.id === SEM ? { ...x, name: 'Renda', subs: x.subs.map(y => ({ ...y, name: 'Renda' })) } : x))} totalCents={m.plan$.ent} view={entradaView} categoryOptions={options('entrada')}
-            sub={plural(m.entradas.length, 'entrada', 'entradas')} onAdd={() => add('entrada', 'Nova entrada')} addLabel="Adicionar entrada" />
+          <PlanoBloco {...blocoProps} title="Entradas" tone="pos" sign="+" groups={g(m.entradas).map(x => (x.id === SEM ? { ...x, name: 'Renda', subs: x.subs.map(y => ({ ...y, name: 'Renda' })) } : x))} totalCents={renda} view={entradaView} categoryOptions={options('entrada')}
+            sub={m.entradas.length ? <>{plural(m.entradas.length, 'prevista', 'previstas')} · recebeu <Money cents={m.real$.ent} /></> : plural(m.recebidos.length, 'recebida', 'recebidas')} onAdd={() => add('entrada', 'Nova entrada')} addLabel="Adicionar entrada"
+            extra={m.recebidos.length > 0 && <div className="border-t py-2 first:border-t-0"><div className="py-1 text-sm font-medium">Já entrou</div><Compras txns={m.recebidos} nome={['entrada', 'entradas']} /></div>} />
           <PlanoBloco {...blocoProps} title="Custos fixos" tone="destructive" sign="−" groups={g(m.fixos)} totalCents={m.plan$.fix} view={fixoView} categoryOptions={options('fixo')}
             sub={[plural(m.fixos.length - nParcelas, 'conta', 'contas'), nParcelas && plural(nParcelas, 'parcela', 'parcelas'), fora.length && `${fora.length} fora do plano`].filter(Boolean).join(' · ')}
             onAdd={() => add('fixo', 'Novo custo fixo')} addLabel="Adicionar custo fixo"
@@ -388,7 +386,7 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
           <PlanoBloco {...blocoProps} title="Guardado" tone="sav" sign="−" groups={g(m.guardado)} totalCents={m.plan$.guard} view={guardView} categoryOptions={options('guardado')}
             sub={<>{plural(m.guardado.length, 'objetivo', 'objetivos')} · guardou <Money cents={m.real$.guard} /></>} onAdd={() => add('guardado', 'Novo objetivo')} addLabel="Nova categoria ou objetivo"
             footer={<p className="mt-2 text-2xs text-muted-foreground">Transferência pra uma conta sua (corretora, caixinha) só entra aqui depois que você a categoriza numa categoria de guardado.</p>} />
-          {!simples && plano !== SEM_PLANO && <Potes linhas={m.linhas} cats={m.cats} kinds={m.kinds} potes={plano.potes} rendaCents={m.plan$.ent} busy={busy}
+          {!simples && <Potes linhas={m.linhas} cats={m.cats} kinds={m.kinds} potes={plano.potes} rendaCents={renda} busy={busy}
             onSave={p => void run('Não foi possível salvar os potes', () => api.orcamentoRepo.savePotes(p))} />}
         </div>
       </div>

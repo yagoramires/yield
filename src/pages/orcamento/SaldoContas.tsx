@@ -35,7 +35,7 @@ function Bancos({ contas, onGerenciar }: { contas: Account[]; onGerenciar(): voi
               {contas.filter(a => a.institution === banco).map(a => (
                 <div key={a.id} className="flex items-baseline justify-between gap-3 py-1 text-sm">
                   <span className="min-w-0 truncate text-muted-foreground">{a.name}{a.kind === 'cartao' && ' · fatura'}</span>
-                  {a.balanceCents == null ? <span className="shrink-0 text-xs text-muted-foreground">sem saldo</span> : <Money cents={a.balanceCents} />}
+                  {a.balanceCents == null ? <span className="shrink-0 text-xs text-muted-foreground">sem saldo</span> : <Money cents={a.balanceCents} sign={a.kind === 'cartao' && a.balanceCents ? (a.balanceCents > 0 ? '−' : '+') : undefined} />}
                 </div>
               ))}
             </section>

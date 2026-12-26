@@ -24,7 +24,7 @@ import { detectSubscriptions, type Subscription } from '../domain/assinaturas'
 import type { Month } from '../domain/types'
 import type { SyncResult } from '../openfinance/sync'
 import { NO_FILTER, type TxnFilter } from '../domain/gastos'
-import type { OrcamentoData } from '../db/orcamentoRepo'
+import type { OrcamentoData, PlanoData } from '../db/orcamentoRepo'
 import { prepaidTxnIds, purchases, type Purchase } from '../domain/parcelas'
 import { autoPlan } from './autoPlan'
 import { bankAssets, reservaInvestments } from '../domain/bancoInvest'
@@ -51,6 +51,8 @@ export interface Gastos {
 
 export interface Orcamento {
   data: OrcamentoData
+  plano: PlanoData // ajustes da pessoa: ficam aqui para a tela já abrir com eles, sem piscar o plano automático
+  reloadPlano(): Promise<void>
   autoRemoved: string[] // parcelas que o plano automático tirou nesta sessão (quitadas ou repetidas)
   month: Month
   setMonth(m: Month): void
@@ -127,6 +129,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
   const [month, setMonth] = useState<Month>(monthOf(todayISO()))
   const [filter, setFilter] = useState<TxnFilter>(NO_FILTER)
   const [orcData, setOrcData] = useState<OrcamentoData | null>(null)
+  const [plano, setPlano] = useState<PlanoData | null>(null)
   const [orcMonth, setOrcMonth] = useState<Month | null>(null) // null: defaultMonth até o usuário navegar
   const [bens, setBens] = useState<Possession[] | null>(null)
   const [autoRemoved, setAutoRemoved] = useState<string[]>([])
@@ -138,6 +141,8 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
   }, [api])
 
   const reloadOrcamento = useCallback(async () => { setOrcData(await api.orcamentoRepo.loadOrcamento()) }, [api])
+
+  const reloadPlano = useCallback(async () => { setPlano(await api.orcamentoRepo.loadPlano()) }, [api])
 
   const reloadBens = useCallback(async () => { setBens(await api.bensRepo.loadBens()) }, [api])
 
@@ -211,10 +216,10 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
     ;(async () => {
       try {
         await Promise.all([sys.repo.renormalizeBrokers(), sys.yahoo.repairCryptoSymbols()]) // reparos de uma vez só, antes de ler
-        const [ds, g, o, b] = await Promise.all([api.repo.loadAll(), api.gastosRepo.loadGastos(), api.orcamentoRepo.loadOrcamento(), api.bensRepo.loadBens()])
+        const [ds, g, o, b, p] = await Promise.all([api.repo.loadAll(), api.gastosRepo.loadGastos(), api.orcamentoRepo.loadOrcamento(), api.bensRepo.loadBens(), api.orcamentoRepo.loadPlano()])
         if (cancelled) return
         dataRef.current = ds // o efeito que sincroniza o ref só roda depois deste render
-        setData(ds); setGastosData(g); setOrcData(o); setBens(b)
+        setData(ds); setGastosData(g); setOrcData(o); setBens(b); setPlano(p)
         // a Binance só é lida na abertura de quem já salvou saldos (mesmo zerados: é assim que se sabe se ainda há chave); com o app aberto, cotações (e a Binance, de quem usa) a cada 15 min
         const tick = () => void (!binanceFailed.current && dataRef.current?.cryptoBalances.length ? syncBinance().then(refreshQuotesNow) : refreshQuotesNow())
         tick()
@@ -272,15 +277,15 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
   }, [sys, orcData, gastosData, gastosDerived, bens, reloadOrcamento])
 
   const value = useMemo<AppData | null>(() => {
-    if (!data || !derived || !gastosData || !gastosDerived || !orcData || !bens) return null
+    if (!data || !derived || !gastosData || !gastosDerived || !orcData || !bens || !plano) return null
     return {
       data, api, owner, reload, refreshing, refreshQuotesNow, lastRefresh, derived,
       gastos: { data: gastosData, ...gastosDerived, syncing, lastSyncResult, syncNow, month, setMonth, filter, setFilter },
-      orcamento: { data: orcData, autoRemoved, month: orcMonth ?? defaultMonth(orcData.months, todayISO()), setMonth: setOrcMonth, reload: reloadOrcamento },
+      orcamento: { data: orcData, plano, reloadPlano, autoRemoved, month: orcMonth ?? defaultMonth(orcData.months, todayISO()), setMonth: setOrcMonth, reload: reloadOrcamento },
       bens: { list: bens, reload: reloadBens },
       binance: { ...binance, syncNow: syncBinance, reset: () => { setBinance({ syncing: false, error: null, noKey: true, earnSkipped: false }); setCostState({ loading: false, note: null, progress: null }) }, cost: costState, fetchCost: fetchCryptoCost },
     }
-  }, [api, owner, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, syncing, lastSyncResult, syncNow, month, filter, orcData, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
+  }, [api, owner, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, syncing, lastSyncResult, syncNow, month, filter, orcData, plano, reloadPlano, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
 
   if (error || !value) return (
     <main className={LOADING}>
