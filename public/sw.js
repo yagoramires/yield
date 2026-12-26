@@ -1,5 +1,5 @@
 // Só o shell estático (index.html + assets do build). Nada de dados: o que não é GET same-origin estático passa direto para a rede.
-const CACHE = 'yield-shell-v3' // subir ao mudar a lógica do shell: o activate apaga os caches de outro nome
+const CACHE = 'yield-shell-v4' // subir ao mudar a lógica do shell: o activate apaga os caches de outro nome
 const STATIC = /^\/(assets\/|icon\.png$|manifest\.webmanifest$|theme-boot\.js$)/
 
 // index.html novo (outro deploy): guarda e apaga os assets com hash que ele não cita mais. Chunk carregado sob demanda
