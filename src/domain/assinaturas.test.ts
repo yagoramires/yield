@@ -131,6 +131,12 @@ describe('detectSubscriptions', () => {
     expect(detectSubscriptions(netflix, semCat, [], '2026-11-04')[0]).toMatchObject({ active: true, nextDate: '2026-10-05' })
     expect(detectSubscriptions(netflix, semCat, [], '2026-11-15')[0].active).toBe(false)
   })
+  it('estorno da última cobrança e a seguinte não veio: encerrada; antes do prazo ou se cobrar de novo, segue ativa', () => {
+    const t = [...netflix, txn({ date: '2026-09-05', amountCents: 1333 })]
+    expect(detectSubscriptions(t, semCat, [], '2026-10-15')[0]).toMatchObject({ active: true })
+    expect(detectSubscriptions(t, semCat, [], '2026-10-16')[0]).toMatchObject({ active: false, refundedAt: '2026-09-05', canceledAt: null })
+    expect(detectSubscriptions([...t, txn({ date: '2026-10-05' })], semCat, [], '2026-10-20')[0]).toMatchObject({ active: true })
+  })
   it('dispensada não aparece', () => {
     expect(detectSubscriptions(netflix, semCat, ['c1|netflix'], '2026-09-20')).toEqual([])
   })

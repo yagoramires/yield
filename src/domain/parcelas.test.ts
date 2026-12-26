@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { BudgetLine, Category, Txn } from './records'
-import { installmentIn, normsOfKey, prepaidTxnIds, purchaseOfKey, purchases, remaining, staleInstallmentLines, withPurchaseCategory } from './parcelas'
+import { installmentIn, normsOfKey, onCardBill, prepaidTxnIds, purchaseOfKey, purchases, remaining, staleInstallmentLines, withPurchaseCategory } from './parcelas'
 
 let seq = 0
 const t = (date: string, installment: string, amountCents: number, description: string, accountId = 'xp'): Txn =>
@@ -114,4 +114,12 @@ test('normsOfKey: as descrições de todas as variações da compra, a da assina
   expect(normsOfKey([], 'sub:c1|netflix com@2026-11')).toEqual(['netflix com'])
   expect(normsOfKey(ps, 'bem:1@2026-11')).toEqual([])
   expect(normsOfKey(ps, null)).toEqual([])
+})
+
+test('parcela do mês sem lançamento: já está no cartão que informa a fatura; no que não informa, segue a pagar', () => {
+  const [p] = purchases([t('2026-10-27', '1/2', 44000, 'LOJA ESPORTE')], TODAY)
+  expect(onCardBill(p, 2, TODAY, new Set(['xp']))).toBe(true)
+  expect(onCardBill(p, 2, TODAY, new Set(['nu']))).toBe(false)
+  expect(onCardBill(p, 1, TODAY, new Set())).toBe(true) // apareceu
+  expect(onCardBill(null, null, TODAY, new Set(['xp']))).toBe(false) // assinatura ou linha à mão
 })

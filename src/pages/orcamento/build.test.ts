@@ -12,14 +12,14 @@ describe('monthProgress', () => {
 
 describe('contaDoSaldo', () => {
   const plan = { ent: 10000, fix: 3000, var: 2000, guard: 1000 }
-  it('parte do saldo, tira a fatura e só conta o que ainda falta acontecer', () => {
+  it('parte do saldo, tira a fatura e as contas que faltam, sem estimar gasto variável', () => {
     expect(contaDoSaldo(5000, 800, 1200, plan, { ent: 4000, fix: 1800, var: 1500, guard: 400 }, 0.5))
-      .toEqual({ ent: 6000, fix: 1200, var: 1500, guard: 600, sobra: 6900 })
+      .toEqual({ ent: 6000, fix: 1200, var: 0, guard: 600, sobra: 8400 })
   })
   it('investir mais que a meta com dinheiro de outra conta não deixa o mês negativo', () => {
     const real = { ent: 10000, fix: 3000, var: 1000, guard: 20000 }
     expect(contaDaSobra(plan, real, 0.5).sobra).toBe(-15000)
-    expect(contaDoSaldo(4000, 0, 0, plan, real, 0.5).sobra).toBe(3000)
+    expect(contaDoSaldo(4000, 0, 0, plan, real, 0.5).sobra).toBe(4000)
   })
 })
 

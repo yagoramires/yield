@@ -1,5 +1,5 @@
 import { Label } from '@/components/ui/label'
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, ArrowDownLeft, Lock, PiggyBank, Receipt, ShoppingCart, Undo2 } from 'lucide-react'
 import { KpiCard } from '@/components/KpiCard'
 import { Money } from '@/components/Money'
@@ -21,7 +21,7 @@ import { monthTotals, displayName, NO_FILTER } from '../domain/gastos'
 import { suggestForMonth } from '../domain/sugestoes'
 import { brDay, errText, monthName, plural } from '../domain/text'
 import type { Cents, Month } from '../domain/types'
-import { normsOfKey, purchaseOfKey, staleInstallmentLines, withPurchaseCategory, type Purchase } from '../domain/parcelas'
+import { normsOfKey, onCardBill, purchaseOfKey, staleInstallmentLines, withPurchaseCategory, type Purchase } from '../domain/parcelas'
 import { linhasDoPlano } from '../domain/potes'
 import { dismissedFor } from '../state/autoPlan'
 import { todayISO, useData } from '../state/DataProvider'
@@ -146,28 +146,28 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
   }, [categories, plano, data, month, txns, cat, gastos.subscriptions, gastos.purchases, gastos.data.ownerNames, gastos.data.companyNames, gastos.data.aliases, accounts, bens.list, today])
 
   const progress = monthProgress(month, today)
-  // banco que data todas as parcelas pela compra (XP): a do mês já está na fatura, mesmo sem lançamento com a data dele
-  const naFatura = (it: PlanItem) => !!purchaseOfKey(gastos.purchases, it.line?.sourceKey ?? null)?.members.some(x => x.n === it.line!.installmentCurrent && x.date <= today)
-  const aPagar = m.fixos.filter(i => !m.paid(i) && !naFatura(i))
   const gastou = m.real$.fix + m.real$.var, previsto = m.plan$.fix + m.plan$.var
   const planoTotal = m.plan$.fix + m.plan$.var + m.plan$.guard
   const past = progress >= 1
   const restam = month === monthOf(today) ? daysIn(month) - Number(today.slice(8, 10)) : null
 
   // o saldo do banco é o de hoje: só serve para o mês atual; nos outros meses (ou sem banco) a conta é entradas menos saídas
-  const { withBal, totalCents: saldo, faturaCents } = liveAccounts(gastos.data)
+  const { withBal, cartoes, totalCents: saldo, faturaCents } = liveAccounts(gastos.data)
   const peloSaldo = restam !== null && withBal.length > 0
+  const cardIds = new Set(restam !== null ? cartoes.map(a => a.id) : [])
+  const naFatura = (it: PlanItem) => onCardBill(purchaseOfKey(gastos.purchases, it.line?.sourceKey ?? null), it.line?.installmentCurrent ?? null, today, cardIds)
+  const aPagar = m.fixos.filter(i => !m.paid(i) && !naFatura(i))
   const conta = peloSaldo
     ? contaDoSaldo(saldo, faturaCents, sumItems(aPagar), m.plan$, m.real$, progress)
     : contaDaSobra(m.plan$, m.real$, progress)
   const { sobra } = conta
   const jaFoi = (cents: Cents, real: Cents, verbo: string) => cents !== real && <> · {verbo} <Money cents={real} />{!past && ' até agora'}</>
+  const devendo = cartoes.filter(a => a.balanceCents! > 0)
   const parcelas = peloSaldo ? [
     { nome: 'Nas contas hoje', cents: saldo, nota: null },
-    { nome: 'Fatura aberta do cartão', cents: -faturaCents, nota: null },
+    { nome: 'Fatura aberta do cartão', cents: -faturaCents, nota: devendo.length > 1 && devendo.map(a => <Fragment key={a.id}> · {a.institution} <Money cents={a.balanceCents!} /></Fragment>) },
     { nome: 'Ainda vai entrar', cents: conta.ent, nota: null },
-    { nome: 'Fixos a pagar', cents: -conta.fix, nota: null },
-    { nome: 'Variáveis até o fim do mês', cents: -conta.var, nota: null },
+    { nome: 'Fixos a pagar', cents: -conta.fix, nota: <> · {aPagar.slice(0, 3).map(i => i.name).join(', ')}{aPagar.length > 3 && ` e mais ${aPagar.length - 3}`}</> },
     { nome: 'Falta guardar', cents: -conta.guard, nota: null },
   ].filter((p, i) => i === 0 || p.cents !== 0) : [
     { nome: 'Entradas', cents: conta.ent, nota: jaFoi(conta.ent, m.real$.ent, 'entrou') },
@@ -175,7 +175,7 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
     { nome: 'Custos variáveis', cents: -conta.var, nota: jaFoi(conta.var, m.real$.var, 'gastou') },
     { nome: 'Guardado', cents: -conta.guard, nota: jaFoi(conta.guard, m.real$.guard, 'guardou') },
   ]
-  const titulo = peloSaldo ? (sobra < 0 ? 'Vai faltar na conta até o fim do mês' : 'Vai sobrar na conta no fim do mês')
+  const titulo = peloSaldo ? (sobra < 0 ? 'Falta para pagar as contas do mês' : 'Sobra depois de pagar as contas do mês')
     : past ? (sobra < 0 ? 'Saiu mais do que entrou' : 'Sobrou') : `${sobra < 0 ? 'Vai faltar' : 'Vai sobrar'}, no ritmo atual`
 
   // compras no cartão: as em aberto (o "Quitar tudo") e as que a pessoa quitou antes de o banco mostrar

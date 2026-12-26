@@ -91,7 +91,7 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
           <div><Money cents={s.yearlyCents} className="text-xl font-semibold" /> <span className="text-xs text-muted-foreground">por ano</span></div>
           <div className="truncate text-xs text-muted-foreground">
             {s.period === 'mensal' ? `${formatBRL(s.amountCents)} por mês` : 'uma vez por ano'}
-            {' · '}{s.active ? (s.nextDate < today ? `atrasada (${dayMonth(s.nextDate)})` : `próxima ${dayMonth(s.nextDate)}`) : s.canceledAt ? `cancelada em ${dayMonth(s.canceledAt)}` : s.lastDate && `última em ${dayMonth(s.lastDate)}`}
+            {' · '}{s.active ? (s.nextDate < today ? `atrasada (${dayMonth(s.nextDate)})` : `próxima ${dayMonth(s.nextDate)}`) : s.canceledAt ? `cancelada em ${dayMonth(s.canceledAt)}` : s.refundedAt ? `estornada em ${dayMonth(s.refundedAt)}` : s.lastDate && `última em ${dayMonth(s.lastDate)}`}
           </div>
         </div>
         {!simples && share !== null && <div className="flex flex-col gap-1.5"><Progress value={share} style={ico(tintOf(name))} className={cn('h-1.5', ICO_BAR)} aria-label={`${share}% do total`} /><span className="text-xs text-muted-foreground">{share}% do que você gasta com assinaturas</span></div>}

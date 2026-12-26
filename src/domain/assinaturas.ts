@@ -9,7 +9,7 @@ export interface PriceSet { cents: Cents; day: ISODate }
 /** Assinatura que a pessoa adicionou: as cobranças entram pelas palavras do extrato, sem esperar repetir nem ter valor parecido. */
 export interface ManualSub { name: string; terms: string[] /* já normalizadas; qualquer uma serve */; cents: Cents; day: ISODate /* em que informou */; due: ISODate /* próxima cobrança informada */; period: 'mensal' | 'anual' }
 
-export interface Subscription { merchantKey: string; chargeId?: string /* a última cobrança, só nas automáticas */; name: string /* descrição mais recente, ou o nome que a pessoa deu */; manual?: { txnIds: string[] /* a cobrança de cada mês */; replaces: string[] /* chaves automáticas que ela substitui */; description: string | null /* da última cobrança */ }; accountId: string; categoryId: string | null; period: 'mensal' | 'anual'; amountCents: Cents /* positivo */; monthlyCents: Cents; yearlyCents: Cents; lastCents: Cents /* da última cobrança */; informed: boolean /* `amountCents` é o que a pessoa informou, ainda não cobrado */; lastDate: ISODate | null /* null: adicionada à mão e ainda sem cobrança */; nextDate: ISODate; active: boolean; canceledAt: ISODate | null /* marcada "cancelei" e sem cobrança depois */; charges: number; previousAmountCents: Cents | null /* só quando a última cobrança subiu */ }
+export interface Subscription { merchantKey: string; chargeId?: string /* a última cobrança, só nas automáticas */; name: string /* descrição mais recente, ou o nome que a pessoa deu */; manual?: { txnIds: string[] /* a cobrança de cada mês */; replaces: string[] /* chaves automáticas que ela substitui */; description: string | null /* da última cobrança */ }; accountId: string; categoryId: string | null; period: 'mensal' | 'anual'; amountCents: Cents /* positivo */; monthlyCents: Cents; yearlyCents: Cents; lastCents: Cents /* da última cobrança */; informed: boolean /* `amountCents` é o que a pessoa informou, ainda não cobrado */; lastDate: ISODate | null /* null: adicionada à mão e ainda sem cobrança */; nextDate: ISODate; active: boolean; canceledAt: ISODate | null /* marcada "cancelei" e sem cobrança depois */; refundedAt?: ISODate /* encerrada sozinha: a última cobrança teve estorno e a seguinte não veio */; charges: number; previousAmountCents: Cents | null /* só quando a última cobrança subiu */ }
 
 const DAY = 86_400_000
 /** Dias sem cobrar para contar como parada: na mensal, um mês pulado ainda não é (a mesma folga da detecção). */
@@ -167,14 +167,17 @@ export function detectSubscriptions(txns: Txn[], cat: (t: Txn) => Category | nul
     if (varies && g.length < 4 && sinceLast > STOPPED_AFTER.mensal) continue
     // cancelada vale até cobrar de novo depois do dia marcado (aí a pessoa assinou outra vez)
     const canceledAt = canceled[merchantKey] && charged <= canceled[merchantKey] ? canceled[merchantKey] : null
+    // estorno (mesmo parcial) da última cobrança e a seguinte com mais de 10 dias de atraso: foi cancelada
+    const nextDate = addMonths(charged, period === 'anual' ? 12 : 1)
+    const refund = ms(today) > ms(nextDate) + 10 * DAY ? txns.find(t => t.amountCents > 0 && t.date >= charged && autoKey(t) === merchantKey) : undefined
     out.push({
       merchantKey, name: last.description, accountId: last.accountId, categoryId: cat(charge)?.id ?? null, period, amountCents,
       monthlyCents: period === 'mensal' ? amountCents : Math.round(amountCents / 12),
       yearlyCents: period === 'mensal' ? amountCents * 12 : amountCents,
       lastCents: -charge.amountCents, informed, chargeId: charge.id,
       lastDate: charged,
-      nextDate: addMonths(charged, period === 'anual' ? 12 : 1),
-      active: !canceledAt && sinceLast <= STOPPED_AFTER[period], canceledAt, charges: g.length,
+      nextDate,
+      active: !canceledAt && !refund && sinceLast <= STOPPED_AFTER[period], canceledAt, refundedAt: refund?.date, charges: g.length,
       previousAmountCents: before !== null && Math.round(((amountCents - before) / before) * 100) > 0 ? before : null,
     })
   }

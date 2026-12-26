@@ -29,11 +29,12 @@ export function contaDaSobra(plan: Totais, real: Totais, progress: number): Tota
 /**
  * Mês atual com saldo de banco: parte do que há nas contas hoje e soma só o que ainda falta acontecer. Assim o dinheiro que veio
  * de outra conta sua (que não é entrada) e foi investido não deixa o mês negativo. `fixosAPagar` são as linhas ainda não pagas.
+ * Os variáveis não entram: o que já foi gasto saiu do saldo ou está na fatura, e o que ainda não foi gasto não é conta a pagar.
  */
 export function contaDoSaldo(saldo: Cents, fatura: Cents, fixosAPagar: Cents, plan: Totais, real: Totais, progress: number): Totais & { sobra: Cents } {
   const c = contaDaSobra(plan, real, progress)
-  const ent = c.ent - real.ent, variaveis = c.var - real.var, guard = c.guard - real.guard
-  return { ent, fix: fixosAPagar, var: variaveis, guard, sobra: saldo - fatura + ent - fixosAPagar - variaveis - guard }
+  const ent = c.ent - real.ent, guard = c.guard - real.guard
+  return { ent, fix: fixosAPagar, var: 0, guard, sobra: saldo - fatura + ent - fixosAPagar - guard }
 }
 
 // planejado = saídas que contam como gasto mais a meta dos variáveis (o limite total ou a soma das metas por categoria);

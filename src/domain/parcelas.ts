@@ -86,6 +86,13 @@ export function prepaidTxnIds(ps: Purchase[], today: ISODate): Set<string> {
 export const purchaseOfKey = (ps: Purchase[], sourceKey: string | null): Purchase | null =>
   sourceKey?.startsWith('parc:') ? ps.find(p => p.keys.has(sourceKey.replace(/@\d{4}-\d{2}$/, ''))) ?? null : null
 
+/**
+ * A parcela `n` já faz parte do que o cartão cobra, então não se soma à fatura: apareceu com data até `today` (a XP data todas pela
+ * compra) ou é de um cartão que informa a fatura (`cardIds`), mesmo sem lançamento, como a antecipada que o banco ainda não mostrou.
+ */
+export const onCardBill = (p: Purchase | null, n: number | null, today: ISODate, cardIds: Set<string>): boolean =>
+  !!p && (cardIds.has(p.accountId) || p.members.some(x => x.n === n && x.date <= today))
+
 /** Descrições do extrato (normalizadas) por trás de uma linha de assinatura ou parcela do plano: é nelas que o apelido é guardado. */
 export function normsOfKey(ps: Purchase[], sourceKey: string | null): string[] {
   if (!sourceKey || !/^(sub|parc):/.test(sourceKey)) return []

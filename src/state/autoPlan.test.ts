@@ -46,13 +46,15 @@ test('mês atual excluído pela pessoa não volta sozinho', async () => {
   expect((await loadOrcamento(db)).months).toEqual(['2026-10'])
 })
 
-test('assinatura cancelada sai dos meses depois do cancelamento', async () => {
-  const db = await createTestDb()
-  const line = { ...aluguel, name: 'Streaming', amountCents: 3990 }
-  await createMonth(db, '2026-11', [{ ...line, sourceKey: 'sub:xp|streaming@2026-11' }])
-  await createMonth(db, '2026-12', [{ ...line, sourceKey: 'sub:xp|streaming@2026-12' }])
-  await autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), { txns: [] } as unknown as GastosData, () => null, [{ ...sub, active: false, canceledAt: '2026-11-02' }], [], '2026-11-03')
-  expect((await loadOrcamento(db)).lines.map(l => l.month)).toEqual(['2026-11'])
+test.each([['cancelada', { canceledAt: '2026-11-20' }], ['estornada', { refundedAt: '2026-11-05' }]])('assinatura %s sai dos meses sem cobrança, inclusive o atual', async (_, end) => {
+  for (const [lastDate, left] of [['2026-11-05', ['2026-11']], ['2026-10-05', []]] as const) {
+    const db = await createTestDb()
+    const line = { ...aluguel, name: 'Streaming', amountCents: 3990 }
+    await createMonth(db, '2026-11', [{ ...line, sourceKey: 'sub:xp|streaming@2026-11' }])
+    await createMonth(db, '2026-12', [{ ...line, sourceKey: 'sub:xp|streaming@2026-12' }])
+    await autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), { txns: [] } as unknown as GastosData, () => null, [{ ...sub, lastDate, active: false, ...end }], [], '2026-11-25')
+    expect((await loadOrcamento(db)).lines.map(l => l.month)).toEqual(left)
+  }
 })
 
 test('linha automática apagada sai também dos meses seguintes que já existiam (o próximo mês não a copia de volta)', async () => {

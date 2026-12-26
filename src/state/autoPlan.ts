@@ -34,8 +34,8 @@ export async function autoPlan(orc: Api['orcamentoRepo'], o: OrcamentoData, g: G
     if (await orc.createMonth(cur, lines) === 'criado') { changed = true; o = await orc.loadOrcamento() }
   }
   const stale = staleInstallmentLines(o.lines, ps, cur)
-  // assinatura marcada "cancelei": sai dos meses depois do cancelamento (senão cada mês novo a copiaria do anterior)
-  const canceled = new Map(subs.filter(s => s.canceledAt).map(s => [`sub:${s.merchantKey}`, monthOf(s.canceledAt!)]))
+  // assinatura marcada "cancelei" ou estornada: sai dos meses depois da última cobrança (senão cada mês novo a copiaria do anterior)
+  const canceled = new Map(subs.filter(s => s.canceledAt || s.refundedAt).map(s => [`sub:${s.merchantKey}`, monthOf(s.lastDate ?? s.canceledAt!)]))
   // e a que a pessoa apagou ("nunca mais") sai também dos meses seguintes que já existiam, senão o próximo mês a copiaria de volta
   const never = new Set(o.dismissed.filter(d => d.month === '*').map(d => d.key))
   // a adicionada à mão que a pessoa excluiu, e a automática que uma adicionada à mão substituiu
