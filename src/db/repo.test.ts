@@ -67,6 +67,17 @@ describe('notas', () => {
     await expect(replaceNote(failing, a.id, { ...nota, number: '124' }, trades)).rejects.toThrow('disco cheio')
     expect(await loadAll(db)).toEqual(before)
   })
+  test('nota com o mesmo total dividido de outro jeito substitui a da B3, só na corretora dela', async () => {
+    const t = (qty: number, seq = 1) => ({ seq, side: 'C' as const, assetType: 'Ação' as const, ticker: 'AAAA3', qty, priceCents: 1000, feesCents: 0, irrfCents: 0 })
+    const auto = (broker: string, date: string, list: ReturnType<typeof t>[]) => saveNote(db, { number: `B3 ${date}`, broker, tradeDate: date, settleDate: date, source: 'sem_nota', sourceKey: `b3neg:${date}:${broker}`, label: null }, list)
+    await auto('CLEAR', '2024-01-05', [t(200)]); await auto('XP', '2024-01-05', [t(200)])
+    await saveNote(db, { ...nota, broker: 'XP', number: '90' }, [t(100), t(100, 2)])
+    await auto('XP', '2024-02-05', [t(100), t(100, 2)])
+    await saveNote(db, { ...nota, broker: 'XP', number: '91', tradeDate: '2024-02-05' }, [t(200)])
+    const d = await loadAll(db)
+    expect(d.notes.map(n => `${n.broker} ${n.number}`).sort()).toEqual(['CLEAR B3 2024-01-05', 'XP 90', 'XP 91'])
+    expect(d.trades.reduce((s, x) => s + x.qty, 0)).toBe(600)
+  })
   test('nota em PDF ou à mão substitui a mesma operação da B3 ou da Pluggy; nota que fica vazia some', async () => {
     const t = (ticker: string, qty: number, side: 'C' | 'V' = 'C') => ({ seq: 1, side, assetType: 'Ação' as const, ticker, qty, priceCents: 1000, feesCents: 0, irrfCents: 0 })
     const auto = (key: string, list: ReturnType<typeof t>[]) => saveNote(db, { number: key, broker: 'CORRETORA AZUL', tradeDate: '2024-01-05', settleDate: '2024-01-09', source: 'sem_nota', sourceKey: `${key}:2024-01-05:CORRETORA AZUL`, label: null }, list.map((x, i) => ({ ...x, seq: i + 1 })))

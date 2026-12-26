@@ -1,5 +1,10 @@
-import { expect, it } from 'vitest'
-import { ago, localStamp, syncSummary } from './SyncStatus'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it, vi } from 'vitest'
+import { ago, localStamp, SyncStatus, syncSummary } from './SyncStatus'
+
+const app = vi.hoisted(() => ({ value: {} as unknown }))
+vi.mock('../state/DataProvider', () => ({ useData: () => app.value }))
 
 it('ago: agora, minutos, horas, ontem e data', () => {
   const now = Date.parse('2026-10-30T12:00:00Z')
@@ -20,4 +25,18 @@ it('resumo de uma linha: a fonte mais desatualizada manda, erro e sincronizando 
   expect(syncSummary([...rows, { at: rows[0].at, error: 'x' }], false, now)).toBe('Erro ao sincronizar')
   expect(syncSummary(rows, true, now)).toBe('Sincronizando…')
   expect(syncSummary([{ at: null }], false, now)).toBe('Ainda não sincronizado')
+})
+
+it('Binance sem chave não é erro: aparece "não conectada" enquanto há saldo guardado e some depois de removida', () => {
+  const at = new Date().toISOString()
+  const html = (qty: number, binance: { noKey: boolean; error: string | null }, mini = true) => {
+    app.value = { data: { cryptoBalances: [{ asset: 'BTC', qty, fetchedAt: '2026-01-01T12:00:00Z' }], quotes: [] }, lastRefresh: { at }, refreshing: false,
+      gastos: { data: { pluggyItems: [], accounts: [] }, syncing: false, lastSyncResult: null }, binance: { syncing: false, ...binance } }
+    return renderToStaticMarkup(createElement(SyncStatus, { mini }))
+  }
+  expect(html(1, { noKey: true, error: null })).toContain('Binance: não conectada')
+  expect(html(1, { noKey: true, error: null }, false)).toContain('Sincronizado agora') // a data velha do saldo não manda no resumo
+  expect(html(0, { noKey: true, error: null })).not.toContain('Binance')
+  expect(html(0, { noKey: false, error: null })).toContain('Binance: 01/01') // com chave e zerada, continua sendo lida
+  expect(html(1, { noKey: false, error: 'chave inválida' })).toContain('Binance: erro (chave inválida)')
 })

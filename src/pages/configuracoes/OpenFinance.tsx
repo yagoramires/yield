@@ -278,7 +278,7 @@ export function Contas() {
       )}
       {del && (
         <div className={WARN}>
-          Apagar a conta {del.name}? Os {count(del.id)} lançamentos dela também serão apagados.
+          Apagar a conta {del.name}? Os {count(del.id)} lançamentos dela também serão apagados.{del.source === 'pluggy' && data.pluggyItems.some(i => i.itemId === del.itemId) && ' O banco dela ainda está conectado: na próxima sincronização ela volta. Para tirar de vez, tire o banco acima.'}
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setDel(null)}>Cancelar</Button>
             <Button size="sm" variant="destructive" disabled={busy} onClick={() => void apagar(del)}>Apagar</Button>

@@ -28,15 +28,32 @@ export const deleteImpact = (categoryId: string, rules: CategoryRule[], override
 
 const MIN_CHANGE = 1000 // menos de R$ 10 de diferença não é mudança que valha mostrar
 
-/** Categorias que mais subiram (até `n`) e mais caíram (até `n`) contra o mês anterior, em centavos. */
-export function biggestChanges(cur: Map<string, Cents>, prev: Map<string, Cents>, n: number): { id: string; deltaCents: Cents; pct: number | null }[] {
-  const all = [...new Set([...cur.keys(), ...prev.keys()])].map(id => {
-    const before = prev.get(id) ?? 0
-    const deltaCents = (cur.get(id) ?? 0) - before
-    return { id, deltaCents, pct: before ? deltaCents / before : null }
-  }).filter(c => Math.abs(c.deltaCents) >= MIN_CHANGE)
-  return [
-    ...all.filter(c => c.deltaCents > 0).sort((a, b) => b.deltaCents - a.deltaCents).slice(0, n),
-    ...all.filter(c => c.deltaCents < 0).sort((a, b) => a.deltaCents - b.deltaCents).slice(0, n),
-  ]
+export interface CategoryChange { id: string /* 'sem': sem categoria */; cents: Cents; prevCents: Cents; deltaCents: Cents; pct: number | null /* null: não teve gasto antes */; same: boolean }
+
+/** Cada categoria contra o mês anterior, da que mais pesou para a que menos pesou; a que zerou também entra. */
+export function compareCategories(cur: Map<string, Cents>, prev: Map<string, Cents>): CategoryChange[] {
+  return [...new Set([...cur.keys(), ...prev.keys()])].map(id => {
+    const cents = cur.get(id) ?? 0, prevCents = prev.get(id) ?? 0, deltaCents = cents - prevCents
+    return { id, cents, prevCents, deltaCents, pct: prevCents ? deltaCents / prevCents : null, same: Math.abs(deltaCents) < MIN_CHANGE }
+  }).filter(c => c.cents > 0 || c.prevCents > 0).sort((a, b) => b.cents - a.cents || b.prevCents - a.prevCents)
+}
+
+export interface Tile<T> { item: T; x: number; y: number; w: number; h: number }
+
+/** Reparte o retângulo em blocos com área proporcional ao valor, o mais quadrados possível. `items` já da maior para a menor, todas > 0. */
+export function treemap<T>(items: T[], value: (i: T) => number, x: number, y: number, w: number, h: number): Tile<T>[] {
+  if (!items.length) return []
+  const scale = (w * h) / items.reduce((s, i) => s + value(i), 0), side = Math.min(w, h)
+  const thick = (row: T[]) => row.reduce((s, i) => s + value(i) * scale, 0) / side
+  const worst = (row: T[]) => { const t = thick(row); return Math.max(...row.map(i => { const l = (value(i) * scale) / t; return Math.max(l / t, t / l) })) }
+  let n = 1
+  while (n < items.length && worst(items.slice(0, n + 1)) <= worst(items.slice(0, n))) n++
+  const row = items.slice(0, n), t = thick(row)
+  let at = 0
+  const tiles = row.map(item => {
+    const l = (value(item) * scale) / t, tile = w >= h ? { item, x, y: y + at, w: t, h: l } : { item, x: x + at, y, w: l, h: t }
+    at += l
+    return tile
+  })
+  return [...tiles, ...(w >= h ? treemap(items.slice(n), value, x + t, y, w - t, h) : treemap(items.slice(n), value, x, y + t, w, h - t))]
 }

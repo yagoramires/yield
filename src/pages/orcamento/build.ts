@@ -16,11 +16,13 @@ export const pace = (realCents: Cents, progress: number): Cents | null => (progr
 type Totais = { ent: Cents; fix: Cents; var: Cents; guard: Cents }
 /**
  * As parcelas do "Vai sobrar": entradas, fixos e guardado valem o maior entre o plano e o que já aconteceu; os variáveis, onde
- * fecham no ritmo atual (o plano, em mês futuro). Sobra = entradas menos as outras três.
+ * fecham no ritmo atual (o plano, em mês futuro). Mês fechado é só o que aconteceu (o plano, se não há lançamento nele).
+ * Sobra = entradas menos as outras três.
  */
 export function contaDaSobra(plan: Totais, real: Totais, progress: number): Totais & { sobra: Cents } {
+  if (progress >= 1 && Object.values(real).some(v => v !== 0)) return { ...real, sobra: real.ent - real.fix - real.var - real.guard }
   const ent = Math.max(plan.ent, real.ent), fix = Math.max(plan.fix, real.fix), guard = Math.max(plan.guard, real.guard)
-  const variaveis = progress >= 1 ? real.var : progress <= 0 ? plan.var : Math.max(pace(real.var, progress) ?? 0, real.var)
+  const variaveis = progress <= 0 || progress >= 1 ? plan.var : Math.max(pace(real.var, progress) ?? 0, real.var)
   return { ent, fix, var: variaveis, guard, sobra: ent - fix - variaveis - guard }
 }
 

@@ -194,6 +194,21 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
   let notes = 0, notesSkipped = 0, trades = 0, tradesSkipped = 0
   const days = new Map<string, B3Trade[]>()
   for (const t of p.trades) days.set(`${t.date}|${t.broker}`, [...(days.get(`${t.date}|${t.broker}`) ?? []), t])
+  // Já lançada por nota (PDF, à mão ou Pluggy) no mesmo dia: a nota tem as taxas e vale até a quantidade dela, uma vez só. Primeiro a da mesma
+  // corretora, depois a de outra (o nome pode vir diferente na nota).
+  const noted = new Map<string, number>() // `dia|corretora|ticker|lado` do arquivo → quantidade que a nota já cobre
+  const wanted = new Map<string, number>()
+  for (const t of p.trades) { const k = `${t.date}|${t.broker}|${t.ticker}|${t.side}`; wanted.set(k, (wanted.get(k) ?? 0) + t.qty) }
+  for (const dayKey of new Set([...wanted.keys()].map(k => { const [d, , ticker, side] = k.split('|'); return `${d}|${ticker}|${side}` }))) {
+    const [d, ticker, side] = dayKey.split('|')
+    const left = await db.select<{ broker: string; qty: number }>("SELECT n.broker, sum(t.qty) AS qty FROM trades t JOIN notes n ON n.id = t.note_id WHERE n.trade_date = ? AND t.ticker = ? AND t.side = ? AND coalesce(n.source_key, '') NOT ILIKE 'b3neg:%' GROUP BY n.broker", [d, ticker, side])
+    const mine = [...wanted].filter(([k]) => { const x = k.split('|'); return x[0] === d && x[2] === ticker && x[3] === side })
+    for (const sameBroker of [true, false]) for (const [k, qty] of mine) for (const l of left) {
+      if ((l.broker === k.split('|')[1]) !== sameBroker) continue
+      const take = Math.min(l.qty, qty - (noted.get(k) ?? 0))
+      noted.set(k, (noted.get(k) ?? 0) + take); l.qty -= take
+    }
+  }
   for (const [key, list] of days) {
     const [date, broker] = key.split('|')
     const fresh: B3Trade[] = []
@@ -201,8 +216,8 @@ export async function importB3(db: Db, p: B3Import, types: Map<string, AssetType
     for (const t of list) { const k = `${t.ticker}|${t.side}`; same.set(k, [...(same.get(k) ?? []), t]) }
     for (const group of same.values()) {
       const t = group[0]
-      // Já lançada por nota (PDF, à mão ou Pluggy) no mesmo dia: a nota tem as taxas e vale até a quantidade dela; a sobra entra numa operação só, a preço médio.
-      const [{ have }] = await db.select<{ have: number }>("SELECT coalesce(sum(t.qty), 0) AS have FROM trades t JOIN notes n ON n.id = t.note_id WHERE n.trade_date = ? AND t.ticker = ? AND t.side = ? AND coalesce(n.source_key, '') NOT ILIKE 'b3neg:%'", [t.date, t.ticker, t.side])
+      // o que a nota não cobre entra numa operação só, a preço médio
+      const have = noted.get(`${t.date}|${t.broker}|${t.ticker}|${t.side}`) ?? 0
       const qty = group.reduce((a, x) => a + x.qty, 0)
       if (have >= qty - 1e-9) tradesSkipped += group.length
       else if (have === 0) fresh.push(...group)

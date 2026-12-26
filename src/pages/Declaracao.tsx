@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, CircleAlert, Copy } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Broker, Issuer, PossessionKind } from '../domain/records'
-import { BEM_CODES, bensDoAno, camposDoItem, camposDoRendimento, discriminacao, discriminacaoRf, emissorDoBem, LOCALIZACAO, lucroIsentoDoAno, pendencias, RF_CODES, rendaFixaDoAno, rendaVariavelDoAno, rendimentosDoAno, rendimentosRfDoAno, type Bem, type LinhaRendimento, type Rendimento, type StatusBem, type TipoRf } from '../domain/declaracao'
+import { BEM_CODES, bensDoAno, camposDoBem, camposDoItem, camposDoRendimento, discriminacao, discriminacaoRf, emissorDoBem, LOCALIZACAO, lucroIsentoDoAno, pendencias, RF_CODES, rendaFixaDoAno, rendaVariavelDoAno, rendimentosDoAno, rendimentosRfDoAno, type Bem, type LinhaRendimento, type Rendimento, type StatusBem, type TipoRf } from '../domain/declaracao'
 import { comConhecidos } from '../domain/cnpjConhecidos'
 import { rfInstitution } from '../domain/rendaFixa'
 import { irDiscriminacao, irSituacao, KIND } from '../domain/bens'
@@ -164,6 +164,10 @@ function DeclaracaoCompleta({ embedded = false, onProgresso }: Props) {
         { campo: 'Valor', valor: editCents(isento20), ondeColar: 'Rendimentos isentos › Novo › Valor' }] }] : []),
     ...rendTodos.filter(r => r.linha === '10' || r.linha === '06').map(r => rendPasso(r, 'Tributação exclusiva')),
     ...bens.map(b => ({ id: `b|${b.ticker}`, ficha: 'Bens e Direitos', titulo: b.ticker, sub: emissor(b).issuer?.name ?? 'CNPJ não cadastrado', codigo: `${BEM_CODES[b.assetType].grupo}·${BEM_CODES[b.assetType].codigo}`, campos: camposDoItem(b, year, emissor(b), brokers) })),
+    ...rf.map(b => ({ id: `rf|${b.key}`, ficha: 'Bens e Direitos', titulo: b.name, sub: b.partial ? 'faltam compras antigas: confira o aplicado' : RF_CODES[b.tipo].classe, codigo: `${RF_CODES[b.tipo].grupo}·${RF_CODES[b.tipo].codigo}`,
+      campos: camposDoBem(year, { ...RF_CODES[b.tipo], texto: discriminacaoRf(b, year, brokers), prevCents: b.appliedPrevCents, cents: b.appliedCents, conferir: b.partial }) })),
+    ...fisicos.map(({ p, cents, prevCents }) => ({ id: `p|${p.id}`, ficha: 'Bens e Direitos', titulo: p.name, sub: KIND[p.kind].label, codigo: `${KIND[p.kind].grupo}·${KIND[p.kind].codigo}`,
+      campos: camposDoBem(year, { ...KIND[p.kind], texto: irDiscriminacao(p, year), prevCents, cents }) })),
   ] : []
 
   const copyAll = (bens.length > 0 || fisicos.length > 0) && <CopyButton text={todas} label="Copiar todas as discriminações" what="todas as discriminações" />

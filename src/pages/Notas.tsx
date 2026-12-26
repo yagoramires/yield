@@ -5,7 +5,7 @@ import { formatCents } from '../domain/money'
 import type { CorporateEvent, NewCorporateEvent } from '../domain/types'
 import { normalizeBroker } from '../domain/ledger'
 import { useData } from '../state/DataProvider'
-import { DUP_MSG, emptyForm, formFromNote, noteNet, parseMoney, pendencias, timeline, type Built, type Filtro, type NoteForm as Form } from './notas/build'
+import { isSemNota, DUP_MSG, emptyForm, formFromNote, noteNet, parseMoney, pendencias, timeline, type Built, type Filtro, type NoteForm as Form } from './notas/build'
 import { EVENT_LABEL, EventForm } from './notas/EventForm'
 import { NoteForm } from './notas/NoteForm'
 import { PdfImport } from './notas/PdfImport'
@@ -86,7 +86,7 @@ export function Notas() {
   })
 
   const open = (mode: 'manual' | 'sem_nota') => setPanel({ t: 'nota', mode, editing: null, initial: emptyForm() })
-  const edit = (n: Note) => setPanel({ t: 'nota', mode: n.source === 'sem_nota' ? 'sem_nota' : 'manual', editing: n, initial: formFromNote(n, data.trades.filter(t => t.noteId === n.id)) })
+  const edit = (n: Note) => setPanel({ t: 'nota', mode: isSemNota(n) ? 'sem_nota' : 'manual', editing: n, initial: formFromNote(n, data.trades.filter(t => t.noteId === n.id)) })
   const importPdf = (files: File[]) => { const pdfs = files.filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')); setError(pdfs.length ? null : 'Solte um PDF de nota de corretagem.'); if (pdfs.length) setPanel({ t: 'pdf', files: pdfs, key: Date.now() }) }
 
   const pend = pendencias(data.notes, data.trades, data.events)
@@ -110,7 +110,7 @@ export function Notas() {
   return (
     <div className="flex flex-col lg:h-full">
       <PageHeader title="Notas" subtitle="notas de corretagem e eventos da B3"
-        actions={<Button variant="outline" onClick={() => open('manual')}><Plus aria-hidden />Nota à mão</Button>} />
+        actions={<Button size="sm" variant="outline" onClick={() => open('manual')}><Plus aria-hidden />Nota à mão</Button>} />
       {error && <div role="alert" className={cn(ERR, 'mb-4')}>{error}</div>}
       {brokerDups.length > 0 && <div role="alert" className={cn(ERR, 'mb-4')}>
         {brokerDups.length === 1 ? 'Uma nota aparece' : `${brokerDups.length} notas aparecem`} duas vezes, com o nome da corretora por extenso e abreviado e operações diferentes

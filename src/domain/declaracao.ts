@@ -162,6 +162,13 @@ export function emissorDoBem(ticker: string, cadastro: Map<string, Issuer>, oldT
 export interface CampoPrograma { campo: string; valor: string; ondeColar: string; conferir?: boolean }
 
 /** Campos de um bem na ordem da tela "Bens e Direitos › Novo" do programa da Receita, prontos para colar (dinheiro sem "R$"). */
+/** Renda fixa e Meus bens: os mesmos campos do programa, sem CNPJ (o da instituição está no informe). */
+export function camposDoBem(year: number, b: { grupo: string; codigo: string; texto: string; prevCents: Cents; cents: Cents; conferir?: boolean }): CampoPrograma[] {
+  const campo = (nome: string, valor: string): CampoPrograma => ({ campo: nome, valor, ondeColar: `Bens e Direitos › Novo › ${nome}` })
+  return [campo('Grupo', b.grupo), campo('Código', b.codigo), campo('Discriminação', b.texto), campo(`Situação em 31/12/${year - 1}`, editCents(b.prevCents)),
+    { ...campo(`Situação em 31/12/${year}`, editCents(b.cents)), ...(b.conferir && { conferir: true }) }]
+}
+
 export function camposDoItem(b: Bem, year: number, emissor: { issuer: Issuer | undefined; status: StatusBem }, brokers: Map<string, Broker>): CampoPrograma[] {
   const [grupo, codigo] = BEM_CODES[b.assetType].label.split(' / ')
   const cnpj = emissor.issuer?.cnpj ?? ''

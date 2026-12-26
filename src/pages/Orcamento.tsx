@@ -17,11 +17,11 @@ import { averageByCategory, catGoal, custos, goalsAt, outrasEntradas } from '../
 import { planKindOf } from '../domain/categoriaPlano'
 import { autoItems, buildPlan, canEditMonth, groupItems, guardadoPorMes, guardadoStats, isPaused, monthLines, overrideFor, PARCELAS, resetFrom, SEM, sumItems, type PlanBloco, type PlanItem } from '../domain/planoAuto'
 import { withSubscriptionPrice } from '../domain/assinaturas'
-import { monthTotals, displayName } from '../domain/gastos'
+import { monthTotals, displayName, NO_FILTER } from '../domain/gastos'
 import { suggestForMonth } from '../domain/sugestoes'
 import { brDay, errText, monthName, plural } from '../domain/text'
 import type { Cents, Month } from '../domain/types'
-import { normsOfKey, staleInstallmentLines, withPurchaseCategory, type Purchase } from '../domain/parcelas'
+import { normsOfKey, purchaseOfKey, staleInstallmentLines, withPurchaseCategory, type Purchase } from '../domain/parcelas'
 import { linhasDoPlano } from '../domain/potes'
 import { dismissedFor } from '../state/autoPlan'
 import { todayISO, useData } from '../state/DataProvider'
@@ -55,7 +55,7 @@ function Compras({ txns }: { txns: Txn[] }) {
   ))}{txns.length > 8 && <p className="py-1 text-xs text-muted-foreground">+ {plural(txns.length - 8, 'compra', 'compras')} · ver em Lançamentos</p>}</>
 }
 
-export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onOpenGastos(): void; onOpenSettings(at?: SectionId): void; onOpenImposto?(): void }) {
+export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: { onOpenLancamentos(): void; onOpenSettings(at?: SectionId): void; onOpenImposto?(): void }) {
   const { api, gastos, orcamento, bens, derived, reload } = useData()
   const { data, month, setMonth } = orcamento
   const [plano, setPlano] = useState(SEM_PLANO)
@@ -146,6 +146,9 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
   }, [categories, plano, data, month, txns, cat, gastos.subscriptions, gastos.purchases, gastos.data.ownerNames, gastos.data.companyNames, gastos.data.aliases, accounts, bens.list, today])
 
   const progress = monthProgress(month, today)
+  // banco que data todas as parcelas pela compra (XP): a do mês já está na fatura, mesmo sem lançamento com a data dele
+  const naFatura = (it: PlanItem) => !!purchaseOfKey(gastos.purchases, it.line?.sourceKey ?? null)?.members.some(x => x.n === it.line!.installmentCurrent && x.date <= today)
+  const aPagar = m.fixos.filter(i => !m.paid(i) && !naFatura(i))
   const gastou = m.real$.fix + m.real$.var, previsto = m.plan$.fix + m.plan$.var
   const planoTotal = m.plan$.fix + m.plan$.var + m.plan$.guard
   const past = progress >= 1
@@ -155,7 +158,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
   const { withBal, totalCents: saldo, faturaCents } = liveAccounts(gastos.data)
   const peloSaldo = restam !== null && withBal.length > 0
   const conta = peloSaldo
-    ? contaDoSaldo(saldo, faturaCents, sumItems(m.fixos.filter(i => !m.paid(i))), m.plan$, m.real$, progress)
+    ? contaDoSaldo(saldo, faturaCents, sumItems(aPagar), m.plan$, m.real$, progress)
     : contaDaSobra(m.plan$, m.real$, progress)
   const { sobra } = conta
   const jaFoi = (cents: Cents, real: Cents, verbo: string) => cents !== real && <> · {verbo} <Money cents={real} />{!past && ' até agora'}</>
@@ -200,14 +203,17 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
   const add = (bloco: PlanBloco, name: string) => void run('Não foi possível criar a linha', () =>
     api.orcamentoRepo.saveOverride({ key: `manual:${crypto.randomUUID()}`, fromMonth: month, onlyMonth: false, removed: false, amountCents: 0, name, categoryId: null, bloco }))
   const voltar = () => void run('Não foi possível voltar ao automático', () => api.orcamentoRepo.resetPlano(resetFrom(plano.overrides, month)))
-  const pausar = (it: PlanItem, on: boolean) => void run(on ? 'Não foi possível pausar' : 'Não foi possível retomar', () =>
-    api.orcamentoRepo.saveOverride(on ? overrideFor(it, month, false, { amountCents: 0 }) : { key: it.key, fromMonth: month, onlyMonth: false, removed: false, amountCents: null, name: null, categoryId: null, bloco: null }))
+  const pausar = (it: PlanItem, on: boolean) => void run(on ? 'Não foi possível pausar' : 'Não foi possível retomar', async () => {
+    await api.orcamentoRepo.saveOverride(on ? overrideFor(it, month, false, { amountCents: 0 }) : { key: it.key, fromMonth: month, onlyMonth: false, removed: false, amountCents: null, name: null, categoryId: null, bloco: null })
+    if (it.edited === 'mes') await api.orcamentoRepo.deleteOverride({ key: it.key, fromMonth: month, onlyMonth: true }) // o "só este mês" valeria por cima
+  })
 
   const label = (id: string) => { const c = m.cats.find(x => x.id === id)!; const p = c.parentId && m.cats.find(x => x.id === c.parentId); return p ? `${p.name} › ${c.name}` : c.name }
   // parcela e assinatura são custo fixo no plano, mas a compra pode ser de uma categoria variável (Compras, Lazer)
   const deCompra = (it: PlanItem) => it.line?.installmentTotal != null || it.key.startsWith('sub:')
   const options = (bloco: PlanBloco) => (it: PlanItem): Option[] => [
-    { value: '', label: 'Sem categoria' },
+    // a linha automática que já tem categoria só troca: o ajuste vazio volta para a dela
+    ...(it.categoryId && !it.key.startsWith('manual:') ? [] : [{ value: '', label: 'Sem categoria' }]),
     ...m.cats.filter(c => bloco === 'entrada' || m.kinds.get(c.id) === bloco || (deCompra(it) && m.kinds.get(c.id) === 'variavel') || c.id === it.categoryId)
       .map(c => ({ value: c.id, label: label(c.id) })).sort((a, b) => a.label.localeCompare(b.label)),
   ]
@@ -226,7 +232,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
     return {
       onRename: norms.length ? () => setRenaming({ norms, original: displayName(l!.name), alias: m.aliasOf(it) ?? '' }) : undefined,
       note: parcela ?? (l?.sourceKey?.startsWith('sub:') ? 'assinatura' : undefined),
-      status: t ? <StatusBadge tone="ok">Pago {brDay(t.date)}</StatusBadge> : <StatusBadge tone={past ? 'warn' : 'muted'}>{past ? 'Não apareceu' : 'A pagar'}</StatusBadge>,
+      status: t ? <StatusBadge tone="ok">Pago {brDay(t.date)}</StatusBadge> : naFatura(it) ? <StatusBadge tone="ok">Na fatura</StatusBadge> : <StatusBadge tone={past ? 'warn' : 'muted'}>{past ? 'Não apareceu' : 'A pagar'}</StatusBadge>,
     }
   }
   const varView = (it: PlanItem): ItemView => {
@@ -322,7 +328,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
 
       <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
         <KpiCard label="Entrou" about="entrada" icon={<ArrowDownLeft />} value={<Money cents={m.real$.ent} />} sub={<>de <Money cents={m.plan$.ent} /> previsto</>} />
-        <KpiCard label="Custos fixos" about="contas" icon={<Receipt />} value={<Money cents={m.real$.fix} />} sub={<>de <Money cents={m.plan$.fix} /> · {plural(m.fixos.filter(i => !m.paid(i)).length, 'a pagar', 'a pagar')}</>} />
+        <KpiCard label="Custos fixos" about="contas" icon={<Receipt />} value={<Money cents={m.real$.fix} />} sub={<>de <Money cents={m.plan$.fix} /> · {past ? plural(aPagar.length, 'não apareceu', 'não apareceram') : `${aPagar.length} a pagar`}</>} />
         <KpiCard label="Custos variáveis" about="gastos" icon={<ShoppingCart />} value={<Money cents={m.real$.var} />} progress={m.plan$.var ? (m.real$.var / m.plan$.var) * 100 : undefined}
           sub={m.plan$.var ? <>{Math.round((m.real$.var / m.plan$.var) * 100)}% de <Money cents={m.plan$.var} /></> : 'sem limite'} />
         <KpiCard label="Guardado" about="guardado" icon={<PiggyBank />} value={<Money cents={m.real$.guard} />} progress={m.plan$.guard ? (m.real$.guard / m.plan$.guard) * 100 : undefined}
@@ -343,7 +349,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
             <div className="flex flex-wrap items-center gap-3 border-t py-2 first:border-t-0">
               <StatusBadge tone="warn">Sem categoria</StatusBadge>
               <span className="min-w-0 flex-1 text-sm">{plural(m.semCat.length, 'compra', 'compras')} <span className="text-xs text-muted-foreground">· <Money cents={-m.semCat.reduce((s, t) => s + t.amountCents, 0)} /> fora das suas metas</span></span>
-              <Button size="sm" variant="outline" onClick={onOpenGastos}>Categorizar</Button>
+              <Button size="sm" variant="outline" onClick={() => { gastos.setMonth(month); gastos.setFilter({ ...NO_FILTER, categoryId: 'sem' }); onOpenLancamentos() }}>Categorizar</Button>
             </div>
           )}
         </Card>
@@ -380,7 +386,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
           <PlanoBloco {...blocoProps} title="Custos variáveis" tone="destructive" sign="−" groups={g(m.variaveis)} totalCents={m.plan$.var} view={varView} categoryOptions={options('variavel')}
             sub={<>limite de <Money cents={m.plan$.var} /> · gastou <Money cents={m.real$.var} /></>} onAdd={() => add('variavel', 'Novo limite')} addLabel="Adicionar gasto variável" />
           <PlanoBloco {...blocoProps} title="Guardado" tone="sav" sign="−" groups={g(m.guardado)} totalCents={m.plan$.guard} view={guardView} categoryOptions={options('guardado')}
-            sub={`${plural(m.guardado.length, 'objetivo', 'objetivos')} · guardou ${editCents(m.real$.guard)}`} onAdd={() => add('guardado', 'Novo objetivo')} addLabel="Nova categoria ou objetivo"
+            sub={<>{plural(m.guardado.length, 'objetivo', 'objetivos')} · guardou <Money cents={m.real$.guard} /></>} onAdd={() => add('guardado', 'Novo objetivo')} addLabel="Nova categoria ou objetivo"
             footer={<p className="mt-2 text-2xs text-muted-foreground">Transferência pra uma conta sua (corretora, caixinha) só entra aqui depois que você a categoriza numa categoria de guardado.</p>} />
           {!simples && plano !== SEM_PLANO && <Potes linhas={m.linhas} cats={m.cats} kinds={m.kinds} potes={plano.potes} rendaCents={m.plan$.ent} busy={busy}
             onSave={p => void run('Não foi possível salvar os potes', () => api.orcamentoRepo.savePotes(p))} />}

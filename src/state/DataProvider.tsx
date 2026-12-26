@@ -69,7 +69,7 @@ export interface AppData {
   gastos: Gastos
   orcamento: Orcamento
   bens: { list: Possession[]; reload(): Promise<void> }
-  binance: { syncing: boolean; error: string | null; earnSkipped: boolean; syncNow(): Promise<void>; reset(): void
+  binance: { syncing: boolean; error: string | null; noKey: boolean /* não conectada: não é erro */; earnSkipped: boolean; syncNow(): Promise<void>; reset(): void
     cost: { loading: boolean; note: string | null; progress: string | null }; fetchCost(): Promise<void> /* aportado pelo histórico: só quando o dono pede */ }
 }
 
@@ -122,7 +122,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
   const [gastosData, setGastosData] = useState<GastosData | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [lastSyncResult, setLastSyncResult] = useState<SyncResult | null>(null)
-  const [binance, setBinance] = useState<{ syncing: boolean; error: string | null; earnSkipped: boolean }>({ syncing: false, error: null, earnSkipped: false })
+  const [binance, setBinance] = useState<{ syncing: boolean; error: string | null; noKey: boolean; earnSkipped: boolean }>({ syncing: false, error: null, noKey: false, earnSkipped: false })
   const [costState, setCostState] = useState<{ loading: boolean; note: string | null; progress: string | null }>({ loading: false, note: null, progress: null })
   const [month, setMonth] = useState<Month>(monthOf(todayISO()))
   const [filter, setFilter] = useState<TxnFilter>(NO_FILTER)
@@ -168,13 +168,13 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
     setBinance(b => ({ ...b, syncing: true }))
     try {
       const send = await getBinanceSend(owner)
-      if (!send) { binanceFailed.current = true; return setBinance({ syncing: false, error: 'Sem chave da Binance: configure em Configurações › Contas conectadas.', earnSkipped: false }) }
+      if (!send) { binanceFailed.current = true; return setBinance({ syncing: false, error: null, noKey: true, earnSkipped: false }) }
       const r = await fetchBinanceBalances(send)
       await api.rendaFixaRepo.saveCryptoBalances(r.balances, new Date().toISOString())
       setDataset(await api.repo.loadAll())
       binanceFailed.current = false
-      setBinance({ syncing: false, error: null, earnSkipped: r.earnSkipped })
-    } catch (e) { binanceFailed.current = true; setBinance({ syncing: false, error: binanceErrorText(e), earnSkipped: false }) }
+      setBinance({ syncing: false, error: null, noKey: false, earnSkipped: r.earnSkipped })
+    } catch (e) { binanceFailed.current = true; setBinance({ syncing: false, error: binanceErrorText(e), noKey: false, earnSkipped: false }) }
   }, [api, owner, setDataset])
 
   // Histórico inteiro da Binance (centenas de chamadas): fonte que falha vira aviso e o resto é gravado.
@@ -215,8 +215,8 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
         if (cancelled) return
         dataRef.current = ds // o efeito que sincroniza o ref só roda depois deste render
         setData(ds); setGastosData(g); setOrcData(o); setBens(b)
-        // a Binance só é lida na abertura de quem já salvou saldos; com o app aberto, cotações (e a Binance, de quem usa) a cada 15 min
-        const tick = () => void (!binanceFailed.current && dataRef.current?.cryptoBalances.some(c => c.qty > 0) ? syncBinance().then(refreshQuotesNow) : refreshQuotesNow())
+        // a Binance só é lida na abertura de quem já salvou saldos (mesmo zerados: é assim que se sabe se ainda há chave); com o app aberto, cotações (e a Binance, de quem usa) a cada 15 min
+        const tick = () => void (!binanceFailed.current && dataRef.current?.cryptoBalances.length ? syncBinance().then(refreshQuotesNow) : refreshQuotesNow())
         tick()
         timer = setInterval(tick, REFRESH_MS)
       } catch (e) {
@@ -278,7 +278,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
       gastos: { data: gastosData, ...gastosDerived, syncing, lastSyncResult, syncNow, month, setMonth, filter, setFilter },
       orcamento: { data: orcData, autoRemoved, month: orcMonth ?? defaultMonth(orcData.months, todayISO()), setMonth: setOrcMonth, reload: reloadOrcamento },
       bens: { list: bens, reload: reloadBens },
-      binance: { ...binance, syncNow: syncBinance, reset: () => { setBinance({ syncing: false, error: null, earnSkipped: false }); setCostState({ loading: false, note: null, progress: null }) }, cost: costState, fetchCost: fetchCryptoCost },
+      binance: { ...binance, syncNow: syncBinance, reset: () => { setBinance({ syncing: false, error: null, noKey: true, earnSkipped: false }); setCostState({ loading: false, note: null, progress: null }) }, cost: costState, fetchCost: fetchCryptoCost },
     }
   }, [api, owner, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, syncing, lastSyncResult, syncNow, month, filter, orcData, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
 

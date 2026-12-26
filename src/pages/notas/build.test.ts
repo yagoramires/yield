@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NoteDraft } from '../../import/sinacorPdf'
-import { buildEvent, buildNote, draftToSave, formFromNote, noteNet, parseMoney, parsePosInt, emptyForm, pendencias, timeline } from './build'
+import { buildEvent, buildNote, draftToSave, formFromNote, isSemNota, noteNet, parseMoney, parsePosInt, emptyForm, pendencias, timeline } from './build'
 
 const base = () => ({ ...emptyForm(), number: '8812', broker: 'clear', tradeDate: '2026-10-14', settleDate: '2026-10-16', items: [{ side: 'C' as const, assetType: 'Ação' as const, ticker: ' itsa4 ', qty: '200', price: '10,80' }] })
 
@@ -49,6 +49,14 @@ describe('buildNote', () => {
   it('edição mantém origem e número de nota não manual', () => {
     const { note } = buildNote({ ...base(), number: '', label: 'IPO' }, 'sem_nota', { number: 'sem-nota-abcd1234', source: 'sem_nota', sourceKey: null })
     expect(note.number).toBe('sem-nota-abcd1234')
+  })
+  it('nota da B3 ou da Pluggy edita como nota comum: continua venda, com taxas, chave e rótulo', () => {
+    const n = { id: 'n', number: 'Pluggy 2026-10-14', broker: 'XP', tradeDate: '2026-10-14', settleDate: '2026-10-16', source: 'sem_nota' as const, sourceKey: 'pluggy:2026-10-14:XP', label: 'Pluggy (sem nota)' }
+    const t = { id: 't', noteId: 'n', broker: 'XP', tradeDate: '', settleDate: '', side: 'V' as const, assetType: 'Ação' as const, ticker: 'ITSA4', qty: 100, priceCents: 1000, feesCents: 30, irrfCents: 5 }
+    expect([isSemNota(n), isSemNota({ ...n, sourceKey: null })]).toEqual([false, true])
+    const { note, trades } = buildNote({ ...formFromNote(n, [{ ...t, seq: 1 }, { ...t, id: 'u', seq: 2, ticker: 'PETR4' }]), broker: 'Clear' }, 'manual', n)
+    expect(note).toEqual({ number: n.number, broker: 'CLEAR', tradeDate: n.tradeDate, settleDate: n.settleDate, source: 'sem_nota', sourceKey: n.sourceKey, label: n.label })
+    expect([trades.map(x => x.side), trades.reduce((s, x) => s + x.feesCents, 0), trades.reduce((s, x) => s + x.irrfCents, 0)]).toEqual([['V', 'V'], 60, 10])
   })
   it('formFromNote soma as taxas em Outros e IRRF em IRRF', () => {
     const f = formFromNote(

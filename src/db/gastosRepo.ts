@@ -156,7 +156,7 @@ export async function updateCategory(db: Db, id: string, f: { name: string; icon
 export async function deleteCategory(db: Db, id: string, moveTo: string | null): Promise<void> {
   if ((await db.select('SELECT 1 FROM categories WHERE id = ? AND builtin = 1', [id])).length) throw new Error('Categoria padrão não pode ser apagada')
   if (moveTo) {
-    for (const table of ['category_overrides', 'category_rules', 'budget_lines']) await db.execute(`UPDATE ${table} SET category_id = ? WHERE category_id = ?`, [moveTo, id])
+    for (const table of ['category_overrides', 'category_rules', 'budget_lines', 'budget_overrides']) await db.execute(`UPDATE ${table} SET category_id = ? WHERE category_id = ?`, [moveTo, id])
     // a meta vai junto, sem passar por cima de uma meta que o destino já tenha no mesmo mês
     await db.execute("UPDATE budget_goals g SET key = 'cat:' || ? WHERE key = 'cat:' || ? AND NOT EXISTS (SELECT 1 FROM budget_goals d WHERE d.month = g.month AND d.key = 'cat:' || ?)", [moveTo, id, moveTo])
   }

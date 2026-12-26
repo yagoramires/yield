@@ -274,3 +274,15 @@ test('Pluggy trouxe só parte do dia: a Negociação da B3 completa com a sobra,
   await importB3(db, parseB3(file))
   expect(await rows()).toEqual([['AAAA3', 100, 1000], ['AAAA3', 50, 1100]])
 })
+
+test('mesma ação no mesmo dia em duas corretoras: a nota de uma não esconde a compra da outra', async () => {
+  const db = await createTestDb()
+  const t = { seq: 1, side: 'C' as const, assetType: 'Ação' as const, ticker: 'ITSA4', qty: 100, priceCents: 1000, feesCents: 0, irrfCents: 0 }
+  await saveNote(db, { number: '1', broker: 'XP', tradeDate: '2024-01-05', settleDate: '2024-01-09', source: 'pdf', sourceKey: 'pdf:XP:1', label: null }, [t])
+  const b3 = (broker: string) => ({ date: '2024-01-05', broker, ticker: 'ITSA4', side: 'C' as const, qty: 100, priceCents: 1000 })
+  const p = { ...parseB3(makeNegociacao([neg('05/01/2024', 'Compra', 'ITSA4', 100, 10)])), trades: [b3('CLEAR'), b3('XP')] as never }
+  expect(await importB3(db, p)).toMatchObject({ trades: 1, tradesSkipped: 1 })
+  expect((await loadAll(db)).trades.map(x => x.broker).sort()).toEqual(['CLEAR', 'XP'])
+  await importB3(db, p)
+  expect((await loadAll(db)).trades).toHaveLength(2)
+})

@@ -78,7 +78,7 @@ export function buildNote(f: NoteForm, kind: 'manual' | 'sem_nota', keep?: { num
   const fees = Object.fromEntries(FEE_FIELDS.map(([k, name]) => [k, semNota ? 0 : parseMoney(f.fees[k], name, false)])) as unknown as NoteFees
   const source = semNota ? 'sem_nota' : (keep?.source ?? 'manual')
   const sourceKey = semNota ? null : source === 'manual' ? `manual:${broker}:${number}:${tradeDate}` : (keep?.sourceKey ?? null)
-  return { note: { number, broker, tradeDate, settleDate, source, sourceKey, label: semNota ? label : null }, trades: tradesFrom(items, fees) }
+  return { note: { number, broker, tradeDate, settleDate, source, sourceKey, label: label || null }, trades: tradesFrom(items, fees) }
 }
 
 export function draftToSave(draft: NoteDraft, resolved: { ticker: string; assetType: AssetType | '' }[]): Built {
@@ -96,6 +96,9 @@ export function draftToSave(draft: NoteDraft, resolved: { ticker: string; assetT
   return { note: { number, broker, tradeDate, settleDate: draft.settleDate ?? tradeDate, source: 'pdf', sourceKey: `pdf:${broker}:${number}`, label: null }, trades: tradesFrom(items, draft.fees) }
 }
 
+/** Operação lançada sem nota à mão. A da B3 e a da Pluggy têm a mesma origem, mas trazem `sourceKey`: editam como nota comum (venda, taxas, vários itens). */
+export const isSemNota = (n: Pick<Note, 'source' | 'sourceKey'>) => n.source === 'sem_nota' && !n.sourceKey
+
 // Reabre a nota no formulário. A divisão original das taxas não é guardada: o total vai em "Outros".
 export function formFromNote(n: Note, trades: Trade[]): NoteForm {
   const fees = emptyFees()
@@ -103,7 +106,7 @@ export function formFromNote(n: Note, trades: Trade[]): NoteForm {
   if (sum('feesCents')) fees.outrosCents = editCents(sum('feesCents'))
   if (sum('irrfCents')) fees.irrfCents = editCents(sum('irrfCents'))
   return {
-    number: n.source === 'sem_nota' ? '' : n.number, broker: n.broker, tradeDate: n.tradeDate, settleDate: n.settleDate, label: n.label ?? '',
+    number: isSemNota(n) ? '' : n.number, broker: n.broker, tradeDate: n.tradeDate, settleDate: n.settleDate, label: n.label ?? '',
     items: trades.map(t => ({ side: t.side, assetType: t.assetType, ticker: t.ticker, qty: String(t.qty), price: editCents(t.priceCents) })), fees,
   }
 }

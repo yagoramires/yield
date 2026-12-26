@@ -94,7 +94,7 @@ export function Configuracoes({ at }: { at?: SectionId }) {
     aparencia: { sub: 'tema do app', right: <Aparencia /> },
     abas: { sub: `${tabs.filter(t => modules.enabled(t.module)).length} de ${tabs.length} abas aparecem no menu`, action: 'Escolher', body: () => <Modulos /> },
     contas: {
-      sub: [banks.length ? banks.join(', ') : 'nenhum banco ainda', data.cryptoBalances.length ? 'Binance' : null].filter(Boolean).join(' · '),
+      sub: [banks.length ? banks.join(', ') : 'nenhum banco ainda', data.cryptoBalances.length && !binance.noKey ? 'Binance' : null].filter(Boolean).join(' · '),
       action: 'Gerenciar', body: () => <><OpenFinance /><Binance /><Contas /></>,
       badge: contasErro && <Badge variant="outline" className="border-destructive/40 text-destructive">erro</Badge>,
     },

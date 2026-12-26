@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, CircleAlert, Info } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Broker, Issuer } from '../../domain/records'
-import { BEM_CODES, bensDoAno, camposDoItem, camposDoRendimento, discriminacaoRf, emissorDoBem, LOCALIZACAO, lucroIsentoDoAno, pendencias, RF_CODES, rendaFixaDoAno, rendaVariavelDoAno, rendimentosDoAno, rendimentosRfDoAno, type Bem, type LinhaRendimento, type Rendimento } from '../../domain/declaracao'
+import { BEM_CODES, bensDoAno, camposDoBem, camposDoItem, camposDoRendimento, discriminacaoRf, emissorDoBem, LOCALIZACAO, lucroIsentoDoAno, pendencias, RF_CODES, rendaFixaDoAno, rendaVariavelDoAno, rendimentosDoAno, rendimentosRfDoAno, type Bem, type LinhaRendimento, type Rendimento } from '../../domain/declaracao'
 import { comConhecidos } from '../../domain/cnpjConhecidos'
 import { rfInstitution } from '../../domain/rendaFixa'
 import { irDiscriminacao, irSituacao, KIND } from '../../domain/bens'
@@ -98,16 +98,6 @@ export function DeclaracaoSimples({ embedded = false, onProgresso }: { embedded?
   })
   // CNPJ sugerido também pelo ticker antigo de uma mudança de ticker
   const sugestao = (t: string) => { const b = bens.find(x => x.ticker === t || x.oldTickers.includes(t)); return (b ? emissor(b) : emissorDoBem(t, cadastro)).issuer }
-  // renda fixa e Meus bens: mesmos campos do programa, sem CNPJ (o da instituição está no informe)
-  const camposBem = (grupo: string, codigo: string, texto: string, prev: number, cur: number, conferir = false) => {
-    const onde = (campo: string) => `Bens e Direitos › Novo › ${campo}`
-    return [
-      { campo: 'Grupo', valor: grupo, ondeColar: onde('Grupo') }, { campo: 'Código', valor: codigo, ondeColar: onde('Código') },
-      { campo: 'Discriminação', valor: texto, ondeColar: onde('Discriminação') },
-      { campo: `Situação em 31/12/${year - 1}`, valor: editCents(prev), ondeColar: onde(`Situação em 31/12/${year - 1}`) },
-      { campo: `Situação em 31/12/${year}`, valor: editCents(cur), ondeColar: onde(`Situação em 31/12/${year}`), ...(conferir && { conferir: true }) },
-    ]
-  }
   const passos: Passo[] = [
     ...rendTodos.filter(r => ['09', '99', '12'].includes(r.linha)).map(r => rendPasso(r, 'Rendimentos isentos')),
     ...(isento20 > 0 ? [{ id: 'r|20', ficha: 'Rendimentos isentos', titulo: 'Ações até R$ 20 mil/mês', sub: `${mesesIsentos} ${mesesIsentos === 1 ? 'mês' : 'meses'}`, codigo: '20',
@@ -116,9 +106,9 @@ export function DeclaracaoSimples({ embedded = false, onProgresso }: { embedded?
     ...rendTodos.filter(r => r.linha === '10' || r.linha === '06').map(r => rendPasso(r, 'Tributação exclusiva')),
     ...bens.map(b => ({ id: `b|${b.ticker}`, ficha: 'Bens e Direitos', titulo: b.ticker, sub: emissor(b).issuer?.name ?? 'CNPJ não cadastrado', codigo: `${BEM_CODES[b.assetType].grupo}·${BEM_CODES[b.assetType].codigo}`, campos: camposDoItem(b, year, emissor(b), brokers) })),
     ...rf.map(b => ({ id: `rf|${b.key}`, ficha: 'Bens e Direitos', titulo: b.name, sub: b.partial ? 'faltam compras antigas: confira o aplicado' : RF_CODES[b.tipo].classe, codigo: `${RF_CODES[b.tipo].grupo}·${RF_CODES[b.tipo].codigo}`,
-      campos: camposBem(RF_CODES[b.tipo].grupo, RF_CODES[b.tipo].codigo, discriminacaoRf(b, year, brokers), b.appliedPrevCents, b.appliedCents, b.partial) })),
+      campos: camposDoBem(year, { ...RF_CODES[b.tipo], texto: discriminacaoRf(b, year, brokers), prevCents: b.appliedPrevCents, cents: b.appliedCents, conferir: b.partial }) })),
     ...fisicos.map(({ p, cents, prevCents }) => ({ id: `p|${p.id}`, ficha: 'Bens e Direitos', titulo: p.name, sub: KIND[p.kind].label, codigo: `${KIND[p.kind].grupo}·${KIND[p.kind].codigo}`,
-      campos: camposBem(KIND[p.kind].grupo, KIND[p.kind].codigo, irDiscriminacao(p, year), prevCents, cents) })),
+      campos: camposDoBem(year, { ...KIND[p.kind], texto: irDiscriminacao(p, year), prevCents, cents }) })),
   ]
 
   const info = (

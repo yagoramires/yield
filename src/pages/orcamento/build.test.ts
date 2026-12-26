@@ -31,10 +31,11 @@ describe('contaDaSobra', () => {
   it('guardar mais do que entrou deixa a sobra negativa', () => {
     expect(contaDaSobra(plan, { ent: 0, fix: 0, var: 0, guard: 20000 }, 0.5).sobra).toBe(-13000)
   })
-  it('mês futuro usa o plano; mês passado usa o variável gasto, sem projetar', () => {
-    const real = { ent: 0, fix: 0, var: 500, guard: 0 }
+  it('mês futuro usa o plano; mês fechado, só o que aconteceu; fechado sem lançamento, o plano', () => {
+    const real = { ent: 9000, fix: 1800, var: 500, guard: 0 }
     expect(contaDaSobra(plan, real, 0).var).toBe(2000)
-    expect(contaDaSobra(plan, real, 1).var).toBe(500)
+    expect(contaDaSobra(plan, real, 1)).toEqual({ ...real, sobra: 6700 })
+    expect(contaDaSobra(plan, { ent: 0, fix: 0, var: 0, guard: 0 }, 1).sobra).toBe(4000)
   })
 })
 

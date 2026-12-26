@@ -131,9 +131,10 @@ export function goalsAt(goals: Goal[], month: Month): Map<string, Cents> {
 /**
  * Lançamentos do mês que já estão planejados em outro bloco, e qual linha cada um pagou: assinaturas aceitas, parcelas aceitas
  * (pela chave da sugestão) e, para as outras linhas de custo fixo e parcela, um lançamento de valor a até 5% da linha na mesma
- * categoria ou sem categoria (Pix para outra pessoa fica sem). Parcela que não está no plano conta como gasto.
+ * categoria ou sem categoria (Pix para outra pessoa fica sem). A conta das categorias em `fixed` que mudou de valor (luz, água)
+ * fica com o lançamento mais parecido da categoria dela, até 50% de diferença. Parcela que não está no plano conta como gasto.
  */
-function planned(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | null, month: Month, subs: Subscription[]): { paid: Map<string, Txn>; used: Set<string> } {
+function planned(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | null, month: Month, subs: Subscription[], fixed: Set<string>): { paid: Map<string, Txn>; used: Set<string> } {
   const ls = lines.filter(l => l.month === month && l.kind === 'saida')
   const key = (l: BudgetLine) => l.sourceKey!.replace(/@\d{4}-\d{2}$/, '')
   const byKey = new Map(ls.filter(l => /^(sub|parc):/.test(l.sourceKey ?? '')).map(l => [key(l), l]))
@@ -147,7 +148,10 @@ function planned(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | n
     // a cobrança que a detecção já ligou à assinatura (ou a da adicionada à mão) vale com o nome e o valor que vier
     const sub = byKey.get(`sub:${norm}`), line = byKey.get(known.get(t.id) ?? '') ?? (sub && Math.abs(-t.amountCents - sub.amountCents) <= sub.amountCents * 0.15 ? sub
       : total ? byKey.get(`parc:${norm}|${total}|${-t.amountCents}`) : undefined)
-    if (line) { used.add(t.id); if (!paid.has(line.id)) paid.set(line.id, t) }
+    if (!line) continue
+    const first = paid.get(line.id)
+    // outra compra igual no mesmo mês é gasto; outra parcela da mesma compra não (banco que data todas pela compra)
+    if (!first) { used.add(t.id); paid.set(line.id, t) } else if (total && t.installment !== first.installment) used.add(t.id)
   }
   for (const l of ls) {
     if (blocoOf(l) === 'variavel' || blocoOf(l) === 'meta' || /^(sub|parc):/.test(l.sourceKey ?? '')) continue
@@ -159,6 +163,10 @@ function planned(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | n
     })
     if (t) { used.add(t.id); paid.set(l.id, t) }
   }
+  const pairs = ls.filter(l => !paid.has(l.id) && blocoOf(l) === 'fixo' && !/^(sub|parc):/.test(l.sourceKey ?? '') && l.categoryId && fixed.has(l.categoryId))
+    .flatMap(l => ofMonth.filter(t => !used.has(t.id) && cat(t)?.id === l.categoryId).map(t => ({ l, t, diff: Math.abs(-t.amountCents - l.amountCents) })))
+    .filter(p => p.diff <= p.l.amountCents * 0.5).sort((a, b) => a.diff - b.diff)
+  for (const { l, t } of pairs) if (!used.has(t.id) && !paid.has(l.id)) { used.add(t.id); paid.set(l.id, t) }
   return { paid, used }
 }
 
@@ -171,7 +179,7 @@ export interface VarRow { categoryId: string | null /* null: sem categoria */; r
 export function custos(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | null, month: Month, goals: Map<string, Cents>, fixed: Set<string>, subs: Subscription[] = []): {
   variaveis: VarRow[]; fixas: VarRow[]; manual: BudgetLine[]; realCents: Cents /* variáveis + à mão */; fixasCents: Cents; goalCents: Cents | null; paid: Map<string, Txn>
 } {
-  const { paid, used } = planned(lines, txns, cat, month, subs)
+  const { paid, used } = planned(lines, txns, cat, month, subs, fixed)
   const own = txns.filter(t => !used.has(t.id))
   const by = monthTotals(own, [], cat, month).byCategory
   const spent = own.filter(t => t.date.slice(0, 7) === month && t.amountCents < 0).sort((a, b) => b.date.localeCompare(a.date))
@@ -184,9 +192,7 @@ export function custos(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Catego
   }
   const sorted = [...rows.values()].sort((a, b) => b.realCents - a.realCents || (b.goalCents ?? 0) - (a.goalCents ?? 0))
   const isFixed = (r: VarRow) => r.categoryId !== null && fixed.has(r.categoryId)
-  // conta fixa que mudou de valor (luz, aluguel em dois Pix) não casa com a linha: o que saiu na categoria abate o que a linha ainda espera
-  const waiting = (id: string) => lines.filter(l => l.month === month && l.kind === 'saida' && blocoOf(l) === 'fixo' && l.categoryId === id && !paid.has(l.id)).reduce((s, l) => s + l.amountCents, 0)
-  const fixas = sorted.filter(isFixed).map(r => ({ ...r, realCents: Math.max(0, r.realCents - waiting(r.categoryId!)) })).filter(r => r.realCents > 0 || r.goalCents !== null)
+  const fixas = sorted.filter(isFixed)
   const variaveis = sorted.filter(r => !isFixed(r))
   const manual = lines.filter(l => l.month === month && l.kind === 'saida' && blocoOf(l) === 'variavel')
   const sum = (rs: VarRow[]) => rs.reduce((s, r) => s + r.realCents, 0)

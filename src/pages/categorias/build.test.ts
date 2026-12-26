@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Category, CategoryRule } from '../../domain/records'
 import type { Subscription } from '../../domain/assinaturas'
-import { biggestChanges, deleteImpact, nextCharges, totalsOfSubscriptions, validateCategoryName } from './build'
+import { compareCategories, deleteImpact, nextCharges, totalsOfSubscriptions, treemap, validateCategoryName } from './build'
 
 const c = (id: string, name: string, countsAsSpending = true): Category => ({ id, name, countsAsSpending, builtin: false, icon: null, color: null })
 const cats = [c('mercado', 'Mercado'), c('pet', 'Pet'), c('fatura', 'Pagamento de fatura', false)]
@@ -41,18 +41,27 @@ describe('deleteImpact', () => {
   })
 })
 
-describe('biggestChanges', () => {
-  it('as que mais subiram e as que mais caíram em reais, ignorando variação pequena', () => {
-    const cur = new Map([['mercado', 82000], ['transporte', 28800], ['alimentacao', 51300], ['lazer', 0], ['saude', 15000]])
-    const prev = new Map([['mercado', 66000], ['transporte', 27400], ['alimentacao', 62500], ['lazer', 8000], ['saude', 14800], ['viagem', 0]])
-    expect(biggestChanges(cur, prev, 2)).toEqual([
-      { id: 'mercado', deltaCents: 16000, pct: 16000 / 66000 },
-      { id: 'transporte', deltaCents: 1400, pct: 1400 / 27400 },
-      { id: 'alimentacao', deltaCents: -11200, pct: -11200 / 62500 },
-      { id: 'lazer', deltaCents: -8000, pct: -1 },
-    ])
-  })
-  it('categoria nova no mês entra sem percentual', () => {
-    expect(biggestChanges(new Map([['pets', 5000]]), new Map(), 2)).toEqual([{ id: 'pets', deltaCents: 5000, pct: null }])
-  })
+it('compareCategories: por peso, com a que zerou, a nova sem percentual e a mudança pequena como igual', () => {
+  const cur = new Map([['mercado', 82000], ['saude', 15000], ['pets', 5000]])
+  const prev = new Map([['mercado', 66000], ['saude', 14800], ['lazer', 8000], ['viagem', 0]])
+  expect(compareCategories(cur, prev)).toEqual([
+    { id: 'mercado', cents: 82000, prevCents: 66000, deltaCents: 16000, pct: 16000 / 66000, same: false },
+    { id: 'saude', cents: 15000, prevCents: 14800, deltaCents: 200, pct: 200 / 14800, same: true },
+    { id: 'pets', cents: 5000, prevCents: 0, deltaCents: 5000, pct: null, same: false },
+    { id: 'lazer', cents: 0, prevCents: 8000, deltaCents: -8000, pct: -1, same: false },
+  ])
+})
+
+it('treemap: áreas proporcionais ao valor, dentro do retângulo e sem sobrepor', () => {
+  const v = [3750, 1234, 713, 594, 479, 371, 349, 279, 246], sum = v.reduce((a, b) => a + b)
+  const tiles = treemap(v, x => x, 0, 0, 640, 288)
+  expect(tiles.map(t => t.item)).toEqual(v)
+  for (const t of tiles) {
+    expect(t.w * t.h).toBeCloseTo((t.item / sum) * 640 * 288, 3)
+    expect(Math.min(t.x, t.y)).toBeGreaterThanOrEqual(0)
+    expect(t.x + t.w).toBeLessThanOrEqual(640.001)
+    expect(t.y + t.h).toBeLessThanOrEqual(288.001)
+  }
+  for (const a of tiles) for (const b of tiles) if (a !== b) expect(a.x + a.w <= b.x + 0.001 || b.x + b.w <= a.x + 0.001 || a.y + a.h <= b.y + 0.001 || b.y + b.h <= a.y + 0.001).toBe(true)
+  expect(treemap([], () => 1, 0, 0, 10, 10)).toEqual([])
 })

@@ -204,13 +204,25 @@ describe('custos', () => {
     expect(paid([{ merchantKey: 'c1|pet', chargeId: 'p' } as Subscription])).toEqual(['s'])
     expect(paid([])).toEqual([])
   })
-  it('conta fixa de valor diferente abate o fora do plano; fatura não se paga com Pix sem categoria; assinatura não leva outras compras', () => {
+  it('conta fixa que mudou de valor paga a linha dela, e o resto da categoria fica fora do plano; fatura não se paga com Pix sem categoria; assinatura não leva outras compras', () => {
     const lines = [line({ id: 'luz', amountCents: 20_000, categoryId: 'mercado', grupo: 'fixo' }), line({ id: 'fat', amountCents: 3000, categoryId: 'pagamento-de-fatura', grupo: 'fixo' }), line({ id: 's', amountCents: 3000, sourceKey: 'sub:c1|loja@2026-03' })]
-    const txns = [txn({ id: '1', description: 'mercado', amountCents: -26_000 }), txn({ id: '2', description: 'PIX', amountCents: -3000 }), txn({ id: '3', description: 'LOJA', amountCents: -3000 }), txn({ id: '4', description: 'LOJA', amountCents: -40_000 })]
+    const txns = [txn({ id: '0', description: 'mercado', amountCents: -4000 }), txn({ id: '1', description: 'mercado', amountCents: -26_000 }), txn({ id: '2', description: 'PIX', amountCents: -3000 }), txn({ id: '3', description: 'LOJA', amountCents: -3000 }), txn({ id: '4', description: 'LOJA', amountCents: -40_000 })]
     const r = custos(lines, txns, catOf, '2026-03', new Map(), new Set(['mercado']))
-    expect(r.fixas.map(x => [x.categoryId, x.realCents])).toEqual([['mercado', 6000]]) // 260 pagos − 200 que a linha esperava
-    expect(Object.fromEntries([...r.paid].map(([l, t]) => [l, t.id]))).toEqual({ s: '3' })
+    expect(r.fixas.map(x => [x.categoryId, x.realCents])).toEqual([['mercado', 4000]])
+    expect(Object.fromEntries([...r.paid].map(([l, t]) => [l, t.id]))).toEqual({ s: '3', luz: '1' })
     expect(r.realCents).toBe(43_000) // o Pix de 30 e a compra de 400 na loja da assinatura contam
+  })
+  it('luz e água na mesma categoria: cada conta fica com o valor mais parecido, mesmo fora da ordem da lista', () => {
+    const lines = [line({ id: 'luz', amountCents: 20_000, categoryId: 'mercado', grupo: 'fixo' }), line({ id: 'agua', amountCents: 10_000, categoryId: 'mercado', grupo: 'fixo' })]
+    const pays = (...cents: number[]) => Object.fromEntries([...custos(lines, cents.map((c, i) => txn({ id: `t${i}`, description: 'mercado', amountCents: -c })), catOf, '2026-03', new Map(), new Set(['mercado'])).paid].map(([l, t]) => [l, -t.amountCents]))
+    expect(pays(10_600)).toEqual({ agua: 10_600 })
+    expect(pays(14_000, 27_000)).toEqual({ luz: 27_000, agua: 14_000 })
+  })
+  it('segunda compra igual no mês é gasto; outra parcela da mesma compra não', () => {
+    const lines = [line({ id: 's', amountCents: 1000, sourceKey: 'sub:c1|loja@2026-03' }), line({ id: 'p', amountCents: 300, sourceKey: 'parc:c1|sofa|3|300@2026-03', installmentCurrent: 1, installmentTotal: 3 })]
+    const p = (id: string, installment: string) => txn({ id, description: 'SOFA', amountCents: -300, installment })
+    const r = custos(lines, [txn({ id: 'a', description: 'LOJA', amountCents: -1000 }), txn({ id: 'b', description: 'LOJA', amountCents: -1100 }), p('c', '1/3'), p('d', '2/3'), p('e', '1/3')], catOf, '2026-03', new Map(), new Set())
+    expect([r.realCents, [...r.paid.keys()].sort()]).toEqual([1400, ['p', 's']]) // o 2º da loja e a 2ª compra do sofá
   })
   it('categoria fixa sai dos variáveis e vai para os fixos (o que saiu fora do plano)', () => {
     const txns = [txn({ id: 'a', description: 'mercado', amountCents: -700 }), txn({ id: 'b', description: 'PIX', amountCents: -30 })]

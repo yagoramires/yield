@@ -76,10 +76,12 @@ export function BinanceInfo({ onOpenSettings }: { onOpenSettings(at?: SectionId)
         {binance.error && <Badge variant="outline" className="border-destructive/40 text-destructive" title={binance.error}>erro na Binance</Badge>}
       </div>
       {binance.error && <p className="text-xs text-muted-foreground">{binance.error} <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onOpenSettings('contas')}>Configurações</Button></p>}
+      {binance.noKey ? <p className="text-xs text-muted-foreground">Não conectada: este é o último saldo lido. <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onOpenSettings('contas')}>Conectar ou remover</Button></p> : (
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" disabled={binance.syncing} onClick={() => void binance.syncNow().then(refreshQuotesNow)}><RefreshCw className={cn(binance.syncing && 'animate-spin')} />{binance.syncing ? 'Lendo…' : 'Atualizar saldo'}</Button>
         <Button variant="outline" size="sm" disabled={binance.cost.loading} onClick={() => void binance.fetchCost()}>{binance.cost.loading ? 'Lendo histórico…' : 'Buscar aportado na Binance'}</Button>
       </div>
+      )}
       {binance.cost.loading && <p className="text-xs text-muted-foreground" role="status">Lendo o histórico da Binance (leva alguns minutos): {binance.cost.progress ?? 'começando…'}</p>}
       {binance.cost.note && <p className="text-xs text-muted-foreground">{binance.cost.note}</p>}
       {computed && <p className="text-xs text-muted-foreground">Aportado (Binance): custo médio do histórico; o pago em dólar digital (USDT e afins) usa o dólar do fechamento do mês.</p>}

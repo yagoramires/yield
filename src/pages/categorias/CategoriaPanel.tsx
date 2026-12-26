@@ -26,7 +26,7 @@ const KIND_HELP: Record<PlanKind, string> = {
   guardado: 'Guardado: sai dos gastos do mês e entra no Guardado do plano.',
   fora: 'Fora do plano: aparece nos lançamentos, mas não entra no plano nem nos gastos.',
 }
-type Confirm = { title: string; text: ReactNode; label: string; run(): Promise<unknown> }
+type Confirm = { title: string; text: ReactNode; label: string; run(moveTo: string | null): Promise<unknown> }
 
 /** Painel da categoria escolhida na árvore: nome e cor, como entra no plano, subcategorias com regras e excluir. */
 export function CategoriaPanel({ category, counts, onDeleted }: { category: PlanCategory; counts: Map<string, number>; onDeleted(): void }) {
@@ -168,7 +168,7 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
       {category.builtin ? <p className="text-xs text-muted-foreground">Categoria padrão: não pode ser excluída.</p> : (
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" className="px-1 text-destructive hover:text-destructive" disabled={busy} onClick={() => setConfirm({
-            title: `Excluir ${category.name}?`, label: 'Excluir', run: () => api.gastosRepo.deleteCategory(category.id, moveTo || null),
+            title: `Excluir ${category.name}?`, label: 'Excluir', run: to => api.gastosRepo.deleteCategory(category.id, to),
             text: impact.overrides + impact.rules === 0 ? 'Ela não tem compras escolhidas à mão nem regras.' : 'As compras escolhidas à mão e as regras vão para a categoria escolhida abaixo.',
           })}>Excluir categoria</Button>
           <span className="text-xs text-muted-foreground">{subs.length ? 'as subcategorias viram categorias' : `${plural(counts.get(category.id) ?? 0, 'compra volta', 'compras voltam')} pra outra categoria`}</span>
@@ -186,7 +186,7 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => { const c = confirm; setConfirm(null); if (c) void run('Não foi possível excluir', c.run).then(ok => { if (ok && c.title === `Excluir ${category.name}?`) onDeleted() }) }}>{confirm?.label}</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={() => { const c = confirm; setConfirm(null); if (c) void run('Não foi possível excluir', () => c.run(moveTo || null)).then(ok => { if (ok && c.title === `Excluir ${category.name}?`) onDeleted() }) }}>{confirm?.label}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

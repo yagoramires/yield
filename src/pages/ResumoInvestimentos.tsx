@@ -24,6 +24,7 @@ import { classVar } from './carteira/build'
 import { pct, sign, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
 import { spentByMonth } from './lancamentos/build'
+import { useCats } from './lancamentos/cats'
 import { classLabel, comprasExterior, dividendsByMonth, investidoEResultado, moneyBuckets, passiveCoverage, primeiroMes, recebidoByMonth, serieAportes, topPositions, valorPorMes } from './resumoInvestimentos/build'
 import { Evolucao } from './resumoInvestimentos/Evolucao'
 import { PrimeiroMilhao } from './resumoInvestimentos/PrimeiroMilhao'
@@ -54,6 +55,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   const { data, derived, refreshing, refreshQuotesNow, gastos, orcamento } = useData()
   const { portfolio: p, darfs } = derived
   const { brl } = useHideValues()
+  const { spendCat } = useCats()
   const simples = useViewMode() === 'simples'
   const today = todayISO()
   const thisMonth = monthOf(today)
@@ -117,7 +119,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   const juros = rfJurosByMonth(data.rfMoves, thisMonth, 12)
   const juros12m = juros.reduce((s, m) => s + m.cents, 0)
   const provNow = divsNow.Rendimento + divsNow.Dividendo + divsNow.JCP + juros[juros.length - 1].cents
-  const coverage = hasBank ? passiveCoverage(p.dividends12mCents + juros12m, spentByMonth(gastos.data.txns, gastos.categorize, addMonths(thisMonth, -1), 12).map(m => m.cents)) : null
+  const coverage = hasBank ? passiveCoverage(p.dividends12mCents + juros12m, spentByMonth(gastos.data.txns, spendCat, addMonths(thisMonth, -1), 12).map(m => m.cents)) : null
   const due = darfs.rows.filter(r => r.status === 'a_vencer' || r.status === 'em_aberto' || r.status === 'pago_a_menor')
   const incomplete = darfs.rows.filter(r => r.incomplete)
   const names = (gs: { name: string; netCents: number }[]) => gs.slice(0, 2).map(g => `${g.name} ${brl(g.netCents)}`).join(' · ')

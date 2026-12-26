@@ -76,7 +76,7 @@ export function Categorias(_: { onOpenLancamentos(): void }) {
   return (
     <div className="flex flex-col lg:h-full">
       <PageHeader title="Categorias" subtitle={simples ? plural(spending.length, 'categoria de gasto', 'categorias de gasto') : `${plural(spending.length, 'categoria de gasto', 'categorias de gasto')} · ${plural(subCount, 'subcategoria', 'subcategorias')} · ${plural(data.rules.length, 'regra', 'regras')}`}
-        actions={<Button onClick={() => { setCreating(''); setError(null) }}><Plus aria-hidden /><span className="max-sm:sr-only">Nova categoria</span></Button>} />
+        actions={<Button size="sm" onClick={() => { setCreating(''); setError(null) }}><Plus aria-hidden /><span className="max-sm:sr-only">Nova categoria</span></Button>} />
       {/* lista longa ao lado do painel: a altura é a da tela e cada lado rola sozinho */}
       <div className="grid items-stretch gap-4 lg:min-h-96 lg:flex-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-1">
         <Card className="h-full min-w-0 gap-1 p-3">

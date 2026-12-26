@@ -38,16 +38,17 @@ export function SyncStatus({ mini = false }: { mini?: boolean }) {
   const [open, setOpen] = useState(false)
   const g = gastos.data
   const hasPluggy = g.pluggyItems.length > 0
-  const hasBinance = data.cryptoBalances.length > 0 || !!binance.error
+  // sem chave só aparece enquanto ainda há saldo guardado
+  const hasBinance = !!binance.error || (binance.noKey ? data.cryptoBalances.some(c => c.qty > 0) : data.cryptoBalances.length > 0)
   const busy = gastos.syncing || binance.syncing || refreshing
   const pluggyErr = gastos.lastSyncResult?.errors[0]
   const pluggyAt = latest(g.accounts.filter(a => a.source === 'pluggy').map(a => a.lastSyncAt))
-  const binanceAt = latest(data.cryptoBalances.map(c => c.fetchedAt))
+  const binanceAt = binance.noKey ? null : latest(data.cryptoBalances.map(c => c.fetchedAt))
   // a última cotação gravada vale também logo depois de abrir o app, antes da primeira atualização
   const quotesAt = lastRefresh?.at ?? latest(data.quotes.filter(q => q.source !== 'manual').map(q => q.fetchedAt))
   const rows: { label: string; text: string; at: string | null; error?: string }[] = [
     ...(hasPluggy ? [{ label: 'Open Finance', at: pluggyAt, text: gastos.syncing ? 'sincronizando…' : ago(pluggyAt), error: pluggyErr && `${pluggyErr.label}: ${pluggyErr.message}` }] : []),
-    ...(hasBinance ? [{ label: 'Binance', at: binanceAt, text: binance.syncing ? 'lendo…' : ago(binanceAt), error: binance.error ?? undefined }] : []),
+    ...(hasBinance ? [{ label: 'Binance', at: binanceAt, text: binance.syncing ? 'lendo…' : binance.noKey ? 'não conectada' : ago(binanceAt), error: binance.error ?? undefined }] : []),
     { label: 'Cotações', at: quotesAt, text: refreshing ? 'atualizando…' : ago(quotesAt) },
   ]
   const syncAll = () => {
@@ -55,7 +56,7 @@ export function SyncStatus({ mini = false }: { mini?: boolean }) {
     void (hasBinance ? binance.syncNow().then(refreshQuotesNow) : refreshQuotesNow())
   }
   const err = rows.find(r => r.error)
-  const dot = (bad: boolean) => <span className={cn('size-1.5 shrink-0 rounded-full', bad ? 'bg-destructive' : 'bg-primary')} aria-hidden />
+  const dot = (bad: boolean, off = false) => <span className={cn('size-1.5 shrink-0 rounded-full', bad ? 'bg-destructive' : off ? 'bg-muted-foreground/40' : 'bg-primary')} aria-hidden />
   const spin = busy ? 'animate-spin' : undefined
   // menu recolhido: só o botão, com o resumo no título e uma bolinha vermelha se alguma fonte falhou
   if (mini) return (
@@ -79,7 +80,7 @@ export function SyncStatus({ mini = false }: { mini?: boolean }) {
           onEscapeKeyDown={e => e.stopPropagation()}>
           {rows.map(r => (
             <div key={r.label} className="flex items-center gap-1.5 text-xs text-muted-foreground" title={r.error}>
-              {dot(!!r.error)}{r.label}<span className="ml-auto text-muted-foreground/70">{r.error ? 'erro' : r.text}</span>
+              {dot(!!r.error, !r.at)}{r.label}<span className="ml-auto text-muted-foreground/70">{r.error ? 'erro' : r.text}</span>
             </div>
           ))}
           {err && <div className="text-2xs leading-snug break-words text-destructive">{err.error}</div>}

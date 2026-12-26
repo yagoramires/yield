@@ -84,7 +84,8 @@ export function buildPlan(auto: PlanItem[], os: PlanOverride[], month: Month): P
   }
   const known = new Set(auto.map(i => i.key))
   for (const o of eff.values()) {
-    if (known.has(o.key) || o.removed || o.amountCents === null || !o.bloco) continue
+    // só as criadas pela pessoa: ajuste de linha automática que acabou (última parcela, assinatura cancelada) acaba com ela
+    if (!o.key.startsWith('manual:') || known.has(o.key) || o.removed || o.amountCents === null || !o.bloco) continue
     out.push({ key: o.key, bloco: o.bloco, name: o.name ?? '', categoryId: o.categoryId, amountCents: o.amountCents, line: null, ...tag(o) })
   }
   return out

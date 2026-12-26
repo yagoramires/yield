@@ -33,6 +33,10 @@ describe('buildPlan', () => {
     const p = buildPlan(auto(), [], '2026-12')
     expect(p.map(i => [i.key, i.bloco, i.amountCents])).toEqual([['linha:saida:aluguel', 'fixo', 300000], ['var:mercado', 'variavel', 130000], ['guard:reserva', 'guardado', 50000]])
   })
+  it('ajuste de linha automática que acabou não a traz de volta; a linha criada pela pessoa segue', () => {
+    const os = [ov({ key: 'parc:c|sofa|10|100', bloco: 'fixo', name: 'Sofá' }), ov({ key: 'manual:1', bloco: 'fixo', name: 'Diarista' })]
+    expect(buildPlan([], os, '2027-03').map(i => i.name)).toEqual(['Diarista'])
+  })
   it('ajuste vale do mês dele em diante e não muda os anteriores', () => {
     const os = [ov({ amountCents: 90000 })]
     expect(buildPlan(auto(), os, '2026-11').find(i => i.key === 'var:mercado')!.amountCents).toBe(130000)
