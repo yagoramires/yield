@@ -6,6 +6,7 @@ export const SECTIONS = [
   { id: 'conta', group: 'Você', label: 'Conta', words: 'sair logout e-mail entrar sessão' },
   { id: 'acompanhamento', group: 'Você', label: 'Acompanhamento', words: 'gestor convite convidar acompanhado aceitar desvincular vínculo' },
   { id: 'meusdados', group: 'Você', label: 'Meus dados', words: 'baixar exportar json cópia apagar excluir conta lgpd' },
+  { id: 'bloqueio', group: 'Você', label: 'Bloqueio do app', words: 'pin senha face id touch id digital biometria celular desbloquear' },
   { id: 'aparencia', group: 'Você', label: 'Aparência', words: 'tema claro escuro cores' },
   { id: 'abas', group: 'Você', label: 'Abas do menu', words: 'módulos telas sidebar gastos orçamento investimentos bens ligar desligar' },
   { id: 'contas', group: 'Dados', label: 'Contas conectadas', words: 'open finance pluggy meu pluggy bancos binance cripto contas cartões transferências seu nome empresa cnpj sincronizar' },

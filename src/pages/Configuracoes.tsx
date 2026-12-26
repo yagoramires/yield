@@ -1,4 +1,4 @@
-import { Database, LayoutList, Link2, LogOut, Moon, RefreshCw, Search, ShieldCheck, TrendingUp, Upload, User, Users, Wallet, type LucideIcon } from 'lucide-react'
+import { Database, LayoutList, Link2, Lock, LogOut, Moon, RefreshCw, Search, ShieldCheck, TrendingUp, Upload, User, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useData } from '../state/DataProvider'
 import { refreshLine } from './configuracoes/build'
@@ -12,6 +12,7 @@ import { Contas, OpenFinance } from './configuracoes/OpenFinance'
 import { Binance } from './configuracoes/Binance'
 import { Modulos } from './configuracoes/Modulos'
 import { Aparencia } from './configuracoes/Aparencia'
+import { BloqueioConfig } from './configuracoes/BloqueioConfig'
 import { Perfil } from './configuracoes/Perfil'
 import { useB3Import } from './configuracoes/useB3Import'
 import { filterSections, savedSection, saveSection, SECTIONS, type SectionId } from './configuracoes/secoes'
@@ -64,7 +65,7 @@ const Privacidade = () => (
 )
 
 const ICON: Record<SectionId, LucideIcon> = {
-  perfil: User, conta: LogOut, acompanhamento: Users, meusdados: Database, aparencia: Moon, abas: LayoutList, contas: Link2, importar: Upload, renda: Wallet,
+  perfil: User, conta: LogOut, acompanhamento: Users, meusdados: Database, bloqueio: Lock, aparencia: Moon, abas: LayoutList, contas: Link2, importar: Upload, renda: Wallet,
   cotacoes: TrendingUp, atualizacoes: RefreshCw, privacidade: ShieldCheck,
 }
 const GROUPS = [...new Set(SECTIONS.map(s => s.group))]
@@ -91,6 +92,7 @@ export function Configuracoes({ at }: { at?: SectionId }) {
     conta: { sub: session ? `conectado como ${session.name}` : 'sua conta no yield', right: <Button size="sm" variant="outline" onClick={() => void supabase.auth.signOut()}>Sair</Button> },
     acompanhamento: { sub: 'gestor que acompanha você, ou quem você acompanha', action: 'Abrir', body: () => <Acompanhamento /> },
     meusdados: { sub: 'baixar uma cópia de tudo ou apagar a conta', action: 'Abrir', body: () => <MeusDados /> },
+    bloqueio: { sub: 'PIN, Face ID ou digital para abrir o yield neste aparelho', action: 'Abrir', body: () => session && <BloqueioConfig userId={session.userId} /> },
     aparencia: { sub: 'tema do app', right: <Aparencia /> },
     abas: { sub: `${tabs.filter(t => modules.enabled(t.module)).length} de ${tabs.length} abas aparecem no menu`, action: 'Escolher', body: () => <Modulos /> },
     contas: {
@@ -105,7 +107,7 @@ export function Configuracoes({ at }: { at?: SectionId }) {
     privacidade: { sub: 'onde ficam os seus dados', action: 'Ver', body: () => <Privacidade /> },
   }
 
-  const shown = filterSections(query).filter(s => isDesktop || s.id !== 'atualizacoes') // na web o deploy já atualiza
+  const shown = filterSections(query).filter(s => s.id !== (isDesktop ? 'bloqueio' : 'atualizacoes')) // na web o deploy já atualiza; o bloqueio é do celular e do navegador
     // no simples os ajustes técnicos só aparecem pela busca, para nada ficar inalcançável
     .filter(s => !simples || query.trim() !== '' || !['cotacoes', 'atualizacoes', 'privacidade', 'abas'].includes(s.id))
 

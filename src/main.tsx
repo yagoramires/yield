@@ -6,6 +6,7 @@ import { Login } from "./cloud/Login";
 import { useSession } from "./cloud/session";
 import { configMissing } from "./cloud/supabase";
 import { UpdateBanner } from "./ui/Atualizacao";
+import { Bloqueio } from "./ui/Bloqueio";
 import { bindOnboarding } from "./onboarding/state";
 import { ActingOwnerProvider } from "./cloud/actingOwner";
 import "./ui/theme"; // aplica o tema antes da primeira tela
@@ -28,7 +29,7 @@ function Root() {
   const session = useSession();
   if (session === undefined) return null; // lendo a sessão guardada: nem Login nem app, sem piscar a tela de entrar
   if (session) bindOnboarding(session.userId, session.onboarded); // antes do App montar: o wizard depende de quem entrou
-  return session ? <ActingOwnerProvider key={session.userId} self={session.userId} selfName={session.name}><DataProvider><App /></DataProvider></ActingOwnerProvider> : <Login />;
+  return session ? <Bloqueio key={session.userId} userId={session.userId}><ActingOwnerProvider self={session.userId} selfName={session.name}><DataProvider><App /></DataProvider></ActingOwnerProvider></Bloqueio> : <Login />;
 }
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
