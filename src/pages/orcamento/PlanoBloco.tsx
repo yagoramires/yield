@@ -1,6 +1,6 @@
 import { Label } from '@/components/ui/label'
 import { useState, type ReactNode } from 'react'
-import { ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Money } from '@/components/Money'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ export interface ItemView {
   progress?: { real: Cents; plan: Cents }
   body?: ReactNode /* aberta: as compras */
   editExtra?: ReactNode /* no modo editar, embaixo da linha */
+  onRename?(): void /* linha que aceita apelido: o lápis ao lado do nome */
 }
 export interface Patch { name?: string; categoryId?: string | null; amountCents?: Cents }
 
@@ -40,7 +41,7 @@ const Chevron = () => <ChevronRight className="size-4 shrink-0 text-muted-foregr
  * Um bloco do plano do mês (Entradas, Custos fixos, Custos variáveis, Guardado): abre e fecha, categoria › subcategoria com as somas,
  * e no modo editar cada linha vira nome, categoria, valor, "só este mês" e lixeira.
  */
-export function PlanoBloco({ title, sub, tone, sign, groups, totalCents, view, editing, monthLabel, categoryOptions, busy, onChange, onRemove, onMove, onAdd, addLabel, extra, footer, defaultOpen }: {
+export function PlanoBloco({ title, sub, tone, sign, groups, totalCents, view, editing, monthLabel, categoryOptions, busy, onChange, onRemove, onMove, onAdd, addLabel, groupAction, extra, footer, defaultOpen }: {
   title: string; sub: ReactNode; tone: Tone; sign: '+' | '−'
   groups: PlanGroup[]; totalCents: Cents
   view(it: PlanItem): ItemView
@@ -49,6 +50,7 @@ export function PlanoBloco({ title, sub, tone, sign, groups, totalCents, view, e
   onRemove(it: PlanItem, onlyMonth: boolean): void
   onMove(it: PlanItem, onlyMonth: boolean): void /* troca o ajuste deste mês entre "só este mês" e "dali em diante" */
   onAdd(): void; addLabel: string
+  groupAction?(g: PlanGroup): ReactNode /* botão no cabeçalho de um grupo */
   extra?: ReactNode; footer?: ReactNode; defaultOpen?: boolean
 }) {
   const money = (c: Cents, cls?: string) => <Money cents={c} sign={sign} tone={tone} className={cls} />
@@ -77,6 +79,7 @@ export function PlanoBloco({ title, sub, tone, sign, groups, totalCents, view, e
             <div key={g.id} className="border-b py-2 last:border-b-0">
               <div className="flex items-center gap-2 py-1">
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{g.name}</span>
+                {groupAction?.(g)}
                 <span className="text-xs text-muted-foreground">{g.subs.reduce((n, s) => n + s.items.length, 0)}</span>
                 {money(g.totalCents, 'text-sm font-medium')}
               </div>
@@ -105,7 +108,9 @@ function ItemRow({ it, v, money, tone }: { it: PlanItem; v: ItemView; money(c: C
     <div className="flex min-w-0 items-center gap-2 py-1.5">
       {v.body ? <Chevron /> : null}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-foreground">{it.name}{it.edited && <span className="ml-1.5 text-2xs text-muted-foreground">{it.edited === 'mes' ? 'ajustado só neste mês' : 'ajustado'}</span>}</span>
+        <span className="flex min-w-0 items-center text-sm text-foreground"><span className="truncate">{it.name}</span>
+          {v.onRename && <Button variant="ghost" size="icon-xs" className="-my-1 ml-0.5 shrink-0 text-muted-foreground" aria-label={`Dar um apelido a ${it.name}`} onClick={v.onRename}><Pencil /></Button>}
+          {it.edited && <span className="ml-1.5 shrink-0 text-2xs text-muted-foreground">{it.edited === 'mes' ? 'ajustado só neste mês' : 'ajustado'}</span>}</span>
         {v.note && <span className="block truncate text-2xs text-muted-foreground">{v.note}</span>}
         {v.progress && <span className="mt-1 block max-w-64"><Bar real={v.progress.real} plan={v.progress.plan} tone={tone} /></span>}
       </span>

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { BudgetLine, Category, Txn } from './records'
-import { installmentIn, prepaidTxnIds, purchaseOfKey, purchases, staleInstallmentLines, withPurchaseCategory } from './parcelas'
+import { installmentIn, normsOfKey, prepaidTxnIds, purchaseOfKey, purchases, remaining, staleInstallmentLines, withPurchaseCategory } from './parcelas'
 
 let seq = 0
 const t = (date: string, installment: string, amountCents: number, description: string, accountId = 'xp'): Txn =>
@@ -84,4 +84,34 @@ test('a parcela do plano segue a categoria atual da compra; linha à mão e comp
   const compras = { id: 'compras' } as Category
   expect(withPurchaseCategory(linhas, ps, txns, x => (x.id === txns[1].id ? compras : null)).map(l => l.categoryId)).toEqual(['compras', 'lazer'])
   expect(withPurchaseCategory(linhas, ps, txns, () => null).map(l => l.categoryId)).toEqual(['lazer', 'lazer'])
+})
+
+test('quitada pela pessoa: fecha sem esperar o banco, tira a linha do plano, e a compra igual feita depois segue em aberto', () => {
+  const txns = [t('2026-09-10', '1/6', 5000, 'LOJA X', 'nu'), t('2026-10-10', '2/6', 5000, 'LOJA X', 'nu')]
+  const [aberta] = purchases(txns, TODAY)
+  expect(remaining(aberta, TODAY)).toEqual({ count: 4, cents: 20000 })
+  const paid = Object.fromEntries([...aberta.keys].map(k => [k, TODAY]))
+  const [p] = purchases(txns, TODAY, paid)
+  expect(p).toMatchObject({ open: false, paidOff: TODAY })
+  const line = { id: 'l', month: '2026-11', kind: 'saida', installmentCurrent: 3, installmentTotal: 6, sourceKey: `${[...p.keys][0]}@2026-11` } as BudgetLine
+  expect(staleInstallmentLines([line], [aberta], '2026-11')).toEqual([])
+  expect(staleInstallmentLines([line], [p], '2026-11')).toEqual([line])
+  const nova = purchases([t('2026-11-20', '1/6', 5000, 'LOJA X', 'nu')], '2026-11-21', paid)
+  expect(nova[0]).toMatchObject({ open: true })
+  expect(nova[0].paidOff).toBeUndefined()
+})
+
+test('quitada: a última parcela do banco que data tudo pela compra também sai', () => {
+  const txns = [1, 2, 3].map(n => t(n === 1 ? '2026-08-16' : '2026-08-17', `${n}/4`, 9000, 'LOJA AZUL'))
+  const key = 'parc:xp|loja azul|4|9000'
+  const line = { id: 'l', month: '2026-11', kind: 'saida', installmentCurrent: 4, installmentTotal: 4, sourceKey: `${key}@2026-11` } as BudgetLine
+  expect(staleInstallmentLines([line], purchases(txns, TODAY, { [key]: TODAY }), '2026-11')).toEqual([line])
+})
+
+test('normsOfKey: as descrições de todas as variações da compra, a da assinatura, e nada para linha à mão', () => {
+  const ps = purchases([t('2026-09-10', '1/6', 5000, 'MP*LOJA AZUL', 'mp'), t('2026-10-10', '2/6', 5000, 'MP*LOJA', 'mp')], TODAY)
+  expect(normsOfKey(ps, 'parc:mp|loja|6|5000@2026-11').sort()).toEqual(['loja', 'loja azul'])
+  expect(normsOfKey([], 'sub:c1|netflix com@2026-11')).toEqual(['netflix com'])
+  expect(normsOfKey(ps, 'bem:1@2026-11')).toEqual([])
+  expect(normsOfKey(ps, null)).toEqual([])
 })

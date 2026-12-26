@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Category, Txn } from './records'
-import { detectSubscriptions } from './assinaturas'
+import type { BudgetLine, Category, Txn } from './records'
+import { detectSubscriptions, withSubscriptionPrice } from './assinaturas'
 
 const txn = (o: Partial<Txn>): Txn => ({ id: 't', accountId: 'c1', date: '2026-07-05', description: 'NETFLIX', amountCents: -3990, pending: false, installment: null, operationType: null, fingerprint: 'fp', sourceKey: 's', ...o })
 const semCat = () => null
@@ -10,6 +10,25 @@ describe('detectSubscriptions', () => {
   it('três cobranças mensais viram assinatura com próxima data', () => {
     const [s] = detectSubscriptions(netflix, semCat, [], '2026-09-20')
     expect(s).toMatchObject({ merchantKey: 'c1|netflix', name: 'NETFLIX', period: 'mensal', amountCents: 3990, monthlyCents: 3990, yearlyCents: 47880, lastDate: '2026-09-05', nextDate: '2026-10-05', active: true, charges: 3 })
+  })
+  it('valor informado pela pessoa: vale até a cobrança nova, e um aumento grande não derruba a assinatura', () => {
+    const prices = { 'c1|netflix': { cents: 5990, day: '2026-09-20' } }
+    const [s] = detectSubscriptions(netflix, semCat, [], '2026-09-21', {}, prices)
+    expect(s).toMatchObject({ amountCents: 5990, yearlyCents: 71880, lastCents: 3990, informed: true, previousAmountCents: 3990 })
+    const [pend] = detectSubscriptions([...netflix, txn({ date: '2026-10-05', amountCents: -5990, pending: true })], semCat, [], '2026-10-06', {}, prices)
+    expect(pend).toMatchObject({ amountCents: 5990, lastCents: 5990, lastDate: '2026-10-05' })
+    const cobrou = [...netflix, txn({ date: '2026-10-05', amountCents: -5990 })]
+    expect(detectSubscriptions(cobrou, semCat, [], '2026-10-06')).toEqual([])
+    expect(detectSubscriptions(cobrou, semCat, [], '2026-10-06', {}, prices)[0]).toMatchObject({ amountCents: 5990, informed: false, previousAmountCents: 3990 })
+  })
+  it('linha do plano: o mês cobrado leva a cobrança, os seguintes o valor novo, os de antes ficam', () => {
+    const [s] = detectSubscriptions(netflix, semCat, [], '2026-09-21', {}, { 'c1|netflix': { cents: 5990, day: '2026-09-20' } })
+    const l = (month: string, sourceKey = `sub:c1|netflix@${month}`) => ({ id: month, month, amountCents: 1000, sourceKey }) as BudgetLine
+    expect(withSubscriptionPrice([l('2026-08'), l('2026-09'), l('2026-10'), l('2026-10', 'sub:c1|outra@2026-10')], [s]).map(x => x.amountCents)).toEqual([1000, 3990, 5990, 1000])
+  })
+  it('variação de centavos não vira "subiu"', () => {
+    const [s] = detectSubscriptions([netflix[0], txn({ date: '2026-08-05', amountCents: -34414 }), txn({ date: '2026-09-05', amountCents: -34506 })].map((t, i) => (i ? t : { ...t, amountCents: -34414 })), semCat, [], '2026-09-20')
+    expect(s.previousAmountCents).toBeNull()
   })
   it('marcada "cancelei": para na hora, mesmo com a última cobrança recente; cobrou de novo depois, volta a ativa', () => {
     const [s] = detectSubscriptions(netflix, semCat, [], '2026-09-20', { 'c1|netflix': '2026-09-10' })

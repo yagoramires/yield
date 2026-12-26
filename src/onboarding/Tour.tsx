@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 export const STOPS = [
   { sel: '[data-tour="orcamento"]', title: 'Aqui fica o seu orçamento', text: 'Quanto entrou, quanto já foi de cada categoria e quanto vai sobrar no mês. Vermelho é quando passou do plano.' },
   { sel: '[data-tour="lancamentos"]', title: 'Seus lançamentos', text: 'Tudo que passou nas contas e nos cartões, já com categoria. O que o yield não soube classificar pede você.' },
-  { sel: '[data-tour="carteira"]', title: 'Sua carteira', text: 'Ações, FIIs, renda fixa e cripto pelo preço de hoje, com quanto saiu do seu bolso.' },
+  { sel: '[data-tour="carteira"]', title: 'Sua carteira', text: 'Ações, FIIs, renda fixa e cripto pelo preço de hoje, com o custo de cada um.' },
 ]
 
 type Box = { left: number; top: number; right: number; bottom: number }

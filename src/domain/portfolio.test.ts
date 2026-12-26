@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { ManualAsset, Quote } from './records'
 import type { RfHolding } from './rendaFixa'
-import { buildPortfolio, portfolioResult } from './portfolio'
+import { buildPortfolio } from './portfolio'
 import type { Dividend, Position } from './types'
 
 const pos = (o: Partial<Position> & { ticker: string }): Position => ({ assetType: 'Ação', qty: 100, totalCostCents: 100000, ...o })
@@ -71,7 +71,6 @@ describe('buildPortfolio com renda fixa, exterior e cripto', () => {
     expect(p.byClass).toEqual([{ cls: 'exterior', costCents: 40000, valueCents: 50000 }])
     expect(p.totalCostCents).toBe(40000)
     expect(p.otherGainCents).toBe(10000)
-    expect(p.otherCostCents).toBe(40000)
     expect(p.noCostCount).toBe(0)
   })
 
@@ -95,7 +94,6 @@ describe('buildPortfolio com renda fixa, exterior e cripto', () => {
     expect(p.totalValueCents).toBe(110000)
     expect(p.totalCostCents).toBe(100000)
     expect(p.otherGainCents).toBe(10000)
-    expect(p.otherCostCents).toBe(100000)
     expect(p.byClass).toEqual([{ cls: 'renda_fixa', costCents: 100000, valueCents: 110000 }])
     expect(p.noCostCount).toBe(0)
   })
@@ -117,13 +115,5 @@ describe('buildPortfolio com renda fixa, exterior e cripto', () => {
     expect(p.totalCostCents).toBe(10_000_000)
     expect(p.noCostCount).toBe(1)
     expect(p.otherGainCents).toBe(5_000_000)
-    expect(p.otherCostCents).toBe(10_000_000)
-  })
-})
-
-describe('portfolioResult', () => {
-  test('renda variável cotada + renda fixa, exterior e cripto com aportado', () => {
-    const p = buildPortfolio([pos({ ticker: 'AAAA3', qty: 10, totalCostCents: 1000 }), pos({ ticker: 'SEMCOT3' })], [q('AAAA3.SA', 120)], [], [], TODAY)
-    expect(portfolioResult({ ...p, otherGainCents: 100, otherCostCents: 500 })).toEqual({ gainCents: 300, baseCents: 1500 })
   })
 })

@@ -32,7 +32,7 @@ type Kind = 'tudo' | 'saidas' | 'entradas'
 
 export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId): void }) {
   const { api, reload, gastos } = useData()
-  const { data, categorize: cat, transfers, prepaid, month, filter, setFilter } = gastos
+  const { data, categorize: cat, alias, transfers, prepaid, month, filter, setFilter } = gastos
   const { byId, spendCat, kindOf, label } = useCats()
   const simples = useViewMode() === 'simples'
   const [picked, setKind] = useState<Kind>('tudo')
@@ -49,7 +49,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
   const inMonth = data.txns.filter(t => t.date.slice(0, 7) === month)
   const saved = inMonth.reduce((s, t) => { const c = cat(t); return s + (t.amountCents < 0 && c && kindOf(c) === 'guardado' ? -t.amountCents : 0) }, 0)
   const totals = monthTotals(data.txns, data.accounts, spendCat, month)
-  const list = filterTxns(data.txns, data.accounts, cat, month, filter).filter(t => kind === 'tudo' || (kind === 'saidas') === (t.amountCents < 0))
+  const list = filterTxns(data.txns, data.accounts, cat, month, filter, alias).filter(t => kind === 'tudo' || (kind === 'saidas') === (t.amountCents < 0))
   const filteredCat = filter.categoryId === 'sem' ? 'Sem categoria' : filter.categoryId ? label(byId.get(filter.categoryId) ?? null) : null
   // sem "sua empresa" configurada, o que a PJ paga cai em Transferência (o nome dela costuma conter o do titular)
   const pjCredits = hintOff ? [] : companyCreditHints(data.txns, data.accounts, cat, data.companyNames)
@@ -77,7 +77,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
   const row = (t: Txn) => {
     const c = cat(t)
     const off = c !== null && !c.countsAsSpending && c.id !== 'receita' // fatura, transferência, investimento
-    const { via } = cleanDescription(t.description), name = txnName(t.description)
+    const { via } = cleanDescription(t.description), name = alias(t.description) ?? txnName(t.description)
     const meta = simples ? shortAccountLabel(accounts.get(t.accountId)) : [via, shortAccountLabel(accounts.get(t.accountId)), t.installment && `parcela ${t.installment}${prepaid.has(t.id) ? ' antecipada' : ''}`, t.pending && 'pendente', off && 'não conta como gasto'].filter(Boolean).join(' · ')
     const pattern = suggestRulePattern(t.description)
     return (
@@ -111,7 +111,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
         </div>
       )}
 
-      <Inbox items={inbox} byId={byId} label={label} accounts={accounts} busy={busy} onPick={(t, id, always) => void pick(t, id, always)} />
+      <Inbox items={inbox} alias={alias} byId={byId} label={label} accounts={accounts} busy={busy} onPick={(t, id, always) => void pick(t, id, always)} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1">

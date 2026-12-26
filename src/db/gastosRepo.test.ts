@@ -6,7 +6,7 @@ import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
 import {
   deleteAccount, deleteCategory, deletePluggyItem, deleteRule, dismissRuleSuggestion, dismissSubscription, insertTxns, loadGastos,
   replaceWindow, saveCategory, savePluggyItem, saveRule, setLastSync, setOverride, updateCategory, upsertAccount,
-  saveCompanyNames, saveOwnerNames, setCategoryPlanKind, setCategoryParent, confirmSubscription,
+  saveCompanyNames, saveOwnerNames, setCategoryPlanKind, setCategoryParent, confirmSubscription, saveAlias, setPurchasesPaidOff, setSubscriptionPrice,
 } from './gastosRepo'
 import { loadOrcamento, saveGoals, saveLine } from './orcamentoRepo'
 
@@ -228,6 +228,23 @@ describe('plano, subcategorias e assinaturas confirmadas', () => {
     await setCategoryParent(db, 'mercado', null)
     expect((await loadGastos(db)).categories.find(c => c.id === 'mercado')?.parentId).toBeNull()
   })
+  test('apelido e compra quitada: gravam por chave, somam ao que havia e voltam atrás', async () => {
+    await saveAlias(db, ['amazonprimebr', 'amazon'], ' Prime ')
+    await saveAlias(db, ['melimais'], 'Meli+')
+    await setPurchasesPaidOff(db, ['parc:a', 'parc:b'], '2026-12-25')
+    expect(await loadGastos(db)).toMatchObject({ aliases: { amazonprimebr: 'Prime', amazon: 'Prime', melimais: 'Meli+' }, paidOff: { 'parc:a': '2026-12-25', 'parc:b': '2026-12-25' } })
+    await saveAlias(db, ['amazonprimebr', 'amazon'], '  ')
+    await setPurchasesPaidOff(db, ['parc:a', 'parc:b'], null)
+    expect(await loadGastos(db)).toMatchObject({ aliases: { melimais: 'Meli+' }, paidOff: {} })
+  })
+
+  test('valor informado da assinatura grava e volta atrás', async () => {
+    await setSubscriptionPrice(db, 'c1|spotify', { cents: 2390, day: '2026-12-25' })
+    expect((await loadGastos(db)).subPrices).toEqual({ 'c1|spotify': { cents: 2390, day: '2026-12-25' } })
+    await setSubscriptionPrice(db, 'c1|spotify', null)
+    expect((await loadGastos(db)).subPrices).toEqual({})
+  })
+
   test('confirmSubscription guarda a assinatura uma vez', async () => {
     await confirmSubscription(db, 'c1|spotify')
     await confirmSubscription(db, 'c1|spotify')

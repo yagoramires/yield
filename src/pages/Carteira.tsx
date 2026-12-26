@@ -9,7 +9,6 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { monthOf } from '../domain/money'
-import { portfolioResult } from '../domain/portfolio'
 import { rfJurosByMonth } from '../domain/rendaFixa'
 import { todayISO, useData } from '../state/DataProvider'
 import { useHideValues } from '../ui/HideValues'
@@ -20,6 +19,7 @@ import { pct, sign, when } from './carteira/fmt'
 import { Lista } from './carteira/Lista'
 import { ClassPanel, ItemPanel } from './carteira/Painel'
 import { SegmentOptions } from './carteira/Segmentos'
+import { investidoEResultado } from './resumoInvestimentos/build'
 import type { SectionId } from './configuracoes/secoes'
 
 // valor do KPI menor no celular (2 colunas), para não cortar
@@ -53,7 +53,7 @@ export function Carteira({ onOpenSettings, initialClass = null, initialItem = nu
   const cls = classes.find(c => (item ? c.key === item.cls : `cls:${c.key}` === current))
   const pick = (s: string) => { setSel(s); setSheet(true) }
 
-  const { gainCents: result, baseCents: resultBase } = portfolioResult(p)
+  const { investidoCents, resultadoCents } = investidoEResultado(p, data, monthOf(todayISO()))
   // mesma janela da renda passiva: 12 meses de calendário até o atual
   const income12 = p.dividends12mCents + rfJurosByMonth(data.rfMoves, monthOf(todayISO()), 12).reduce((s, m) => s + m.cents, 0)
   const lastQuote = data.quotes.filter(q => q.source === 'yahoo').map(q => q.fetchedAt).sort().at(-1)
@@ -85,9 +85,9 @@ export function Carteira({ onOpenSettings, initialClass = null, initialItem = nu
 
       <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
         <KpiCard label="Patrimônio investido" value={<span className={KPI}>{brl(p.totalValueCents)}</span>}
-          sub={`saiu do bolso ${brl(p.totalCostCents)}${p.missingQuotes.length ? ` · ${p.missingQuotes.length} sem cotação` : ''}`} />
-        <KpiCard label="Resultado" value={<span className={KPI}>{sign(result, brl(result))}</span>}
-          sub={`${resultBase > 0 ? `${pct(result / resultBase)} sobre o que saiu do bolso` : 'sem o que saiu do bolso'}${p.noCostCount ? ` · ${p.noCostCount} ${p.noCostCount === 1 ? 'item' : 'itens'} fora` : ''}`} />
+          sub={`investido ${brl(investidoCents)}${p.missingQuotes.length ? ` · ${p.missingQuotes.length} sem cotação` : ''}`} />
+        <KpiCard label="Resultado" value={<span className={KPI}>{sign(resultadoCents, brl(resultadoCents))}</span>}
+          sub={`${investidoCents > 0 ? `${pct(resultadoCents / investidoCents)} · ` : ''}sem os proventos${p.noCostCount ? ` · ${p.noCostCount} ${p.noCostCount === 1 ? 'item' : 'itens'} fora` : ''}`} />
         <KpiCard className="col-span-2 lg:col-span-1" label="Proventos e juros em 12 meses" value={<span className={KPI}>{brl(income12)}</span>} sub={`média ${brl(Math.round(income12 / 12))}/mês`} />
       </div>
 

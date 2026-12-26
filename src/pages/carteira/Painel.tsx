@@ -106,7 +106,7 @@ export function ClassPanel({ c, secoes, dupCount, dupFrom, onOpenSettings, onAdd
         <h2 className="text-lg font-semibold">{c.label}</h2>
         <Money cents={c.valueCents} className="mt-1 block font-sans text-3xl font-bold tracking-tight" />
         <p className="mt-1 text-xs text-muted-foreground">
-          {c.gainPct === null ? 'sem o que saiu do bolso' : c.usdGain ? <span className={tone(c.gainPct)}>US$ {pct(c.gainPct)}</span> : <><span className={tone(c.gainCents)}>{sign(c.gainCents!, formatCents(c.gainCents!))} ({pct(c.gainPct)})</span> sobre o que saiu do bolso</>}
+          {c.gainPct === null ? 'sem custo informado' : c.usdGain ? <span className={tone(c.gainPct)}>US$ {pct(c.gainPct)}</span> : <><span className={tone(c.gainCents)}>{sign(c.gainCents!, formatCents(c.gainCents!))} ({pct(c.gainPct)})</span> sobre o custo</>}
         </p>
         {c.missingQuotes > 0 && <Badge variant="outline" className="mt-2 border-s-duvida/40 text-s-duvida">{c.missingQuotes} sem cotação</Badge>}
       </div>
@@ -201,8 +201,8 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
           : item.valueCents === null ? <p className="text-3xl font-bold tracking-tight text-muted-foreground">sem cotação</p>
           : <Money cents={item.valueCents} className="block font-sans text-3xl font-bold tracking-tight" />}
         <p className="mt-1 text-xs text-muted-foreground">
-          {item.gainCents === null ? (base === null ? 'sem o que saiu do bolso: fica fora do resultado' : '—')
-            : <><span className={cn('font-medium', tone(item.gainCents))}>{sign(item.gainCents, money(Math.abs(item.gainCents)))}{item.gainPct !== null && ` (${pct(item.gainPct)})`}</span>{base !== null && <> sobre {money(base)} que saiu do bolso</>}</>}
+          {item.gainCents === null ? (base === null ? 'sem custo informado: fica fora do resultado' : '—')
+            : <><span className={cn('font-medium', tone(item.gainCents))}>{sign(item.gainCents, money(Math.abs(item.gainCents)))}{item.gainPct !== null && ` (${pct(item.gainPct)})`}</span>{base !== null && <> sobre o custo de {money(base)}</>}</>}
         </p>
       </div>
 
@@ -270,7 +270,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
           {item.a.quantity !== null && quote && <Row label="Quantidade × cotação" hint={quote.source === 'manual' ? 'à mão' : `Yahoo, ${when(quote.fetchedAt)}`}>{qtyText(item.a.quantity)} × {usd ? `US$ ${formatCents(quote.priceCents)}` : brl(quote.priceCents)}</Row>}
           {item.m?.usdCents != null && <Row label="Valor em dólar">US$ {formatCents(item.m.usdCents)}</Row>}
           {item.m?.valueCents == null && usd && item.m?.usdCents != null && <Row label="Em reais">sem dólar do dia</Row>}
-          <Row label="Saiu do bolso">{item.a.costCents === null ? 'não informado' : money(item.a.costCents)}</Row>
+          <Row label="Custo">{item.a.costCents === null ? 'não informado' : money(item.a.costCents)}</Row>
           <Row label={fromPluggy ? 'Saldo no banco em' : 'Valor informado em'}>{brDate(item.a.updatedAt)}</Row>
         </>}
         {!simples && item.valueCents !== null && classValueCents > 0 && <Row label="Na classe">{Math.round((item.valueCents / classValueCents) * 100)}%</Row>}

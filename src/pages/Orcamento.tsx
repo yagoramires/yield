@@ -15,12 +15,13 @@ import type { Category, Txn } from '../domain/records'
 import { addMonths, editCents, monthOf } from '../domain/money'
 import { averageByCategory, catGoal, custos, goalsAt, outrasEntradas } from '../domain/orcamento'
 import { planKindOf } from '../domain/categoriaPlano'
-import { autoItems, buildPlan, canEditMonth, groupItems, guardadoPorMes, guardadoStats, isPaused, monthLines, overrideFor, resetFrom, SEM, sumItems, type PlanBloco, type PlanItem } from '../domain/planoAuto'
+import { autoItems, buildPlan, canEditMonth, groupItems, guardadoPorMes, guardadoStats, isPaused, monthLines, overrideFor, PARCELAS, resetFrom, SEM, sumItems, type PlanBloco, type PlanItem } from '../domain/planoAuto'
+import { withSubscriptionPrice } from '../domain/assinaturas'
 import { monthTotals, displayName } from '../domain/gastos'
 import { suggestForMonth } from '../domain/sugestoes'
 import { brDay, errText, monthName, plural } from '../domain/text'
 import type { Cents, Month } from '../domain/types'
-import { withPurchaseCategory } from '../domain/parcelas'
+import { normsOfKey, staleInstallmentLines, withPurchaseCategory, type Purchase } from '../domain/parcelas'
 import { linhasDoPlano } from '../domain/potes'
 import { dismissedFor } from '../state/autoPlan'
 import { todayISO, useData } from '../state/DataProvider'
@@ -28,10 +29,12 @@ import { MonthNav } from '../ui/MonthNav'
 import { useViewMode } from '../ui/mode'
 import type { Option } from '../ui/Select'
 import type { SectionId } from './configuracoes/secoes'
+import { ApelidoDialog, type Alvo } from './lancamentos/ApelidoDialog'
 import { parseMoney } from './notas/build'
 import { contaDaSobra, contaDoSaldo, monthProgress, planLines } from './orcamento/build'
 import { Bar, PlanoBloco, StatusBadge, type ItemView, type Patch } from './orcamento/PlanoBloco'
 import { Potes } from './orcamento/Potes'
+import { QuitarParcelas } from './orcamento/QuitarParcelas'
 import { liveAccounts, SaldoContas } from './orcamento/SaldoContas'
 
 const lower = (m: Month) => monthName(m).toLowerCase()
@@ -41,22 +44,24 @@ const daysIn = (m: Month) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.s
 
 /** Compras do mês, mais recentes primeiro, para abrir embaixo de uma linha. */
 function Compras({ txns }: { txns: Txn[] }) {
+  const { alias } = useData().gastos
   if (!txns.length) return <p className="py-1 text-xs text-muted-foreground">Nenhuma compra neste mês.</p>
   return <>{txns.slice(0, 8).map(t => (
     <div key={t.id} className="flex items-center gap-3 py-1 text-xs">
       <span className="w-11 shrink-0 text-muted-foreground">{brDay(t.date)}</span>
-      <span className="min-w-0 flex-1 truncate" title={t.description}>{displayName(t.description)}{t.pending && <span className="text-muted-foreground"> · pendente</span>}</span>
+      <span className="min-w-0 flex-1 truncate" title={t.description}>{alias(t.description) ?? displayName(t.description)}{t.pending && <span className="text-muted-foreground"> · pendente</span>}</span>
       <Money cents={Math.abs(t.amountCents)} sign={t.amountCents < 0 ? '−' : '+'} />
     </div>
   ))}{txns.length > 8 && <p className="py-1 text-xs text-muted-foreground">+ {plural(txns.length - 8, 'compra', 'compras')} · ver em Lançamentos</p>}</>
 }
 
 export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onOpenGastos(): void; onOpenSettings(at?: SectionId): void; onOpenImposto?(): void }) {
-  const { api, gastos, orcamento, bens, derived } = useData()
+  const { api, gastos, orcamento, bens, derived, reload } = useData()
   const { data, month, setMonth } = orcamento
   const [plano, setPlano] = useState(SEM_PLANO)
   const simples = useViewMode() === 'simples'
   const [editing, setEditing] = useState(false)
+  const [renaming, setRenaming] = useState<Alvo | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { api.orcamentoRepo.loadPlano().then(setPlano, e => setError(`Não foi possível ler o plano: ${errText(e)}`)) }, [api])
@@ -81,8 +86,11 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
     const isG = (c: Category) => kinds.get(c.id) === 'guardado'
 
     const dismissed = dismissedFor(data.dismissed, month)
-    const base = monthLines(data, month, ls => suggestForMonth(month, gastos.subscriptions, txns, cat, ls, dismissed, bens.list, today, gastos.purchases))
-    const lines = canEditMonth(month, today) ? withPurchaseCategory(base, gastos.purchases, txns, cat) : base // mês fechado não muda
+    const all = monthLines(data, month, ls => suggestForMonth(month, gastos.subscriptions, txns, cat, ls, dismissed, bens.list, today, gastos.purchases))
+    // compra quitada não segue nos meses copiados do último planejado, nem espera o plano automático gravar
+    const stale = new Set(staleInstallmentLines(all, gastos.purchases, monthOf(today)))
+    const base = all.filter(l => !stale.has(l))
+    const lines = canEditMonth(month, today) ? withSubscriptionPrice(withPurchaseCategory(base, gastos.purchases, txns, cat), gastos.subscriptions) : base // mês fechado não muda
 
     // limite automático de cada variável: a meta antiga, se houver, senão a média de 3 meses; entra também o que teve gasto no mês
     const goals = goalsAt(data.goals, month), avgs = averageByCategory(txns, cat, month)
@@ -105,7 +113,10 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
     const gMap = new Map([...gStats].filter(([id, s]) => s.avgCents > 0 || s.monthCents !== 0 || plano.targets[id] != null || gAdj.has(id)).map(([id, s]) => [id, s.avgCents]))
 
     const plan = buildPlan(autoItems(lines, varMap, gMap, nameOf), plano.overrides, month)
-    const of = (b: PlanBloco) => plan.filter(i => i.bloco === b)
+    // o apelido é só de exibição: o ajuste gravado na linha continua com o nome dela (`semApelido`)
+    const semApelido = new Map(plan.map(i => [i.key, i.name]))
+    const aliasOf = (it: PlanItem) => normsOfKey(gastos.purchases, it.line?.sourceKey ?? null).flatMap(n => gastos.data.aliases?.[n] ?? [])[0]
+    const of = (b: PlanBloco) => plan.filter(i => i.bloco === b).map(i => ({ ...i, name: aliasOf(i) ?? i.name }))
     const pls = planLines(plan, month)
     const fixedSet = new Set([...kinds].filter(([, k]) => k === 'fixo').map(([id]) => id))
     const real = custos(pls, txns, cat, month, new Map(), fixedSet)
@@ -131,8 +142,8 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
       varRows: [...varRows.values()],
       guardadoMes: new Map([...gStats].map(([id, s]) => [id, s.monthCents])),
     })
-    return { linhas, kinds, cats, nameOf, plan, fixos, variaveis, guardado, entradas, plan$, real$, real, varRows, paid, recebidos, gStats, gBy, semCat, isG }
-  }, [categories, plano, data, month, txns, cat, gastos.subscriptions, gastos.purchases, gastos.data.ownerNames, gastos.data.companyNames, accounts, bens.list, today])
+    return { semApelido, aliasOf, linhas, kinds, cats, nameOf, plan, fixos, variaveis, guardado, entradas, plan$, real$, real, varRows, paid, recebidos, gStats, gBy, semCat, isG }
+  }, [categories, plano, data, month, txns, cat, gastos.subscriptions, gastos.purchases, gastos.data.ownerNames, gastos.data.companyNames, gastos.data.aliases, accounts, bens.list, today])
 
   const progress = monthProgress(month, today)
   const gastou = m.real$.fix + m.real$.var, previsto = m.plan$.fix + m.plan$.var
@@ -164,14 +175,26 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
   const titulo = peloSaldo ? (sobra < 0 ? 'Vai faltar na conta até o fim do mês' : 'Vai sobrar na conta no fim do mês')
     : past ? (sobra < 0 ? 'Saiu mais do que entrou' : 'Sobrou') : `${sobra < 0 ? 'Vai faltar' : 'Vai sobrar'}, no ritmo atual`
 
+  // compras no cartão: as em aberto (o "Quitar tudo") e as que a pessoa quitou antes de o banco mostrar
+  const abertas = gastos.purchases.filter(p => p.open && p.members.some(x => x.date <= today)), quitadas = gastos.purchases.filter(p => p.paidOff)
+  const quitar = (ps: Purchase[], day: string | null) => void run(day ? 'Não foi possível quitar' : 'Não foi possível desfazer', async () => {
+    await api.gastosRepo.setPurchasesPaidOff(ps.flatMap(p => [...p.keys]), day)
+    await reload()
+  })
+
   // escrita do modo editar: o ajuste vale do mês em diante, ou só nele
-  const change = (it: PlanItem, patch: Patch, onlyMonth: boolean) => void run('Não foi possível salvar o ajuste', () => api.orcamentoRepo.saveOverride(overrideFor(it, month, onlyMonth, patch)))
-  const remove = (it: PlanItem, onlyMonth: boolean) => void run('Não foi possível tirar a linha', () => api.orcamentoRepo.saveOverride(overrideFor(it, month, onlyMonth, { removed: true })))
+  const ajuste = (it: PlanItem, onlyMonth: boolean, patch: Parameters<typeof overrideFor>[3] = {}) => overrideFor({ ...it, name: m.semApelido.get(it.key) ?? it.name }, month, onlyMonth, patch)
+  const change = (it: PlanItem, patch: Patch, onlyMonth: boolean) => {
+    const norms = patch.name === undefined ? [] : normsOfKey(gastos.purchases, it.line?.sourceKey ?? null)
+    if (norms.length) return void run('Não foi possível salvar o apelido', async () => { await api.gastosRepo.saveAlias(norms, patch.name!); await reload() })
+    void run('Não foi possível salvar o ajuste', () => api.orcamentoRepo.saveOverride(ajuste(it, onlyMonth, patch)))
+  }
+  const remove = (it: PlanItem, onlyMonth: boolean) => void run('Não foi possível tirar a linha', () => api.orcamentoRepo.saveOverride(ajuste(it, onlyMonth, { removed: true })))
   const move = (it: PlanItem, onlyMonth: boolean) => {
     if (it.since !== month || (it.edited === 'mes') === onlyMonth) return
     void run('Não foi possível mudar o ajuste', async () => {
       await api.orcamentoRepo.deleteOverride({ key: it.key, fromMonth: month, onlyMonth: !onlyMonth })
-      await api.orcamentoRepo.saveOverride(overrideFor(it, month, onlyMonth))
+      await api.orcamentoRepo.saveOverride(ajuste(it, onlyMonth))
     })
   }
   const add = (bloco: PlanBloco, name: string) => void run('Não foi possível criar a linha', () =>
@@ -199,7 +222,9 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
     const t = m.paid(it), l = it.line
     const parcela = l?.installmentTotal != null && l.installmentCurrent != null
       ? `${l.installmentCurrent} de ${l.installmentTotal} · ${l.installmentCurrent >= l.installmentTotal ? 'última' : `acaba em ${lower(addMonths(month, l.installmentTotal - l.installmentCurrent))}`}` : undefined
+    const norms = normsOfKey(gastos.purchases, l?.sourceKey ?? null)
     return {
+      onRename: norms.length ? () => setRenaming({ norms, original: displayName(l!.name), alias: m.aliasOf(it) ?? '' }) : undefined,
       note: parcela ?? (l?.sourceKey?.startsWith('sub:') ? 'assinatura' : undefined),
       status: t ? <StatusBadge tone="ok">Pago {brDay(t.date)}</StatusBadge> : <StatusBadge tone={past ? 'warn' : 'muted'}>{past ? 'Não apareceu' : 'A pagar'}</StatusBadge>,
     }
@@ -247,6 +272,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
 
   return (
     <div className="flex flex-col gap-4">
+      {renaming && <ApelidoDialog alvo={renaming} onClose={() => setRenaming(null)} />}
       <PageHeader title="Início"
         subtitle={<>{monthName(month)} {month.slice(0, 4)}{restam !== null && ` · faltam ${plural(restam, 'dia', 'dias')}`} · plano automático de <Money cents={planoTotal} /></>}
         actions={<>
@@ -331,6 +357,14 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
           <PlanoBloco {...blocoProps} title="Custos fixos" tone="destructive" sign="−" groups={g(m.fixos)} totalCents={m.plan$.fix} view={fixoView} categoryOptions={options('fixo')}
             sub={[plural(m.fixos.length - nParcelas, 'conta', 'contas'), nParcelas && plural(nParcelas, 'parcela', 'parcelas'), fora.length && `${fora.length} fora do plano`].filter(Boolean).join(' · ')}
             onAdd={() => add('fixo', 'Novo custo fixo')} addLabel="Adicionar custo fixo"
+            groupAction={gr => gr.id === PARCELAS && month === monthOf(today) && abertas.length > 0 &&
+              <QuitarParcelas open={abertas} nameOf={p => gastos.alias(p.name) ?? displayName(p.name)} today={today} busy={busy} onConfirm={() => quitar(abertas, today)} />}
+            footer={quitadas.length > 0 && editable && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
+                <span className="min-w-0 flex-1">Você quitou {plural(quitadas.length, 'compra parcelada', 'compras parceladas')} em {brDay(quitadas.map(p => p.paidOff!).sort().at(-1)!)} e o banco ainda não mostrou. Elas já estão fora do plano.</span>
+                <Button size="xs" variant="outline" disabled={busy} onClick={() => quitar(quitadas, null)}>Desfazer</Button>
+              </div>
+            )}
             extra={fora.length > 0 && (
               <div className="border-t py-2">
                 <div className="py-1 text-sm font-medium">Fora do plano</div>

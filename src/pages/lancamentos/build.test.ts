@@ -33,6 +33,11 @@ describe('filterTxns', () => {
     expect(run({ categoryId: 'mercado' })).toEqual(['Mercado Bom'])
     expect(run({ categoryId: 'sem' })).toEqual(['Pão de Açúcar']) // só gasto sem categoria, como a barra do Resumo
   })
+  it('busca acha pelo apelido e continua achando pela descrição', () => {
+    const by = (search: string) => filterTxns(txns, [conta, cartao], catOf, '2026-10', { ...ALL, search }, d => (d === 'Mercado Bom' ? 'Feira da mãe' : undefined)).map(t => t.description)
+    expect(by('feira')).toEqual(['Mercado Bom'])
+    expect(by('mercado')).toEqual(['Mercado Bom'])
+  })
   it('busca que normaliza para vazio cai na busca literal', () => {
     expect(run({ search: '123' })).toEqual(['Pix recebido 123'])
     expect(run({ search: '  ' })).toHaveLength(4)

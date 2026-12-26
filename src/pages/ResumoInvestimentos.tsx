@@ -11,8 +11,6 @@ import { cn } from '@/lib/utils'
 import { DARF_CODE } from '../domain/darf'
 import { addMonths, monthOf } from '../domain/money'
 import { goalsFor, investido } from '../domain/orcamento'
-import { portfolioResult } from '../domain/portfolio'
-import { reinvested } from '../domain/reinvestimento'
 import { rfJurosByMonth } from '../domain/rendaFixa'
 import { cdiIndex, closeIndex, portfolioIndex } from '../domain/rentabilidade'
 import { brDay, monthName } from '../domain/text'
@@ -23,7 +21,7 @@ import { classVar } from './carteira/build'
 import { pct, sign, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
 import { spentByMonth } from './lancamentos/build'
-import { classLabel, comprasExterior, dividendsByMonth, moneyBuckets, passiveCoverage, primeiroMes, serieAportes, topPositions } from './resumoInvestimentos/build'
+import { classLabel, comprasExterior, dividendsByMonth, investidoEResultado, moneyBuckets, passiveCoverage, primeiroMes, recebidoByMonth, serieAportes, topPositions } from './resumoInvestimentos/build'
 import { Evolucao } from './resumoInvestimentos/Evolucao'
 import { PrimeiroMilhao } from './resumoInvestimentos/PrimeiroMilhao'
 import { useHist } from './resumoInvestimentos/Rentabilidade'
@@ -82,13 +80,10 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
     )
   }
 
-  // Resultado: só a valorização, o mesmo cálculo da Carteira; os proventos ficam na linha deles.
-  // Proventos reinvestidos (caixinha que paga as próximas compras) não saíram do bolso; o reinvestido nunca passa do custo cotado.
-  const { gainCents: varTotal, baseCents: costQuoted } = portfolioResult(p)
-  const allDividends = data.dividends.reduce((s, d) => s + d.amountCents, 0)
-  const reinvest = data.proventos === 'reinvisto' ? Math.min(reinvested(data.trades, data.dividends, today, data.saques).reinvestedCents, costQuoted) : 0
-  const fromPocket = Math.max(0, p.totalCostCents - reinvest)
-  const gain = varTotal, gainBase = Math.max(0, costQuoted - reinvest)
+  const { investidoCents, resultadoCents } = investidoEResultado(p, data, thisMonth)
+  // tudo o que já foi pago desde o início: proventos da bolsa e juros da renda fixa
+  const [recebidoCents] = recebidoByMonth(data.dividends, data.rfMoves, today, 1)
+  const comProventos = resultadoCents + recebidoCents
 
   // 12 meses: bolsa (Dietz modificado) × CDI × Ibovespa, os três em base 100
   const idx = hist ? {
@@ -127,12 +122,14 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   return (
     <>
       {header}
-      <div className={cn('grid auto-rows-fr grid-cols-2 items-stretch gap-4', !simples && 'lg:grid-cols-3')}>
+      <div className={cn('grid auto-rows-fr grid-cols-2 items-stretch gap-4', simples ? 'lg:grid-cols-3' : 'xl:grid-cols-4')}>
         <KpiCard label="Patrimônio" value={<span className={KPI}>{brl(p.totalValueCents)}</span>}
-          sub={`${reinvest > 0 ? `saiu do bolso ${brl(fromPocket)}` : `saiu do bolso ${brl(p.totalCostCents)}`}${p.missingQuotes.length ? ` · ${p.missingQuotes.length} sem cotação` : ''}`} />
-        <KpiCard label="Resultado" value={<span className={KPI}>{sign(gain, brl(gain))}</span>}
-          sub={gainBase > 0 ? `${pct(gain / gainBase)} · só a valorização, sem os proventos` : 'só a valorização, sem os proventos'} />
-        {!simples && <KpiCard className="col-span-2 lg:col-span-1" label={<span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>}
+          sub={`investido ${brl(investidoCents)}${p.missingQuotes.length ? ` · ${p.missingQuotes.length} sem cotação` : ''}`} />
+        <KpiCard label="Resultado" value={<span className={KPI}>{sign(resultadoCents, brl(resultadoCents))}</span>}
+          sub={`${investidoCents > 0 ? `${pct(resultadoCents / investidoCents)} · ` : ''}sem os proventos`} />
+        <KpiCard className={cn('col-span-2', simples ? 'lg:col-span-1' : 'sm:col-span-1')} label="Proventos e juros recebidos" value={<span className={KPI}>{brl(recebidoCents)}</span>}
+          sub={`com eles, ${sign(comProventos, brl(comProventos))}${investidoCents > 0 ? ` (${pct(comProventos / investidoCents)})` : ''}`} />
+        {!simples && <KpiCard className="col-span-2 sm:col-span-1" label={<span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>}
           value={<span className={KPI}>{last12?.carteira != null ? idxPct(last12.carteira) : histError ? '—' : '…'}</span>}
           sub={histError ? 'histórico indisponível agora' : !last12 ? 'baixando o histórico…' : [last12.cdi !== null && `CDI ${idxPct(last12.cdi)}`, last12.ibov != null && `Ibovespa ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ') || 'sem índices agora'} />}
       </div>
@@ -179,7 +176,7 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
           )}
           {inv.reservas.length > 0 && <FlowRow label="Caixinhas" detail={names(inv.reservas)} value={<Money cents={inv.reservaCents} className="text-sav" />} />}
           <FlowRow label="Proventos" onClick={() => onOpenProventos(thisMonth)}
-            detail={[coverage && `pagam ${Math.round(coverage.pct * 100)}% do seu gasto`, `${brl(p.dividends12mCents + juros12m)} em 12 meses`, `desde o início ${brl(allDividends)}`].filter(Boolean).join(' · ')}
+            detail={[coverage && `pagam ${Math.round(coverage.pct * 100)}% do seu gasto`, `${brl(p.dividends12mCents + juros12m)} em 12 meses`, `desde o início ${brl(recebidoCents)}`].filter(Boolean).join(' · ')}
             value={<Money cents={provNow} sign="+" tone="pos" />} />
           {!simples && (due.length ? due.map(r => (
             <FlowRow key={r.month} label={`DARF de ${monthName(r.month).toLowerCase()}`} onClick={onOpenImposto}

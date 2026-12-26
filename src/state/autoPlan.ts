@@ -2,7 +2,7 @@ import type { Api } from '../cloud/remote'
 import type { Category, Possession, Txn } from '../domain/records'
 import type { GastosData } from '../db/gastosRepo'
 import type { OrcamentoData } from '../db/orcamentoRepo'
-import type { Subscription } from '../domain/assinaturas'
+import { withSubscriptionPrice, type Subscription } from '../domain/assinaturas'
 import { monthOf } from '../domain/money'
 import { copyLines, withSources } from '../domain/orcamento'
 import { purchases, staleInstallmentLines, type Purchase } from '../domain/parcelas'
@@ -46,6 +46,10 @@ export async function autoPlan(orc: Api['orcamentoRepo'], o: OrcamentoData, g: G
   })
   for (const l of [...stale, ...gone]) await orc.deleteLine(l.id)
   if (stale.length || gone.length) { changed = true; o = await orc.loadOrcamento() }
+  // assinatura que mudou de valor: a linha acompanha, deste mês em diante
+  const ahead = o.lines.filter(l => l.month >= cur), priced = withSubscriptionPrice(ahead, subs).filter((l, i) => l !== ahead[i])
+  for (const l of priced) await orc.saveLine(l)
+  if (priced.length) changed = true
   for (const m of o.months.filter(m => m >= cur)) {
     // a mesma despesa já escrita à mão no mês (ex.: "Netflix" para a assinatura NETFLIX.COM) não entra de novo
     const manual = o.lines.filter(l => l.month === m && l.kind === 'saida' && !l.sourceKey).map(l => firstWord(l.name))

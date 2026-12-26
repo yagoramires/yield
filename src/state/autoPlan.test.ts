@@ -10,7 +10,7 @@ const txn = (id: string, date: string, installment: string, amountCents: number)
   ({ id, accountId: 'xp', date, description: 'MP*LOJA AZUL', amountCents: -amountCents, pending: false, installment, operationType: null, fingerprint: id, sourceKey: id })
 const g = { txns: [txn('a', '2026-08-16', '1/10', 14066), txn('b', '2026-08-17', '2/10', 14059)] } as GastosData
 const sub: Subscription = { merchantKey: 'xp|streaming', name: 'STREAMING', accountId: 'xp', period: 'mensal', amountCents: 3990, monthlyCents: 3990, yearlyCents: 47880,
-  lastDate: '2026-10-05', nextDate: '2026-11-05', active: true, canceledAt: null, charges: 4, previousAmountCents: null }
+  lastDate: '2026-10-05', nextDate: '2026-11-05', active: true, canceledAt: null, charges: 4, previousAmountCents: null, lastCents: 3990, informed: false }
 const aluguel: Omit<BudgetLine, 'id' | 'month'> = { kind: 'saida', name: 'Aluguel', amountCents: 200000, recurring: true, position: 0, categoryId: 'moradia', installmentCurrent: null, installmentTotal: null, sourceId: null, sourceKey: null, grupo: 'fixo' }
 
 test('mês novo nasce do anterior com o que foi detectado; rodar de novo não muda nada; o que a pessoa apagou não volta', async () => {
@@ -71,4 +71,14 @@ test('assinatura que já está escrita à mão no mês não entra de novo', asyn
   await createMonth(db, '2026-11', [{ ...aluguel, name: 'streaming premium', amountCents: 3990, categoryId: null }])
   await autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), { txns: [] } as unknown as GastosData, () => null, [sub], [], '2026-11-03')
   expect((await loadOrcamento(db)).lines.map(l => l.name)).toEqual(['streaming premium'])
+})
+
+test('assinatura que mudou de valor: a linha do mês e as dos próximos acompanham, e rodar de novo não muda nada', async () => {
+  const db = await createTestDb()
+  const line = { ...aluguel, name: 'Streaming', amountCents: 3990, sourceKey: 'sub:xp|streaming@2026-11' }
+  await createMonth(db, '2026-11', [line])
+  const run = async () => autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), { ...g, txns: [] }, () => null, [{ ...sub, amountCents: 5990, informed: true }], [], '2026-11-03')
+  expect(await run()).toMatchObject({ changed: true })
+  expect((await loadOrcamento(db)).lines.map(l => l.amountCents)).toEqual([5990])
+  expect(await run()).toMatchObject({ changed: false })
 })

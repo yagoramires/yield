@@ -1,4 +1,3 @@
-import type { Saque } from '../domain/reinvestimento.ts'
 import { PERGUNTAS_PADRAO, type Perguntas, type Respostas } from '../domain/diagrama.ts'
 import { normalizeTicker } from '../domain/ledger.ts'
 import { META_PADRAO_CENTS, TAXA_PADRAO } from '../domain/projecao.ts'
@@ -17,21 +16,19 @@ export interface QuoteDividends { symbol: string; sum12m: number; lastAmount: nu
 export interface AssetSegment { symbol: string; segment: string | null; source: 'yahoo' | 'manual' /* manual prevalece e nunca é sobrescrito */ }
 // meta de cada segmento dentro da classe da bolsa, em % (classe → segmento → %)
 export type SegmentTargets = Record<string, Record<string, number>>
-export interface Dataset { notes: Note[]; trades: Trade[]; events: CorporateEvent[]; dividends: Dividend[]; payments: DarfPayment[]; quotes: Quote[]; quoteDividends: QuoteDividends[]; segments: AssetSegment[]; segmentTargets: SegmentTargets; manualAssets: ManualAsset[]; rfMoves: RfMove[]; rfPositions: RfPosition[]; cryptoBalances: CryptoBalance[]; openingLoss: OpeningLoss | null; proventos: ProventosMode; saques: Saque[]; bankInvestments: BankInvestmentRow[]; metasClasse: MetasClasse; perguntas: Perguntas; respostas: Respostas; projecao: ProjecaoConfig }
+export interface Dataset { notes: Note[]; trades: Trade[]; events: CorporateEvent[]; dividends: Dividend[]; payments: DarfPayment[]; quotes: Quote[]; quoteDividends: QuoteDividends[]; segments: AssetSegment[]; segmentTargets: SegmentTargets; manualAssets: ManualAsset[]; rfMoves: RfMove[]; rfPositions: RfPosition[]; cryptoBalances: CryptoBalance[]; openingLoss: OpeningLoss | null; bankInvestments: BankInvestmentRow[]; metasClasse: MetasClasse; perguntas: Perguntas; respostas: Respostas; projecao: ProjecaoConfig }
 export type MetasClasse = Partial<Record<ClassKey, number>>
 export interface ProjecaoConfig { metaCents: Cents; taxaAnual: number }
 
 // Record exaustivo: classe nova em ClassKey quebra o tsc aqui
 const CLASSES: Record<ClassKey, true> = { Ação: true, FII: true, ETF: true, BDR: true, 'ETF RF': true, renda_fixa: true, previdencia: true, exterior: true, cripto: true, dolar: true, outro: true }
 
-// o que a pessoa faz com os proventos: reinvestir (entram na caixinha que paga as próximas compras) ou sacar
-export type ProventosMode = 'reinvisto' | 'saco'
 
 type TradeInput = Omit<Trade, 'id' | 'noteId' | 'broker' | 'tradeDate' | 'settleDate'>
 type NoteInput = Omit<Note, 'id'>
 
 export async function loadAll(db: Db): Promise<Dataset> {
-  const [notes, trades, events, dividends, payments, quotes, quoteDividends, segments, manualAssets, rfMoves, rfPositions, cryptoBalances, opening, proventos, bankInvestments, targets, metas, perguntas, respostas, projecao, saques] = await Promise.all([
+  const [notes, trades, events, dividends, payments, quotes, quoteDividends, segments, manualAssets, rfMoves, rfPositions, cryptoBalances, opening, bankInvestments, targets, metas, perguntas, respostas, projecao] = await Promise.all([
     db.select<Note>('SELECT id, number, broker, trade_date AS "tradeDate", settle_date AS "settleDate", source, source_key AS "sourceKey", label FROM notes ORDER BY trade_date, number'),
     db.select<Trade>(`SELECT t.id, t.note_id AS "noteId", t.seq, n.broker, n.trade_date AS "tradeDate", n.settle_date AS "settleDate", t.side, t.asset_type AS "assetType",
         t.ticker, t.qty, t.price_cents AS "priceCents", t.fees_cents AS "feesCents", t.irrf_cents AS "irrfCents"
@@ -46,20 +43,17 @@ export async function loadAll(db: Db): Promise<Dataset> {
     db.select<ManualAsset>('SELECT id, name, asset_class AS "assetClass", currency, cost_cents AS "costCents", quote_symbol AS "quoteSymbol", quantity, value_cents AS "valueCents", updated_at AS "updatedAt", source_key AS "sourceKey", purchase_date AS "purchaseDate" FROM manual_assets ORDER BY name'),
     loadRfMoves(db), loadRfPositions(db), loadCryptoBalances(db),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [OPENING_LOSS_KEY]),
-    db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'investimentos.proventos'"),
     db.select<BankInvestmentRow>('SELECT id, item_id AS "itemId", name, type, subtype, balance_cents AS "balanceCents", cost_cents AS "costCents", fetched_at AS "fetchedAt" FROM pluggy_investments ORDER BY name'),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [SEGMENT_TARGETS_KEY]),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [METAS_CLASSE_KEY]),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [PERGUNTAS_KEY]),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [RESPOSTAS_KEY]),
     db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [PROJECAO_KEY]),
-    db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [SAQUES_KEY]),
   ])
   return {
     notes, trades, dividends, payments, quotes, quoteDividends, segments, manualAssets, rfMoves, rfPositions, cryptoBalances,
     openingLoss: opening.length ? JSON.parse(opening[0].value) as OpeningLoss : null,
-    proventos: proventos[0]?.value === 'saco' ? 'saco' : 'reinvisto', bankInvestments,
-    saques: lerJson<Saque[]>(saques, [], v => Array.isArray(v) ? v.filter(s => s && typeof s.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && Number.isSafeInteger(s.amountCents) && s.amountCents > 0) : []),
+    bankInvestments,
     segmentTargets: targets.length ? JSON.parse(targets[0].value) as SegmentTargets : {},
     metasClasse: lerJson<MetasClasse>(metas, {}, v => Object.fromEntries(Object.entries(v).filter(([k, pct]) => Object.hasOwn(CLASSES, k) && Number.isFinite(pct)))),
     perguntas: lerJson(perguntas, PERGUNTAS_PADRAO, v => Array.isArray(v.acoes) && Array.isArray(v.fii) ? v : PERGUNTAS_PADRAO),
@@ -262,15 +256,6 @@ export async function replaceBankInvestments(db: Db, itemId: string, rows: BankI
     ON CONFLICT (owner_id, id) DO UPDATE SET item_id = excluded.item_id, name = excluded.name, type = excluded.type, subtype = excluded.subtype, balance_cents = excluded.balance_cents, cost_cents = excluded.cost_cents, fetched_at = excluded.fetched_at`,
     [r.id, r.itemId, r.name, r.type, r.subtype, r.balanceCents, r.costCents, r.fetchedAt])
 }
-
-export async function saveProventosMode(db: Db, mode: ProventosMode): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('investimentos.proventos', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [mode])
-}
-
-const SAQUES_KEY = 'investimentos.saques_proventos'
-
-/** Saques de proventos: a lista inteira, a cada mudança. */
-export const saveSaques = (db: Db, s: Saque[]) => saveJson(db, SAQUES_KEY, s)
 
 const OPENING_LOSS_KEY = 'imposto.prejuizo_inicial'
 

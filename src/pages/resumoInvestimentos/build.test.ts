@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Portfolio } from '../../domain/portfolio'
-import { reinvested } from '../../domain/reinvestimento'
+import { replay } from '../../domain/ledger'
+import { buildPortfolio, type Portfolio } from '../../domain/portfolio'
+import type { RfPosition } from '../../domain/records'
+import { rfHoldings } from '../../domain/rendaFixa'
 import type { Dividend, Trade } from '../../domain/types'
-import { aportesPorMes, classLabel, comprasExterior, dividendsByMonth, investedByMonth, moneyBuckets, passiveCoverage, pontosDoPeriodo, porAno, primeiroMes, segmentSlices, serieAportes, topPositions } from './build'
+import { aportesPorMes, classLabel, comprasExterior, dividendsByMonth, investedByMonth, distribuirGanho, investidoEResultado, liquidoByMonth, moneyBuckets, passiveCoverage, pontosDoPeriodo, porAno, primeiroMes, recebidoByMonth, segmentSlices, serieAportes, soDoTipo, topPositions } from './build'
 
 const trade = (o: Partial<Trade>): Trade => ({
   id: 't', noteId: 'n', seq: 1, broker: 'X', tradeDate: '2026-01-10', settleDate: '2026-01-12', side: 'C', assetType: 'Ação',
@@ -31,19 +33,63 @@ describe('serieAportes', () => {
     trade({ id: 'e', noteId: 'n2', tradeDate: '2026-02-10', assetType: 'ETF RF', ticker: 'BBBB11', qty: 1, priceCents: 500 }),
     trade({ id: 'b', noteId: 'n3', tradeDate: '2026-03-10' }),
   ]
-  const dividends: Dividend[] = [{ id: 'd', ticker: 'AAAA3', kind: 'Dividendo', payDate: '2026-02-15', amountCents: 300, broker: null, source: 'manual', sourceKey: null }]
-  const d = { trades, dividends, events: [], rfMoves: [], exterior: [] }
+  const d = { trades, events: [], rfMoves: [], exterior: [] }
 
   it('bolsa sem ETF RF, que entra na renda fixa; total é a soma', () => {
-    const r = serieAportes({ ...d, proventos: 'saco' }, '2026-03', 3)
+    const r = serieAportes(d, '2026-03', 3)
     expect(r.bolsa).toEqual(investedByMonth(trades.filter(t => t.assetType !== 'ETF RF'), [], '2026-03', 3).map(m => m.cents))
     expect(r.rf).toEqual([0, 500, 500])
     expect(r.total).toEqual(r.bolsa.map((c, i) => c + r.rf[i]))
   })
-  it('proventos reinvestidos não contam como dinheiro do bolso', () => {
-    const paid = reinvested(trades, dividends, '2026-03-31').reinvestedCents
-    expect(paid).toBeGreaterThan(0)
-    expect(serieAportes({ ...d, proventos: 'reinvisto' }, '2026-03', 1).bolsa).toEqual([20_000 - paid])
+  it('venda sai pelo valor vendido; o que ficou na renda fixa continua pelo custo', () => {
+    const r = serieAportes({ ...d, trades: [...trades, trade({ id: 'v', noteId: 'n4', tradeDate: '2026-03-20', side: 'V', assetType: 'ETF RF', ticker: 'BBBB11', qty: 1, priceCents: 800 })], rfMoves: [
+      { id: 'a', key: 'cdb', product: 'CDB', date: '2026-01-05', kind: 'aplicacao', qty: 2, valueCents: 4000, sourceKey: '' },
+      { id: 'b', key: 'cdb', product: 'CDB', date: '2026-02-05', kind: 'saida', qty: 1, valueCents: 2600, sourceKey: '' },
+      { id: 'c', key: 'cdb', product: 'CDB', date: '2026-02-06', kind: 'juros', qty: 0, valueCents: 90, sourceKey: '' },
+    ] as Parameters<typeof serieAportes>[0]['rfMoves'] }, '2026-03', 3)
+    expect(r.rf).toEqual([4000, 1400 + 500, 1400 - 300])
+    expect(r.rfAplicado).toEqual([4000, 2000 + 500, 2000])
+  })
+  it('venda sem a compra no histórico fica de fora', () => {
+    expect(liquidoByMonth([trade({ side: 'V' })], [], '2026-01', 1)[0].cents).toBe(0)
+  })
+})
+
+describe('investidoEResultado', () => {
+  it('patrimônio − (compras − vendas) = resultado, com o lucro já vendido', () => {
+    const trades = [trade({ id: 'a', noteId: 'n1', feesCents: 100 }), trade({ id: 'v', noteId: 'n2', tradeDate: '2026-02-10', side: 'V', qty: 4, priceCents: 1500, feesCents: 50 })]
+    const rfMoves = [
+      { id: 'a', key: 'cdb', product: 'CDB', date: '2026-01-05', kind: 'aplicacao', qty: 2, valueCents: 4000, sourceKey: '' },
+      { id: 'b', key: 'cdb', product: 'CDB', date: '2026-02-05', kind: 'saida', qty: 1, valueCents: 2600, sourceKey: '' },
+    ] as Parameters<typeof investidoEResultado>[1]['rfMoves']
+    // 6 ações a R$ 12 e um CDB que vale R$ 23
+    const p = buildPortfolio(replay(trades, []).positions, [{ symbol: 'AAAA3.SA', priceCents: 1200, fetchedAt: '2026-03-01T12:00:00Z', source: 'yahoo' }], [], [], '2026-03-01',
+      { rf: rfHoldings(rfMoves, [{ key: 'cdb', product: 'CDB', asOf: '2026-03-01', qty: 1, valueCents: 2300, appliedCents: null, issuer: null, indexer: null, maturity: null } as unknown as RfPosition]), crypto: [] })
+    const r = investidoEResultado(p, { trades, events: [], rfMoves }, '2026-03')
+    expect(p.totalValueCents).toBe(7200 + 2300)
+    expect(r.investidoCents).toBe((10_100 - 5950) + (4000 - 2600))
+    expect(r.resultadoCents).toBe(p.totalValueCents - r.investidoCents)
+  })
+})
+
+describe('soDoTipo', () => {
+  it('fica com o tipo pedido e segue a troca de ticker', () => {
+    const dv = (id: string, ticker: string): Dividend => ({ id, ticker, kind: 'Rendimento', payDate: '2026-03-01', amountCents: 1, broker: null, source: 'manual', sourceKey: null })
+    const events = [{ id: 'e', kind: 'mudanca_ticker', ticker: 'FFFF11', newTicker: 'GGGG11', date: '2026-02-01' }] as unknown as Parameters<typeof soDoTipo>[0]['events']
+    const r = soDoTipo({ trades: [trade({}), trade({ id: 'f', assetType: 'FII', ticker: 'FFFF11' })], events, dividends: [dv('1', 'AAAA3'), dv('2', 'FFFF11'), dv('3', 'GGGG11')] }, 'FII')
+    expect([r.trades.map(t => t.id), r.events.length, r.dividends.map(d => d.id)]).toEqual([['f'], 1, ['2', '3']])
+  })
+})
+
+describe('gráfico do resultado', () => {
+  it('proventos e juros acumulados, sem o que ainda vai ser pago', () => {
+    const dv = (id: string, payDate: string, amountCents: number): Dividend => ({ id, ticker: 'AAAA3', kind: 'Dividendo', payDate, amountCents, broker: null, source: 'manual', sourceKey: null })
+    const juros = [{ id: 'j', key: 'cdb', product: 'CDB', date: '2026-02-05', kind: 'juros', qty: 0, valueCents: 50, sourceKey: '' }] as Parameters<typeof recebidoByMonth>[1]
+    expect(recebidoByMonth([dv('a', '2025-06-01', 100), dv('b', '2026-03-02', 30), dv('c', '2026-03-30', 999)], juros, '2026-03-10', 3)).toEqual([100, 150, 180])
+  })
+  it('ganho sem histórico cresce com o aplicado e termina no de hoje', () => {
+    expect(distribuirGanho(600, [0, 1000, 2000, 3000])).toEqual([0, 100, 300, 600])
+    expect(distribuirGanho(-600, [0, 0])).toEqual([0, -600])
   })
 })
 
@@ -178,8 +224,8 @@ describe('período da evolução', () => {
     expect(pontosDoPeriodo('inicio', null, '2026-12').n).toBe(2)
   })
 
-  it('aportes já sem as retiradas; a soma fecha com o que saiu do bolso', () => {
-    const base = { events: [], dividends: [], proventos: 'saco' as const, rfMoves: [
+  it('aportes já sem as vendas; a soma fecha com o investido', () => {
+    const base = { events: [], rfMoves: [
       { id: 'a', key: 'cdb', product: 'CDB', date: '2025-12-01', kind: 'aplicacao', qty: 1, valueCents: 4000, sourceKey: '' },
       { id: 'b', key: 'cdb', product: 'CDB', date: '2026-02-01', kind: 'saida', qty: 1, valueCents: 4500, sourceKey: '' },
       { id: 'c', key: 'cdb2', product: 'CDB', date: '2026-02-01', kind: 'aplicacao', qty: 1, valueCents: 4500, sourceKey: '' },
@@ -190,10 +236,10 @@ describe('período da evolução', () => {
     const meses = aportesPorMes(serie, months, true)
     expect(meses).toEqual([
       { label: '2025-11', bolsa: 10_000, rf: 0, exterior: 0 }, { label: '2025-12', bolsa: 0, rf: 4000, exterior: 0 },
-      { label: '2026-01', bolsa: -4000, rf: 0, exterior: 700 }, { label: '2026-02', bolsa: 0, rf: 500, exterior: 0 },
+      { label: '2026-01', bolsa: -8000, rf: 0, exterior: 700 }, { label: '2026-02', bolsa: 0, rf: 0, exterior: 0 },
     ])
     expect(meses.reduce((s, m) => s + m.bolsa + m.rf + m.exterior, 0)).toBe(serie.total.at(-1))
-    expect(porAno(meses)).toEqual([{ label: '2025', bolsa: 10_000, rf: 4000, exterior: 0 }, { label: '2026', bolsa: -4000, rf: 500, exterior: 700 }])
+    expect(porAno(meses)).toEqual([{ label: '2025', bolsa: 10_000, rf: 4000, exterior: 0 }, { label: '2026', bolsa: -8000, rf: 0, exterior: 700 }])
     expect(aportesPorMes(serie, months, false).map(m => m.label)).toEqual(['2025-12', '2026-01', '2026-02'])
   })
 

@@ -1,9 +1,10 @@
 import type { ISODate } from '../domain/types.ts'
 import type { Db } from './db.ts'
 import type { Account, CategoryRule, Txn } from '../domain/records.ts'
+import type { PriceSet } from '../domain/assinaturas.ts'
 import type { PlanCategory, PlanKind } from '../domain/categoriaPlano.ts'
 
-export interface GastosData { accounts: Account[]; txns: Txn[]; categories: PlanCategory[]; rules: CategoryRule[]; overrides: Record<string, string> /* fingerprint → categoryId */; dismissed: string[] /* merchantKey */; pluggyItems: { itemId: string; label: string }[]; ownerNames: string[] /* variações do nome do titular, para Pix entre contas suas */; companyNames: string[] /* nome ou CNPJ da empresa do titular: o que ela paga é Receita */; ruleSuggestionsDismissed: string[] /* padrões que o usuário não quer virar regra */; canceledSubs: Record<string, ISODate> /* merchantKey → dia em que a pessoa marcou "cancelei" */; confirmedSubs?: string[] /* merchantKey que a pessoa disse "é assinatura" */ }
+export interface GastosData { accounts: Account[]; txns: Txn[]; categories: PlanCategory[]; rules: CategoryRule[]; overrides: Record<string, string> /* fingerprint → categoryId */; dismissed: string[] /* merchantKey */; pluggyItems: { itemId: string; label: string }[]; ownerNames: string[] /* variações do nome do titular, para Pix entre contas suas */; companyNames: string[] /* nome ou CNPJ da empresa do titular: o que ela paga é Receita */; ruleSuggestionsDismissed: string[] /* padrões que o usuário não quer virar regra */; canceledSubs: Record<string, ISODate> /* merchantKey → dia em que a pessoa marcou "cancelei" */; confirmedSubs?: string[] /* merchantKey que a pessoa disse "é assinatura" */; aliases?: Record<string, string> /* descrição normalizada → nome que a pessoa deu */; paidOff?: Record<string, ISODate> /* chave da compra parcelada → dia em que a pessoa disse que quitou */; subPrices?: Record<string, PriceSet> /* merchantKey → valor informado pela pessoa */ }
 
 type TxnInput = Omit<Txn, 'id' | 'accountId'>
 
@@ -14,6 +15,9 @@ const SUGGESTIONS_KEY = 'categorias.sugestoesRecusadas'
 // shortcut: a sub fica num JSON (filha → pai) no meta, sem migração; vira coluna parent_id quando houver migração para isso
 const PARENTS_KEY = 'categorias.pai'
 const CONFIRMED_KEY = 'assinaturas.confirmadas'
+const ALIASES_KEY = 'gastos.apelidos'
+const PAID_OFF_KEY = 'parcelas.quitadas'
+const SUB_PRICES_KEY = 'assinaturas.valores'
 const CAT_COLS = 'id, name, counts_as_spending AS "countsAsSpending", builtin, icon, color'
 
 const readMeta = async <T>(db: Db, key: string, empty: T): Promise<T> => {
@@ -24,7 +28,7 @@ const writeMeta = (db: Db, key: string, value: unknown) =>
   db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)])
 
 export async function loadGastos(db: Db): Promise<GastosData> {
-  const [accounts, txns, categories, rules, overrides, dismissed, pluggyItems, owner, company, refused, canceled, parents, confirmed] = await Promise.all([
+  const [accounts, txns, categories, rules, overrides, dismissed, pluggyItems, owner, company, refused, canceled, parents, confirmed, aliases, paidOff, subPrices] = await Promise.all([
     db.select<Account>('SELECT id, source, external_id AS "externalId", institution, name, kind, number, item_id AS "itemId", last_sync_at AS "lastSyncAt", balance_cents AS "balanceCents", balance_at AS "balanceAt" FROM accounts ORDER BY institution, name'),
     db.select<Txn>(`SELECT ${TXN_COLS} FROM transactions ORDER BY date, id`),
     db.select<PlanCategory>(`SELECT ${CAT_COLS}, plan_kind AS "planKind" FROM categories ORDER BY builtin DESC, row_seq`)
@@ -40,6 +44,9 @@ export async function loadGastos(db: Db): Promise<GastosData> {
     db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'assinaturas.canceladas'"),
     readMeta<Record<string, string>>(db, PARENTS_KEY, {}),
     readMeta<string[]>(db, CONFIRMED_KEY, []),
+    readMeta<Record<string, string>>(db, ALIASES_KEY, {}),
+    readMeta<Record<string, ISODate>>(db, PAID_OFF_KEY, {}),
+    readMeta<Record<string, PriceSet>>(db, SUB_PRICES_KEY, {}),
   ])
   const ids = new Set(categories.map(c => c.id))
   return {
@@ -55,6 +62,9 @@ export async function loadGastos(db: Db): Promise<GastosData> {
     ruleSuggestionsDismissed: refused[0] ? JSON.parse(refused[0].value) as string[] : [],
     canceledSubs: canceled[0] ? JSON.parse(canceled[0].value) as Record<string, ISODate> : {},
     confirmedSubs: confirmed,
+    aliases,
+    paidOff,
+    subPrices,
   }
 }
 
@@ -173,6 +183,20 @@ export async function confirmSubscription(db: Db, merchantKey: string): Promise<
   if (!list.includes(merchantKey)) await writeMeta(db, CONFIRMED_KEY, [...list, merchantKey])
 }
 
+const patchMeta = async <T>(db: Db, key: string, ids: string[], value: T | null): Promise<void> => {
+  const next = await readMeta<Record<string, T>>(db, key, {})
+  for (const id of ids) if (value) next[id] = value; else delete next[id]
+  await writeMeta(db, key, next)
+}
+
+/** Nome que a pessoa dá a uma cobrança (por descrição normalizada); vazio volta ao nome do extrato. */
+export const saveAlias = (db: Db, norms: string[], alias: string): Promise<void> => patchMeta(db, ALIASES_KEY, norms, alias.trim().slice(0, 60) || null)
+
+/** Marca compras parceladas como quitadas em `day`, sem esperar o banco; `null` desfaz. */
+export const setPurchasesPaidOff = (db: Db, keys: string[], day: ISODate | null): Promise<void> => patchMeta(db, PAID_OFF_KEY, keys, day)
+
+/** Valor novo de uma assinatura, antes de a cobrança chegar; `null` volta ao da última cobrança. */
+export const setSubscriptionPrice = (db: Db, merchantKey: string, price: PriceSet | null): Promise<void> => patchMeta(db, SUB_PRICES_KEY, [merchantKey], price)
 
 export async function dismissRuleSuggestion(db: Db, pattern: string): Promise<void> {
   const [row] = await db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [SUGGESTIONS_KEY])

@@ -7,14 +7,18 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
-import { formatBRL, monthOf } from '../domain/money'
+import { editCents, formatBRL, monthOf } from '../domain/money'
 import type { Subscription } from '../domain/assinaturas'
 import { normalizeDescription, NO_FILTER } from '../domain/gastos'
 import { todayISO, useData } from '../state/DataProvider'
 import { nextCharges, totalsOfSubscriptions } from './categorias/build'
+import { ApelidoDialog, type Alvo } from './lancamentos/ApelidoDialog'
 import { shortAccountLabel, txnName } from './lancamentos/build'
+import { parseMoney } from './notas/build'
 import { useCats } from './lancamentos/cats'
 import { errText, plural } from '../domain/text'
 import { useViewMode } from '../ui/mode'
@@ -30,13 +34,15 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
   const { byId, label } = useCats()
   const simples = useViewMode() === 'simples'
   const [removing, setRemoving] = useState<Subscription | null>(null)
+  const [pricing, setPricing] = useState<Subscription | null>(null)
+  const [renaming, setRenaming] = useState<Alvo | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const today = todayISO()
   const t = totalsOfSubscriptions(subs)
   const next = nextCharges(subs, today, 400).list[0]
   const accounts = new Map(data.accounts.map(a => [a.id, a]))
-  const nameOf = (s: Subscription) => txnName(s.name)
+  const nameOf = (s: Subscription) => gastos.alias(s.name) ?? txnName(s.name)
   const fresh = subs.find(s => s.active && s.charges <= NEW_UP_TO && !(data.confirmedSubs ?? []).includes(s.merchantKey))
 
   const run = async (what: string, fn: () => Promise<unknown>) => {
@@ -68,6 +74,8 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Mais ações de ${name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => openTxns(s)}>Ver lançamentos</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setRenaming({ norms: [normalizeDescription(s.name)], original: txnName(s.name), alias: gastos.alias(s.name) ?? '' })}>Dar um apelido</DropdownMenuItem>
+              {s.active && <DropdownMenuItem onSelect={() => setPricing(s)}>Atualizar valor</DropdownMenuItem>}
               {s.active && <DropdownMenuItem disabled={busy} onSelect={() => void run(`Não foi possível cancelar "${name}"`, () => api.gastosRepo.setSubscriptionCanceled(data.canceledSubs, s.merchantKey, today))}>Cancelei</DropdownMenuItem>}
               {s.canceledAt && <DropdownMenuItem disabled={busy} onSelect={() => void run(`Não foi possível desfazer "${name}"`, () => api.gastosRepo.setSubscriptionCanceled(data.canceledSubs, s.merchantKey, null))}>Desfazer cancelamento</DropdownMenuItem>}
               <DropdownMenuSeparator />
@@ -85,7 +93,9 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
         {!simples && share !== null && <div className="flex flex-col gap-1.5"><Progress value={share} className="h-1.5" aria-label={`${share}% do total`} /><span className="text-xs text-muted-foreground">{share}% do que você gasta com assinaturas</span></div>}
         {s.active && (
           <div className="mt-auto border-t pt-3 text-xs">
-            {s.previousAmountCents !== null
+            {s.informed
+              ? <span className="text-muted-foreground">Valor informado por você · a última cobrança foi {formatBRL(s.lastCents)}</span>
+              : s.previousAmountCents !== null
               ? <span className="text-s-duvida">Subiu de {formatBRL(s.previousAmountCents)} pra {formatBRL(s.amountCents)} (+{Math.round(((s.amountCents - s.previousAmountCents) / s.previousAmountCents) * 100)}%)</span>
               : <span className="text-muted-foreground">Cancelar economiza <b className="text-foreground">{formatBRL(s.yearlyCents)}</b> por ano</span>}
           </div>
@@ -98,6 +108,8 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
   return (
     <>
       <PageHeader title="Assinaturas" subtitle={subs.length ? `${plural(t.active, 'ativa', 'ativas')} · ${formatBRL(t.monthlyCents)} por mês · ${formatBRL(t.yearlyCents)} por ano` : 'Cobranças que se repetem todo mês ou todo ano. Compras parceladas não entram.'} />
+      {pricing && <ValorDialog sub={pricing} name={nameOf(pricing)} onClose={() => setPricing(null)} />}
+      {renaming && <ApelidoDialog alvo={renaming} onClose={() => setRenaming(null)} />}
       {error && <div role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">{error}</div>}
       {subs.length === 0 ? (
         <Card className="p-5 text-sm text-muted-foreground">Nenhuma cobrança repetida encontrada ainda. Elas aparecem depois de 3 meses de lançamentos.</Card>
@@ -144,5 +156,35 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+function ValorDialog({ sub: s, name, onClose }: { sub: Subscription; name: string; onClose(): void }) {
+  const { api, reload } = useData()
+  const [value, setValue] = useState(editCents(s.amountCents))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = async (text: string | null) => {
+    setBusy(true)
+    try {
+      await api.gastosRepo.setSubscriptionPrice(s.merchantKey, text === null ? null : { cents: parseMoney(text, 'Valor'), day: todayISO() })
+      await reload(); onClose()
+    } catch (e) { setError(`Não foi possível salvar o valor: ${errText(e)}`); setBusy(false) }
+  }
+  return (
+    <Dialog open onOpenChange={o => { if (!o && !busy) onClose() }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Atualizar valor de {name}</DialogTitle>
+          <DialogDescription>Quanto vai custar {s.period === 'mensal' ? 'por mês' : 'por ano'}. O plano usa esse valor a partir da próxima cobrança; quando ela chegar, vale o que o banco cobrou.</DialogDescription>
+        </DialogHeader>
+        <Input autoFocus aria-label="Valor" inputMode="decimal" className="font-mono" value={value} disabled={busy} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !busy) void save(value) }} />
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        <DialogFooter>
+          {s.informed && <Button variant="outline" disabled={busy} onClick={() => void save(null)}>Usar o da última cobrança</Button>}
+          <Button disabled={busy} onClick={() => void save(value)}>Salvar</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -14,6 +14,7 @@ export interface Purchase {
   accountId: string; norm: string; name: string; total: number; amountCents: Cents /* da parcela mais recente */
   members: { n: number; date: ISODate; amountCents: Cents; txnId: string }[]; maxN: number
   open: boolean // ainda falta parcela: a última não apareceu, ou há parcela com data futura
+  paidOff?: ISODate // a pessoa disse que quitou neste dia e o banco ainda não mostrou: fechada por ela
   keys: Set<string> // chaves de sugestão de todas as variações ("parc:conta|descrição|total|valor"), para achar as linhas do plano
 }
 
@@ -23,7 +24,7 @@ const near = (a: Cents, b: Cents) => Math.abs(a - b) <= Math.max(5, Math.round(M
 const sameDesc = (a: string, b: string) => a === b || a.startsWith(b) || b.startsWith(a)
 export const parcKey = (accountId: string, norm: string, total: number, amountCents: Cents) => `parc:${accountId}|${norm}|${total}|${amountCents}`
 
-export function purchases(txns: Txn[], today: ISODate): Purchase[] {
+export function purchases(txns: Txn[], today: ISODate, paidOff: Record<string, ISODate> = {} /* chave da compra → dia */): Purchase[] {
   const out: Purchase[] = []
   for (const t of [...txns].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
     const m = nOf(t)
@@ -39,7 +40,12 @@ export function purchases(txns: Txn[], today: ISODate): Purchase[] {
     } else out.push({ accountId: t.accountId, norm, name: t.description, total, amountCents, members: [{ n, date: t.date, amountCents, txnId: t.id }], maxN: n, open: true, keys: new Set([key]) })
   }
   // pelo calendário já teria terminado (ex.: a 1ª repetida pela XP, sozinha meses depois da compra ter fechado): fechada
-  for (const p of out) p.open = (p.maxN < p.total && rawInstallment(p, monthOf(today)) <= p.total) || p.members.some(x => x.date > today)
+  for (const p of out) {
+    p.open = (p.maxN < p.total && rawInstallment(p, monthOf(today)) <= p.total) || p.members.some(x => x.date > today)
+    // só vale para a compra que já existia no dia: outra igual, feita depois, segue em aberto
+    const day = [...p.keys].flatMap(k => paidOff[k] ?? []).sort().at(-1)
+    if (p.open && day && p.members.some(x => x.date <= day)) { p.open = false; p.paidOff = day }
+  }
   return out
 }
 
@@ -80,6 +86,18 @@ export function prepaidTxnIds(ps: Purchase[], today: ISODate): Set<string> {
 export const purchaseOfKey = (ps: Purchase[], sourceKey: string | null): Purchase | null =>
   sourceKey?.startsWith('parc:') ? ps.find(p => p.keys.has(sourceKey.replace(/@\d{4}-\d{2}$/, ''))) ?? null : null
 
+/** Descrições do extrato (normalizadas) por trás de uma linha de assinatura ou parcela do plano: é nelas que o apelido é guardado. */
+export function normsOfKey(ps: Purchase[], sourceKey: string | null): string[] {
+  if (!sourceKey || !/^(sub|parc):/.test(sourceKey)) return []
+  return [...new Set([sourceKey.replace(/@\d{4}-\d{2}$/, ''), ...(purchaseOfKey(ps, sourceKey)?.keys ?? [])].map(k => k.split('|')[1]))].filter(Boolean)
+}
+
+/** O que falta de uma compra: as parcelas que ainda não apareceram até `today`. */
+export function remaining(p: Purchase, today: ISODate): { count: number; cents: Cents } {
+  const count = p.total - Math.max(0, ...p.members.filter(x => x.date <= today).map(x => x.n))
+  return { count, cents: count * p.amountCents }
+}
+
 /**
  * Parcela do plano com a categoria que a compra tem hoje nos lançamentos (a da parcela mais recente): a gravada na linha é a de quando
  * ela entrou no plano e não acompanha a troca feita em Lançamentos.
@@ -108,7 +126,7 @@ export function staleInstallmentLines(lines: BudgetLine[], ps: Purchase[], from:
     if (!p.open) {
       const first = p.members.find(x => x.n === 1), second = p.members.find(x => x.n === 2)
       const byPurchase = !!first && !!second && Math.abs(Date.parse(second.date) - Date.parse(first.date)) < 5 * 86_400_000
-      const real = p.members.some(x => x.n === l.installmentCurrent && monthOf(x.date) === l.month) || (byPurchase && installmentIn(p, l.month) === p.total)
+      const real = p.members.some(x => x.n === l.installmentCurrent && monthOf(x.date) === l.month) || (!p.paidOff && byPurchase && installmentIn(p, l.month) === p.total)
       if (!real) { out.push(l); continue }
     }
     const k = `${l.month}|${ps.indexOf(p)}`

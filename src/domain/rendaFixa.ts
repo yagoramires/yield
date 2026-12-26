@@ -107,5 +107,18 @@ export function rfAppliedByMonth(moves: RfMove[], lastMonth: Month, n: number): 
   })
 }
 
+/** Aplicado menos resgatado (pelo valor recebido; juros não entram), acumulado no fim de cada mês. O resgate sem a aplicação no histórico fica de fora. */
+export function rfLiquidoByMonth(moves: RfMove[], lastMonth: Month, n: number): { month: Month; cents: Cents }[] {
+  const byKey = new Map<string, Open>()
+  const fluxos = byDate(moves).filter(m => m.kind !== 'juros').map(m => {
+    const antes = byKey.get(m.key) ?? { qty: 0, applied: 0, partial: false }
+    applyMove(byKey, m)
+    if (m.kind === 'aplicacao') return { month: monthOf(m.date), cents: m.valueCents ?? 0 }
+    // sem o valor do resgate, sai pelo custo
+    return { month: monthOf(m.date), cents: -(m.valueCents === null ? antes.applied - byKey.get(m.key)!.applied : Math.round(m.valueCents * (m.qty > antes.qty + 1e-6 ? antes.qty / m.qty : 1))) }
+  })
+  return Array.from({ length: n }, (_, k) => addMonths(lastMonth, k - n + 1)).map(month => ({ month, cents: fluxos.reduce((s, f) => s + (f.month <= month ? f.cents : 0), 0) }))
+}
+
 // shortcut: a instituição só existe dentro da source_key da Movimentação (b3rf:data:mov:produto:instituição:…); virar coluna se precisar de mais.
 export const rfInstitution = (m: RfMove): string | null => m.sourceKey.split(`:${m.product}:`)[1]?.split(':')[0] || null

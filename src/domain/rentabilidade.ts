@@ -37,6 +37,21 @@ export function portfolioIndex(trades: Trade[], events: CorporateEvent[], divide
   return out
 }
 
+/**
+ * Mesmo índice, para quem só tem as séries do fim de cada mês: valor, investido (compras menos vendas) e recebido (proventos e juros),
+ * os dois últimos acumulados. O que entrou ou saiu no mês não conta como ganho.
+ */
+export function indiceDeFluxos(valor: Cents[], investido: Cents[], recebido: Cents[]): (number | null)[] {
+  const out: (number | null)[] = []
+  valor.forEach((v, i) => {
+    const last = out[i - 1] ?? null
+    if (last === null) { out.push(v > 0 ? 100 : null); return }
+    const fluxo = investido[i] - investido[i - 1], base = valor[i - 1] + Math.max(fluxo, 0)
+    out.push(base > 0 ? last * ((v + Math.max(-fluxo, 0) + recebido[i] - recebido[i - 1]) / base) : last)
+  })
+  return out
+}
+
 /** Índice de um preço (base 100 no primeiro mês); sem fechamento no mês, repete o último. */
 export function closeIndex(closes: Map<Month, number>, months: Month[]): (number | null)[] {
   const base = upTo(closes, months[0]) ?? closes.get([...closes.keys()].sort()[0])

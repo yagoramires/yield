@@ -1,4 +1,4 @@
-import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
+import { ReferenceLine, Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { cn } from '@/lib/utils'
 import { SemDados, TipRow, temSerie } from '../../ui/charts'
@@ -19,6 +19,7 @@ export function Linhas({ series, labels, ticks, format, tickFormat = format, cla
         <XAxis dataKey="label" ticks={ticks.map(i => labels[i])} interval={0} tickLine={false} axisLine={false} />
         <YAxis domain={['auto', 'auto']} tickCount={3} tickFormatter={tickFormat} width="auto" tickLine={false} axisLine={false} />
         <ChartTooltip content={<ChartTooltipContent formatter={(v, name, item) => v == null ? null : <TipRow color={item.color} label={String(name)} value={format(Number(v))} />} />} />
+        {series.some(s => s.values.some(v => v !== null && v < 0)) && <ReferenceLine y={0} stroke="var(--border)" />}
         {series.map((s, k) => {
           const linha = { dataKey: `s${k}`, name: s.label, stroke: s.color, strokeWidth: s.dashed ? 1.5 : 2, strokeDasharray: s.dashed ? '4 4' : undefined, dot: false, type: 'linear' as const }
           return s.area ? <Area key={s.label} {...linha} fill={s.color} fillOpacity={0.12} /> : <Line key={s.label} {...linha} />

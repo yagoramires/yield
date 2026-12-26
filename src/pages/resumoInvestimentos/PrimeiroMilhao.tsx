@@ -49,7 +49,7 @@ function useIpca(on: boolean): { ipca: number | null; error: string | null } {
   return on ? r : { ipca: null, error: null }
 }
 
-/** Quanto falta para a meta no ritmo atual. `aportes` é o acumulado mensal do que saiu do bolso. */
+/** Quanto falta para a meta no ritmo atual. `aportes` é o acumulado mensal do investido (compras menos vendas). */
 export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: Cents; aportes: Cents[] }) {
   const { data, api, reload } = useData()
   const { brl, short } = useHideValues()

@@ -17,8 +17,8 @@ const SHOWN = 3
 const weekday = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric' }).replace('.', '')
 
 /** Card "Pra categorizar": um clique numa sugestão salva; "sempre que aparecer" vira regra. */
-export function Inbox({ items, byId, label, accounts, busy, onPick }: {
-  items: InboxItem[]; byId: Map<string, PlanCategory>; label(c: PlanCategory | null): string; accounts: Map<string, Account>; busy: boolean
+export function Inbox({ items, alias, byId, label, accounts, busy, onPick }: {
+  items: InboxItem[]; alias(description: string): string | undefined; byId: Map<string, PlanCategory>; label(c: PlanCategory | null): string; accounts: Map<string, Account>; busy: boolean
   onPick(t: Txn, categoryId: string, always: boolean): void
 }) {
   const [all, setAll] = useState(false)
@@ -35,7 +35,7 @@ export function Inbox({ items, byId, label, accounts, busy, onPick }: {
       </div>
       <div className="divide-y">
         {shown.map(({ txn: t, transfer, lastId, suggestions }) => {
-          const { via } = cleanDescription(t.description), name = txnName(t.description)
+          const { via } = cleanDescription(t.description), name = alias(t.description) ?? txnName(t.description)
           const last = lastId ? byId.get(lastId) ?? null : null
           const pattern = suggestRulePattern(t.description)
           const hint = last ? (transfer ? <>Da última vez que foi pra {name}, você pôs em <b className="font-medium text-foreground">{label(last)}</b></> : <>Você já pôs aqui em <b className="font-medium text-foreground">{label(last)}</b></>)

@@ -8,7 +8,6 @@ import { HBars } from '../ui/charts'
 import { useViewMode } from '../ui/mode'
 import { useB3Import } from './configuracoes/useB3Import'
 import { buildDividend, byTicker, filterDividends, groupByMonth, KINDS, summary, yearTable, yieldOnCost, type DividendForm } from './proventos/build'
-import { ProventosModo } from './proventos/Modo'
 import { rfJuros } from '../domain/rendaFixa'
 import { DateField } from '../ui/DateField'
 import { Select } from '../ui/Select'
@@ -236,7 +235,6 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
         {all.some(d => d.source === 'planilha') && <p className="text-xs text-muted-foreground">Da planilha antiga só vem o total do mês (dia 01). Ao importar o extrato da B3, ele substitui o valor da planilha naquele mês e ticker.</p>}
       </>)}
 
-      <ProventosModo />
 
       <AlertDialog open={confirm !== null} onOpenChange={o => { if (!o) setConfirm(null) }}>
         <AlertDialogContent>

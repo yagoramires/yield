@@ -12,7 +12,7 @@ const counts = (t: Txn, c: Category | null) => c === null || c.countsAsSpending 
 
 export const daysInMonth = (m: Month) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate()
 
-export function filterTxns(txns: Txn[], accounts: Account[], cat: Cat, month: Month, f: TxnFilter): Txn[] {
+export function filterTxns(txns: Txn[], accounts: Account[], cat: Cat, month: Month, f: TxnFilter, alias: (description: string) => string | undefined = () => undefined): Txn[] {
   const kind = new Map(accounts.map(a => [a.id, a.kind]))
   const q = normalizeDescription(f.search)
   const raw = f.search.trim().toLowerCase() // "123" ou "pg" normalizam para vazio: aí a busca é literal
@@ -22,8 +22,9 @@ export function filterTxns(txns: Txn[], accounts: Account[], cat: Cat, month: Mo
     // "sem" é só gasto sem categoria, o mesmo que soma a barra "Sem categoria" do Resumo
     if (f.categoryId === 'sem' && !(cat(t) === null && t.amountCents < 0)) return false
     if (f.categoryId !== null && f.categoryId !== 'sem' && cat(t)?.id !== f.categoryId) return false
-    if (q) return normalizeDescription(t.description).includes(q)
-    return !raw || t.description.toLowerCase().includes(raw)
+    if (q && normalizeDescription(t.description).includes(q)) return true
+    if (raw && alias(t.description)?.toLowerCase().includes(raw)) return true
+    return !raw || (!q && t.description.toLowerCase().includes(raw))
   })
 }
 

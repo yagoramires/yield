@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cdiIndex, closeIndex, portfolioIndex, rentOver } from './rentabilidade'
+import { indiceDeFluxos, cdiIndex, closeIndex, portfolioIndex, rentOver } from './rentabilidade'
 import type { Dividend, Trade } from './types'
 
 const tr = (side: 'C' | 'V', qty: number, price: number, date: string): Trade =>
@@ -49,4 +49,11 @@ describe('rentOver', () => {
     expect(r.cdiMonthPct).toBe(1)
     expect(rentOver([], [], [], { closes: new Map(), ibov, cdi }, '2026-09', 11).cdiPct).toBeCloseTo((1.01 ** 11 - 1) * 100)
   })
+})
+
+it('indiceDeFluxos: compra e venda não contam como ganho; provento conta', () => {
+  // começa em 1000; compra 500 e fica parado; recebe 150 (10%); vende 750 e fica parado
+  const r = indiceDeFluxos([0, 1000, 1500, 1500, 750], [0, 1000, 1500, 1500, 750], [0, 0, 0, 150, 150])
+  expect(r[0]).toBeNull()
+  expect(r.slice(1).map(v => Math.round(v! * 100) / 100)).toEqual([100, 100, 110, 110])
 })

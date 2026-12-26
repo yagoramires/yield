@@ -4,7 +4,7 @@ import { replay } from '../domain/ledger'
 import {
   deleteEvent, deleteManualAsset, deleteNote, deletePayment, deleteQuote, getAlias, loadAll, renormalizeBrokers, replaceNote,
   saveAlias, saveEvent, saveManualAsset, saveNote, saveOpeningLoss, savePayment, setBonificacaoCost, upsertDividends, upsertQuote,
-  saveProventosMode, saveSaques, saveMetasClasse, savePerguntas, saveRespostas, saveProjecaoConfig,
+  saveMetasClasse, savePerguntas, saveRespostas, saveProjecaoConfig,
 } from './repo'
 import { PERGUNTAS_PADRAO } from '../domain/diagrama'
 
@@ -254,21 +254,6 @@ describe('arquivo', () => {
     expect(await createLegacySqliteDb(p).select("SELECT value FROM meta WHERE key = 'k'")).toEqual([{ value: 'v' }])
     await expect(createRawDb().select('SELECT * FROM meta')).rejects.toThrow()
   })
-})
-
-test('proventos: reinvisto até a pessoa escolher sacar; a escolha fica gravada', async () => {
-  const db = await createTestDb()
-  expect((await loadAll(db)).proventos).toBe('reinvisto')
-  await saveProventosMode(db, 'saco')
-  expect((await loadAll(db)).proventos).toBe('saco')
-})
-
-test('saques de proventos: lista vazia no começo, grava inteira e descarta item quebrado', async () => {
-  const db = await createTestDb()
-  expect((await loadAll(db)).saques).toEqual([])
-  const ok = { id: 's1', date: '2026-12-10', amountCents: 10_000 }
-  await saveSaques(db, [ok, { ...ok, id: 's2', amountCents: -1 }])
-  expect((await loadAll(db)).saques).toEqual([ok])
 })
 
 describe('config do aporte', () => {

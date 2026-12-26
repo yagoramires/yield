@@ -17,7 +17,7 @@ import { REFRESH_MS } from '../quotes/yahoo'
 import { yahooSymbol } from '../domain/ledger'
 import { monthOf } from '../domain/money'
 import type { GastosData } from '../db/gastosRepo'
-import { categorize } from '../domain/gastos'
+import { categorize, normalizeDescription } from '../domain/gastos'
 import { pairTransfers, type TransferLink } from '../domain/transferencias'
 import { planKindOf } from '../domain/categoriaPlano'
 import { detectSubscriptions, type Subscription } from '../domain/assinaturas'
@@ -38,6 +38,7 @@ export interface Gastos {
   prepaid: Set<string> // parcelas antecipadas (mesma compra, mesma data): já pagas, não contam como gasto
   transfers: Map<string, TransferLink> // id do lançamento → o outro lado do par entre contas suas
   subscriptions: Subscription[]
+  alias(description: string): string | undefined // nome que a pessoa deu a essa cobrança; a descrição do extrato não muda
   purchases: Purchase[] // compras parceladas no cartão, calculadas uma vez por mudança nos lançamentos
   syncing: boolean
   lastSyncResult: SyncResult | null
@@ -89,7 +90,7 @@ export const todayISO = () => {
 export function categorizer(g: GastosData) {
   const accounts = new Map(g.accounts.map(a => [a.id, a]))
   const transfers = pairTransfers(g.txns, g.accounts, g.overrides)
-  const ps = purchases(g.txns, todayISO())
+  const ps = purchases(g.txns, todayISO(), g.paidOff)
   const prepaid = prepaidTxnIds(ps, todayISO())
   // dinheiro que só trocou de conta dentro do app não é aporte, nem quando a saída foi marcada como investimento
   const moved = pairTransfers(g.txns, g.accounts, {})
@@ -251,7 +252,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
   const gastosDerived = useMemo(() => {
     if (!gastosData) return null
     const g = categorizer(gastosData)
-    return { ...g, subscriptions: detectSubscriptions(gastosData.txns, g.categorize, gastosData.dismissed, todayISO(), gastosData.canceledSubs) }
+    return { ...g, alias: (d: string) => gastosData.aliases?.[normalizeDescription(d)], subscriptions: detectSubscriptions(gastosData.txns, g.categorize, gastosData.dismissed, todayISO(), gastosData.canceledSubs, gastosData.subPrices) }
   }, [gastosData])
 
   // o plano se mantém sozinho a cada mudança nos dados; `streak` corta um laço se uma rodada sempre achar o que mudar

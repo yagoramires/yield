@@ -98,7 +98,7 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
             {soon.list.slice(0, 5).map(s => (
               <Card key={s.merchantKey} className={cn('min-w-0 gap-0.5 p-3', s.nextDate <= today && 'border-primary/50')}>
                 <span className="truncate text-xs text-muted-foreground">{s.nextDate === today ? 'Hoje' : s.nextDate < today ? 'Atrasada' : WEEKDAY[new Date(`${s.nextDate}T12:00:00`).getDay()]} · {brDay(s.nextDate)}</span>
-                <span className="truncate text-sm font-medium text-foreground">{cleanDescription(s.name).name}</span>
+                <span className="truncate text-sm font-medium text-foreground">{gastos.alias(s.name) ?? cleanDescription(s.name).name}</span>
                 <span className="font-mono text-sm tabular-nums">{cents(s.amountCents)}</span>
               </Card>
             ))}

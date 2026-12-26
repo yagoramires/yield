@@ -166,7 +166,7 @@ export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLanc
                 const c = spendCat(t)
                 return (
                   <Button key={t.id} variant="ghost" className="h-auto w-full justify-between gap-3 rounded-none px-0 py-2 font-normal hover:bg-transparent hover:underline" onClick={() => open({ search: t.description })}>
-                    <span className="min-w-0 truncate text-left text-sm" title={t.description}>{txnName(t.description)}
+                    <span className="min-w-0 truncate text-left text-sm" title={t.description}>{gastos.alias(t.description) ?? txnName(t.description)}
                       <span className="ml-2 text-xs text-muted-foreground">{label(c ? byId.get(c.id) ?? c : null)} · dia {t.date.slice(8, 10)}{t.pending ? ' · pendente' : ''}</span></span>
                     <Money cents={-t.amountCents} className="text-sm font-semibold" />
                   </Button>
