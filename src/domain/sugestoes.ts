@@ -11,9 +11,9 @@ export function suggestForMonth(month: Month, subscriptions: Subscription[], txn
   const out: Suggestion[] = []
   for (const s of subscriptions) {
     if (!s.active || (s.period === 'anual' && s.nextDate.slice(0, 7) !== month)) continue
-    const desc = s.merchantKey.slice(s.merchantKey.indexOf('|') + 1)
-    const last = txns.find(t => t.accountId === s.accountId && t.date === s.lastDate && normalizeDescription(t.description) === desc)
-    out.push({ key: `sub:${s.merchantKey}@${month}`, reason: 'assinatura', name: displayName(s.name), amountCents: s.amountCents, categoryId: (last && cat(last)?.id) ?? null, installmentCurrent: null, installmentTotal: null, recurring: s.period !== 'anual' })
+    // a adicionada à mão começa no mês da cobrança informada (ou no da última que já veio)
+    if (s.manual && month < s.nextDate.slice(0, 7) && month !== s.lastDate?.slice(0, 7)) continue
+    out.push({ key: `sub:${s.merchantKey}@${month}`, reason: 'assinatura', name: s.manual ? s.name : displayName(s.name), amountCents: s.amountCents, categoryId: s.categoryId, installmentCurrent: null, installmentTotal: null, recurring: s.period !== 'anual' })
   }
 
   // parcelas das compras ainda em aberto no cartão, só a partir do mês em que a parcela ainda não veio

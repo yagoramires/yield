@@ -115,7 +115,7 @@ function ItemRow({ it, v, money, tone }: { it: PlanItem; v: ItemView; money(c: C
         {v.progress && <span className="mt-1 block max-w-64"><Bar real={v.progress.real} plan={v.progress.plan} tone={tone} /></span>}
       </span>
       {v.status}
-      <span className="text-right text-sm">{v.value ?? money(it.amountCents)}</span>
+      <span className="min-w-24 text-right text-sm sm:min-w-28">{v.value ?? money(it.amountCents)}</span>
     </div>
   )
   if (!v.body) return row
@@ -147,7 +147,7 @@ function EditRow({ it, extra, monthLabel, options, busy, onChange, onRemove, onM
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Nome" className="h-8 min-w-36 flex-1 text-xs" value={name} disabled={busy} onChange={e => setName(e.target.value)}
           onBlur={() => { if (name.trim() && name.trim() !== it.name) onChange(it, { name: name.trim() }, only) }} />
-        <Select ariaLabel="Categoria › Sub" value={it.categoryId ?? ''} options={options} disabled={busy} onChange={v => onChange(it, { categoryId: v || null }, only)} />
+        <Select small ariaLabel="Categoria › Sub" value={it.categoryId ?? ''} options={options} disabled={busy} onChange={v => onChange(it, { categoryId: v || null }, only)} />
         <Input aria-label="Valor" inputMode="decimal" className="h-8 w-28 text-right font-mono text-xs" value={amount} disabled={busy} onChange={e => setAmount(e.target.value)} onBlur={saveAmount} />
         <Label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
           <Checkbox checked={only} disabled={busy} onCheckedChange={c => { setOnly(!!c); if (it.edited) onMove(it, !!c) }} />só {monthLabel}

@@ -49,11 +49,11 @@ export function NoteForm({ mode, editing, initial, onSave, onCancel }: Props) {
     <Card className="gap-3 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-sm font-semibold text-foreground">{title}</h2>{editing && <span className="text-xs text-muted-foreground">editar = apagar e salvar de novo; o histórico é recalculado</span>}</div>
       <div className="flex flex-wrap items-end gap-3">
-        {!semNota && <Label className={FIELD}>Nº da nota<Input className="h-8 w-28" autoFocus value={f.number} onChange={e => setF({ ...f, number: e.target.value })} /></Label>}
-        <Label className={FIELD}>Corretora<Input className="h-8 w-36" value={f.broker} onChange={e => setF({ ...f, broker: e.target.value })} /></Label>
+        {!semNota && <Label className={FIELD}>Nº da nota<Input className="w-28" autoFocus value={f.number} onChange={e => setF({ ...f, number: e.target.value })} /></Label>}
+        <Label className={FIELD}>Corretora<Input className="w-36" value={f.broker} onChange={e => setF({ ...f, broker: e.target.value })} /></Label>
         <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">{semNota ? 'Data' : 'Pregão'}</span><DateField ariaLabel={semNota ? 'Data' : 'Pregão'} value={f.tradeDate} onChange={v => setF({ ...f, tradeDate: v })} /></div>
         {!semNota && <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Liquidação</span><DateField ariaLabel="Liquidação" value={f.settleDate} onChange={v => setF({ ...f, settleDate: v })} /></div>}
-        {semNota && <Label className={FIELD}>Motivo<Input className="h-8 w-44" autoFocus placeholder="IPO, subscrição…" value={f.label} onChange={e => setF({ ...f, label: e.target.value })} /></Label>}
+        {semNota && <Label className={FIELD}>Motivo<Input className="w-44" autoFocus placeholder="IPO, subscrição…" value={f.label} onChange={e => setF({ ...f, label: e.target.value })} /></Label>}
       </div>
       <div className="overflow-hidden rounded-md border" role="region" aria-label="Tabela com rolagem horizontal" tabIndex={0}>
         <Table className="min-w-[620px]">
@@ -83,7 +83,7 @@ export function NoteForm({ mode, editing, initial, onSave, onCancel }: Props) {
           <h3 className="text-sm font-semibold text-foreground">Taxas da nota <span className="text-xs font-normal text-muted-foreground">· rateadas pelo valor de cada item{editing && ' · as taxas da nota original aparecem somadas em Outros'}</span></h3>
           <div className="flex flex-wrap items-end gap-3">
             {FEE_FIELDS.map(([k, name]) => (
-              <Label key={k} className={FIELD}>{name}<Input className="h-8 w-24" inputMode="decimal" placeholder="0,00" value={f.fees[k]} onChange={e => setF({ ...f, fees: { ...f.fees, [k]: e.target.value } })} /></Label>
+              <Label key={k} className={FIELD}>{name}<Input className="w-24" inputMode="decimal" placeholder="0,00" value={f.fees[k]} onChange={e => setF({ ...f, fees: { ...f.fees, [k]: e.target.value } })} /></Label>
             ))}
           </div>
         </>

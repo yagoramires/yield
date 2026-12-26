@@ -6,7 +6,7 @@ import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
 import {
   deleteAccount, deleteCategory, deletePluggyItem, deleteRule, dismissRuleSuggestion, dismissSubscription, insertTxns, loadGastos,
   replaceWindow, saveCategory, savePluggyItem, saveRule, setLastSync, setOverride, updateCategory, upsertAccount,
-  saveCompanyNames, saveOwnerNames, setCategoryPlanKind, setCategoryParent, confirmSubscription, saveAlias, setPurchasesPaidOff, setSubscriptionPrice,
+  saveCompanyNames, saveOwnerNames, setCategoryPlanKind, setCategoryParent, confirmSubscription, saveAlias, saveManualSubscription, setPurchasesPaidOff, setSubscriptionPrice,
 } from './gastosRepo'
 import { loadOrcamento, saveGoals, saveLine } from './orcamentoRepo'
 
@@ -243,6 +243,15 @@ describe('plano, subcategorias e assinaturas confirmadas', () => {
     expect((await loadGastos(db)).subPrices).toEqual({ 'c1|spotify': { cents: 2390, day: '2026-12-25' } })
     await setSubscriptionPrice(db, 'c1|spotify', null)
     expect((await loadGastos(db)).subPrices).toEqual({})
+  })
+
+  test('assinatura adicionada à mão grava, edita e apaga', async () => {
+    const tim = { name: 'TIM', terms: ['tim'], cents: 14499, day: '2026-12-25', due: '2027-01-07', period: 'mensal' as const }
+    await saveManualSubscription(db, 'manual:1', { ...tim, cents: 1 })
+    await saveManualSubscription(db, 'manual:1', tim)
+    expect((await loadGastos(db)).manualSubs).toEqual({ 'manual:1': tim })
+    await saveManualSubscription(db, 'manual:1', null)
+    expect((await loadGastos(db)).manualSubs).toEqual({})
   })
 
   test('confirmSubscription guarda a assinatura uma vez', async () => {

@@ -113,7 +113,7 @@ export function FontesRenda() {
   }
 
   const field = (label: string, k: keyof SourceForm, w = 110) => (
-    <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">{label}<Input className="h-8" style={{ width: w }} value={form![k]} onChange={set(k)} /></Label>
+    <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">{label}<Input style={{ width: w }} value={form![k]} onChange={set(k)} /></Label>
   )
 
   return (

@@ -10,6 +10,12 @@ const viola = (re: RegExp) => doApp.filter(([, src]) => re.test(src)).map(([f]) 
 const PENDENTES_ELEMENTOS = new Set<string>([])
 const PENDENTES_SVG = new Set<string>([])
 
+// campo, select, data e abas têm 36px; campo mais baixo só em tabela, menu e edição dentro da linha
+const CAMPO_BAIXO = /<Input\b.*\bh-[5-8]\b/
+const COMPACTOS = ['Notas', 'Orcamento', 'carteira/Painel', 'categorias/CategoriaPanel', 'lancamentos/CategoryPicker', 'notas/NoteForm', 'notas/PdfImport', 'orcamento/PlanoBloco']
+  .map(f => `/src/pages/${f}.tsx`)
+
+it('campo mais baixo que o padrão só nos lugares compactos', () => expect(viola(CAMPO_BAIXO)).toEqual([...COMPACTOS].sort()))
 it('sem valor arbitrário de espaçamento/tipografia', () => expect(viola(ARBITRARIO)).toEqual([]))
 it('elemento HTML cru só nos pendentes, e todo pendente ainda viola', () => expect(viola(RAW)).toEqual([...PENDENTES_ELEMENTOS].sort()))
 it('svg cru só nos pendentes', () => expect(viola(SVG)).toEqual([...PENDENTES_SVG].sort()))

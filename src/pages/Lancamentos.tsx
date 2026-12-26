@@ -1,7 +1,6 @@
 import { Search, X } from 'lucide-react'
 import { useState } from 'react'
 import { Money } from '@/components/Money'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -17,6 +16,7 @@ import { CategoryPicker } from './lancamentos/CategoryPicker'
 import { CategoryPill, useCats } from './lancamentos/cats'
 import { GastosHeader, GastosVazio } from './lancamentos/GastosHeader'
 import { Inbox } from './lancamentos/Inbox'
+import { Select, type Option } from '../ui/Select'
 import { EditedBy } from '../ui/EditedBy'
 import type { SectionId } from './configuracoes/secoes'
 import { errText, plural } from '../domain/text'
@@ -35,8 +35,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
   const { data, categorize: cat, alias, transfers, prepaid, month, filter, setFilter } = gastos
   const { byId, spendCat, kindOf, label } = useCats()
   const simples = useViewMode() === 'simples'
-  const [picked, setKind] = useState<Kind>('tudo')
-  const kind: Kind = simples ? 'tudo' : picked // no simples o filtro some, então não pode ficar preso em saídas/entradas
+  const [kind, setKind] = useState<Kind>('tudo')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hintOff, setHintOff] = useState(() => { try { return localStorage.getItem(HINT_KEY) === '1' } catch { return false } })
@@ -50,7 +49,16 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
   const saved = inMonth.reduce((s, t) => { const c = cat(t); return s + (t.amountCents < 0 && c && kindOf(c) === 'guardado' ? -t.amountCents : 0) }, 0)
   const totals = monthTotals(data.txns, data.accounts, spendCat, month)
   const list = filterTxns(data.txns, data.accounts, cat, month, filter, alias).filter(t => kind === 'tudo' || (kind === 'saidas') === (t.amountCents < 0))
-  const filteredCat = filter.categoryId === 'sem' ? 'Sem categoria' : filter.categoryId ? label(byId.get(filter.categoryId) ?? null) : null
+  const filtrado = kind !== 'tudo' || filter.account !== 'todas' || filter.categoryId !== null || filter.search.trim() !== ''
+  const soma = (lado: 1 | -1) => list.reduce((s, t) => s + (Math.sign(t.amountCents) === lado ? t.amountCents : 0), 0)
+  const ordem = (a: Option, b: Option) => a.label.localeCompare(b.label)
+  const contas: Option[] = [{ value: 'todas', label: 'Todas as contas' }, { value: 'conta', label: 'Só contas' }, { value: 'cartao', label: 'Só cartões' },
+    ...data.accounts.map(a => ({ value: a.id, label: shortAccountLabel(a) })).sort(ordem)]
+  // só as categorias que aparecem no mês (com a de cima de cada sub), e a escolhida, para ela não sumir ao trocar de mês
+  const usadas = new Set(inMonth.flatMap(t => { const c = cat(t); return c ? [c.id, byId.get(c.id)?.parentId ?? c.id] : [] }))
+  if (filter.categoryId && filter.categoryId !== 'sem') usadas.add(filter.categoryId)
+  const categorias: Option[] = [{ value: '', label: 'Todas as categorias' }, { value: 'sem', label: 'Gastos sem categoria' },
+    ...[...usadas].map(id => ({ value: id, label: label(byId.get(id) ?? null) })).sort(ordem)]
   // sem "sua empresa" configurada, o que a PJ paga cai em Transferência (o nome dela costuma conter o do titular)
   const pjCredits = hintOff ? [] : companyCreditHints(data.txns, data.accounts, cat, data.companyNames)
   const dismissHint = () => { try { localStorage.setItem(HINT_KEY, '1') } catch { /* sem storage: vale só nesta tela */ } setHintOff(true) }
@@ -81,16 +89,16 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
     const meta = simples ? shortAccountLabel(accounts.get(t.accountId)) : [via, shortAccountLabel(accounts.get(t.accountId)), t.installment && `parcela ${t.installment}${prepaid.has(t.id) ? ' antecipada' : ''}`, t.pending && 'pendente', off && 'não conta como gasto'].filter(Boolean).join(' · ')
     const pattern = suggestRulePattern(t.description)
     return (
-      <div key={t.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:grid-cols-[28px_minmax(0,1fr)_auto_auto]">
+      <div key={t.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:grid-cols-[28px_minmax(0,1fr)_11rem_8rem] lg:grid-cols-[28px_minmax(0,1fr)_14rem_8rem]">
         <span className="row-span-2 sm:row-span-1"><CategoryIcon category={c} size={28} /></span>
         <div className="min-w-0">
           <div className="truncate text-sm font-medium" title={t.description}>{name}</div>
           <div className="truncate text-xs text-muted-foreground">{meta} <EditedBy updatedBy={t.updatedBy} /></div>
         </div>
-        <span className="col-start-2 row-start-2 justify-self-start sm:col-start-3 sm:row-start-1 sm:justify-self-end">
+        <span className="col-start-2 row-start-2 min-w-0 max-w-full justify-self-start sm:col-start-3 sm:row-start-1">
           <CategoryPicker current={c?.id ?? null} pattern={pattern} disabled={busy} onPick={(id, always) => void pick(t, id, always)}
             reach={pattern ? data.txns.filter(o => o.id !== t.id && !data.overrides[o.fingerprint] && normalizeDescription(o.description).includes(pattern)).length : 0}
-            trigger={<Button variant="ghost" size="sm" className="h-auto max-w-56 p-0 hover:bg-transparent" aria-label={`Categoria de ${name}: ${label(c ? byId.get(c.id) ?? c : null)}. Trocar`}>
+            trigger={<Button variant="ghost" size="sm" className="h-auto max-w-full p-0 hover:bg-transparent" aria-label={`Categoria de ${name}: ${label(c ? byId.get(c.id) ?? c : null)}. Trocar`}>
               <CategoryPill category={c ? byId.get(c.id) ?? c : null} byId={byId} className="hover:bg-accent" />
             </Button>} />
         </span>
@@ -118,20 +126,24 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input placeholder="Buscar" aria-label="Buscar descrição" value={filter.search} onChange={e => setFilter({ ...filter, search: e.target.value })} className="pl-8" />
         </div>
-        {!simples && <ToggleGroup type="single" variant="outline" value={kind} onValueChange={v => v && setKind(v as Kind)} aria-label="Tipo de lançamento">
+        <ToggleGroup type="single" variant="outline" value={kind} onValueChange={v => v && setKind(v as Kind)} aria-label="Tipo de lançamento">
           <ToggleGroupItem value="tudo" className="px-3">Tudo</ToggleGroupItem>
           <ToggleGroupItem value="saidas" className="px-3">Saídas</ToggleGroupItem>
           <ToggleGroupItem value="entradas" className="px-3">Entradas</ToggleGroupItem>
-        </ToggleGroup>}
-        {(filteredCat || filter.accountKind !== 'todas') && (
-          <Badge variant="secondary" className="h-7 gap-1">
-            {filteredCat ?? (filter.accountKind === 'conta' ? 'Contas' : 'Cartões')}
-            <Button variant="ghost" size="icon-xs" className="size-4" aria-label="Limpar filtro" onClick={() => setFilter({ ...NO_FILTER, search: filter.search })}><X aria-hidden /></Button>
-          </Badge>
-        )}
+        </ToggleGroup>
+        <Select ariaLabel="Conta" value={filter.account} options={contas} onChange={account => setFilter({ ...filter, account })} />
+        <Select ariaLabel="Categoria" value={filter.categoryId ?? ''} options={categorias} onChange={v => setFilter({ ...filter, categoryId: v || null })} />
       </div>
+      {filtrado && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>{list.length} de {plural(inMonth.length, 'lançamento', 'lançamentos')}</span>
+          {soma(-1) !== 0 && <span>saiu <Money cents={soma(-1)} sign="−" className="text-foreground" /></span>}
+          {soma(1) !== 0 && <span>entrou <Money cents={soma(1)} sign="+" tone="pos" /></span>}
+          <Button variant="ghost" size="xs" onClick={() => { setKind('tudo'); setFilter(NO_FILTER) }}><X aria-hidden />Limpar filtros</Button>
+        </div>
+      )}
 
-      {list.length === 0 ? <Card className="p-5 text-sm text-muted-foreground">{filter.search || kind !== 'tudo' || filteredCat ? 'Nenhum lançamento com esses filtros neste mês.' : 'Nenhum lançamento neste mês.'}</Card> : (
+      {list.length === 0 ? <Card className="p-5 text-sm text-muted-foreground">{filtrado ? 'Nenhum lançamento com esses filtros neste mês.' : 'Nenhum lançamento neste mês.'}</Card> : (
         <Card className="gap-0 py-1">
           {groupByDay(list, spendCat).map(g => (
             <section key={g.date} aria-label={dayTitle(g.date)} className="border-b last:border-b-0">

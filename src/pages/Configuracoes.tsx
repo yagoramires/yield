@@ -114,7 +114,7 @@ export function Configuracoes({ at }: { at?: SectionId }) {
       <PageHeader title="Configurações" subtitle="conta, dados conectados e o app" className="mb-0" actions={
         <div className="relative flex w-full sm:w-56">
           <Search size={14} aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-8 pl-7 text-sm" type="search" placeholder="Buscar ajuste…" aria-label="Buscar ajuste" value={query}
+          <Input className="pl-7 text-sm" type="search" placeholder="Buscar ajuste…" aria-label="Buscar ajuste" value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && shown[0]) { setOpen(shown[0].id); saveSection(shown[0].id) } if (e.key === 'Escape') setQuery('') }} />
         </div>

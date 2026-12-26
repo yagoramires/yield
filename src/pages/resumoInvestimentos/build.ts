@@ -53,6 +53,9 @@ export function comprasExterior(p: Pick<Portfolio, 'manual'>): { exterior: Compr
   }
 }
 
+/** Valor mês a mês: a bolsa pelos fechamentos, a renda fixa e o exterior pelo que está aplicado. */
+export const valorPorMes = (s: { rfAplicado: Cents[]; exterior: Cents[] }, bolsa: Cents[]): Cents[] => bolsa.map((c, i) => c + s.rfAplicado[i] + s.exterior[i])
+
 /** Investido (compras menos vendas), acumulado mês a mês: bolsa + renda fixa (com os ETFs de RF) + exterior com data. `rfAplicado`: o que ainda está na renda fixa, pelo custo. */
 export function serieAportes(d: Pick<Dataset, 'trades' | 'events' | 'rfMoves'> & { exterior: Compra[] }, lastMonth: Month, n: number): { bolsa: Cents[]; rf: Cents[]; rfAplicado: Cents[]; exterior: Cents[]; total: Cents[] } {
   const semRf = d.trades.filter(t => t.assetType !== 'ETF RF'), etfRf = d.trades.filter(t => t.assetType === 'ETF RF')

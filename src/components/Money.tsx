@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 
 const TONE = { pos: 'text-pos', destructive: 'text-destructive', sav: 'text-sav' } as const
 
-/** Valor em reais a partir de centavos (respeita o modo olhinho). Sinal e cor só no plano do mês; KPIs ficam neutros. */
+/** Valor em reais a partir de centavos (respeita o modo olhinho). Cor no valor só para ganho e perda. */
 export function Money({ cents, sign, tone, className }: {
   /** valor em centavos; com `sign` vale o módulo */
   cents: Cents

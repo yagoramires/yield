@@ -1,3 +1,4 @@
+import { Building2, HandCoins, Landmark } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Possession, PossessionKind } from '../domain/records'
 import { costsOf, debtOf, installmentOf, irSituacao, isFinanced, KIND, lastInstallment, patrimonio, upcoming, valueOf } from '../domain/bens'
@@ -118,9 +119,9 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
       {error && !form && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
 
       {!simples && <div className="grid grid-cols-1 sm:auto-rows-fr items-stretch gap-4 sm:grid-cols-3">
-        <KpiCard label="Patrimônio total" value={<span className={cn(pat.totalCents < 0 ? 'text-destructive' : 'text-primary')}>{brl(pat.totalCents)}</span>} sub="o que eu tenho − o que eu devo" />
-        <KpiCard label="Bens" value={brl(pat.bensCents)} sub={list.length ? `${list.length} ${list.length === 1 ? 'bem' : 'bens'} pelo valor de hoje` : 'nenhum cadastrado'} />
-        <KpiCard label="Falta pagar" value={<span className={cn(pat.dividasCents > 0 && 'text-destructive')}>{brl(pat.dividasCents)}</span>} sub={financed.length ? 'financiamentos em aberto' : 'nada financiado'} />
+        <KpiCard about="patrimonio" icon={<Landmark />} label="Patrimônio total" value={<span className={cn(pat.totalCents < 0 ? 'text-destructive' : 'text-primary')}>{brl(pat.totalCents)}</span>} sub="o que eu tenho − o que eu devo" />
+        <KpiCard about="mercado" icon={<Building2 />} label="Bens" value={brl(pat.bensCents)} sub={list.length ? `${list.length} ${list.length === 1 ? 'bem' : 'bens'} pelo valor de hoje` : 'nenhum cadastrado'} />
+        <KpiCard about="divida" icon={<HandCoins />} label="Falta pagar" value={<span className={cn(pat.dividasCents > 0 && 'text-destructive')}>{brl(pat.dividasCents)}</span>} sub={financed.length ? 'financiamentos em aberto' : 'nada financiado'} />
       </div>}
 
       <Card className="gap-2.5 p-4">
@@ -222,7 +223,7 @@ function FormDialog({ initial, editing, busy, error, today, categories, onCancel
   const [step, setStep] = useState(0)
   const [stepError, setStepError] = useState<string | null>(null)
   const text = (label: string, k: 'name' | 'details' | 'cost' | 'value' | 'down' | 'installment' | 'total' | 'first' | 'debt', placeholder?: string, wide?: boolean) => (
-    <Label className={cn(FIELD, wide && 'sm:col-span-2')}>{label}<Input className="h-8" value={f[k]} placeholder={placeholder} onChange={e => setF({ ...f, [k]: e.target.value })} /></Label>
+    <Label className={cn(FIELD, wide && 'sm:col-span-2')}>{label}<Input value={f[k]} placeholder={placeholder} onChange={e => setF({ ...f, [k]: e.target.value })} /></Label>
   )
   const setReminder = (i: number, k: 'name' | 'date' | 'amount', v: string) => setF({ ...f, reminders: f.reminders.map((r, j) => (j === i ? { ...r, [k]: v } : r)) })
   // o passo 1 só valida o que está nele: sem financiamento e sem vencimentos, o resto fica para o Salvar
@@ -276,10 +277,10 @@ function FormDialog({ initial, editing, busy, error, today, categories, onCancel
               <span className={MUTED}>Vencimentos do ano</span>
               {f.reminders.map((r, i) => (
                 <div key={i} className="flex flex-wrap items-center gap-2">
-                  <Input className="h-8 w-40" aria-label="Nome do vencimento" placeholder="IPVA, Seguro…" value={r.name} onChange={e => setReminder(i, 'name', e.target.value)} />
-                  <Input className="h-8 w-20" aria-label="Dia e mês" placeholder="dd/mm" value={r.date} onChange={e => setReminder(i, 'date', e.target.value)} />
-                  <Input className="h-8 w-28" aria-label="Valor (opcional)" placeholder="valor (opcional)" value={r.amount} onChange={e => setReminder(i, 'amount', e.target.value)} />
-                  <Button type="button" size="sm" variant="ghost" aria-label={`Tirar ${r.name || 'vencimento'}`} onClick={() => setF({ ...f, reminders: f.reminders.filter((_, j) => j !== i) })}>tirar</Button>
+                  <Input className="w-40" aria-label="Nome do vencimento" placeholder="IPVA, Seguro…" value={r.name} onChange={e => setReminder(i, 'name', e.target.value)} />
+                  <Input className="w-20" aria-label="Dia e mês" placeholder="dd/mm" value={r.date} onChange={e => setReminder(i, 'date', e.target.value)} />
+                  <Input className="w-28" aria-label="Valor (opcional)" placeholder="valor (opcional)" value={r.amount} onChange={e => setReminder(i, 'amount', e.target.value)} />
+                  <Button type="button" variant="ghost" aria-label={`Tirar ${r.name || 'vencimento'}`} onClick={() => setF({ ...f, reminders: f.reminders.filter((_, j) => j !== i) })}>tirar</Button>
                 </div>
               ))}
               <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => setF({ ...f, reminders: [...f.reminders, { name: '', date: '', amount: '' }] })}>+ vencimento</Button>

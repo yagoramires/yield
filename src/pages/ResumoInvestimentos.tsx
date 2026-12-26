@@ -1,14 +1,17 @@
-import { ChevronRight, RefreshCw } from 'lucide-react'
+import { ChartNoAxesCombined, ChevronRight, HandCoins, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { HeroCard } from '@/components/HeroCard'
 import { KpiCard } from '@/components/KpiCard'
 import { Money } from '@/components/Money'
 import { PageHeader } from '@/components/PageHeader'
+import { Sparkline } from '@/components/Sparkline'
 import { StackedBar } from '@/components/StackedBar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { DARF_CODE } from '../domain/darf'
+import { valueByMonth } from '../domain/evolucao'
 import { addMonths, monthOf } from '../domain/money'
 import { goalsFor, investido } from '../domain/orcamento'
 import { rfJurosByMonth } from '../domain/rendaFixa'
@@ -21,7 +24,7 @@ import { classVar } from './carteira/build'
 import { pct, sign, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
 import { spentByMonth } from './lancamentos/build'
-import { classLabel, comprasExterior, dividendsByMonth, investidoEResultado, moneyBuckets, passiveCoverage, primeiroMes, recebidoByMonth, serieAportes, topPositions } from './resumoInvestimentos/build'
+import { classLabel, comprasExterior, dividendsByMonth, investidoEResultado, moneyBuckets, passiveCoverage, primeiroMes, recebidoByMonth, serieAportes, topPositions, valorPorMes } from './resumoInvestimentos/build'
 import { Evolucao } from './resumoInvestimentos/Evolucao'
 import { PrimeiroMilhao } from './resumoInvestimentos/PrimeiroMilhao'
 import { useHist } from './resumoInvestimentos/Rentabilidade'
@@ -30,8 +33,6 @@ const monLabel = (m: string) => `${monthName(m).slice(0, 3).toLowerCase()}/${m.s
 // índice base 100 → "+6,3%"
 const idxPct = (v: number | null) => (v === null ? null : pct((v - 100) / 100))
 const lastOf = (vs: (number | null)[]) => [...vs].reverse().find((v): v is number => v !== null) ?? null
-// valor do KPI menor no celular (2 colunas), para não cortar
-const KPI = 'font-mono'
 const tone = (v: number | null) => (v === null || v === 0 ? '' : v > 0 ? 'text-pos' : 'text-destructive')
 
 /** Linha do card "Em <mês>": rótulo, detalhe cinza, selo opcional e valor à direita. */
@@ -93,10 +94,13 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   } : null
   const last12 = idx && { carteira: lastOf(idx.carteira), cdi: lastOf(idx.cdi), ibov: idx.ibov && lastOf(idx.ibov) }
 
-  const { total: pocketLine } = serieAportes({ ...data, exterior }, thisMonth, 13)
+  const serie12 = serieAportes({ ...data, exterior }, thisMonth, 13), { total: pocketLine } = serie12
+  const valor12 = hist ? valorPorMes(serie12, valueByMonth(bolsaTrades, data.events, hist.closes, months)) : pocketLine
+  const aportado12 = pocketLine[12] - pocketLine[0]
 
   // Onde está
   const buckets = moneyBuckets(p, { cryptoAt: data.cryptoBalances.find(c => c.qty > 0)?.fetchedAt ?? null, dollarCents: data.quotes.find(q => q.symbol === 'BRL=X')?.priceCents ?? null })
+  const maior = [...buckets].sort((a, b) => b.valueCents - a.valueCents)[0]
   const bucketColor = (k: string) => classVar(k === 'bolsa' ? 'Ação' : k)
   const bench = (k: string) => (!last12 ? null
     : k === 'bolsa' ? [last12.carteira !== null && `12m ${idxPct(last12.carteira)}`, last12.ibov != null && `Ibov ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ')
@@ -122,15 +126,23 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   return (
     <>
       {header}
-      <div className={cn('grid auto-rows-fr grid-cols-2 items-stretch gap-4', simples ? 'lg:grid-cols-3' : 'xl:grid-cols-4')}>
-        <KpiCard label="Patrimônio" value={<span className={KPI}>{brl(p.totalValueCents)}</span>}
-          sub={`investido ${brl(investidoCents)}${p.missingQuotes.length ? ` · ${p.missingQuotes.length} sem cotação` : ''}`} />
-        <KpiCard label="Resultado" value={<span className={KPI}>{sign(resultadoCents, brl(resultadoCents))}</span>}
+      <HeroCard label="Seu patrimônio investido" value={brl(p.totalValueCents)}
+        side={<div className="w-full shrink-0 sm:w-48">
+          <Sparkline values={valor12} color="var(--primary)" />
+          <div className="flex justify-between text-2xs text-muted-foreground"><span>{monLabel(months[0])}</span><span>{monLabel(thisMonth)}</span></div>
+          <div className="text-2xs text-muted-foreground">{hist ? 'bolsa, renda fixa e exterior' : 'quanto você investiu'}</div>
+        </div>}>
+        Você investiu <b className="text-foreground">{brl(investidoCents)}</b> até hoje{aportado12 !== 0 && <>, <b className={aportado12 > 0 ? 'text-pos' : 'text-destructive'}>{sign(aportado12, brl(Math.abs(aportado12)))}</b> nos últimos 12 meses</>}.
+        {!simples && maior && <> A maior parte está em <b className="text-foreground">{maior.label}</b> ({Math.round(maior.pct * 100)}%).</>}
+        {p.missingQuotes.length > 0 && <> <span className="text-s-duvida">{p.missingQuotes.length} sem cotação.</span></>}
+      </HeroCard>
+      <div className={cn('mt-4 grid auto-rows-fr grid-cols-2 items-stretch gap-4', !simples && 'lg:grid-cols-3')}>
+        <KpiCard about={resultadoCents < 0 ? 'perda' : 'ganho'} icon={resultadoCents < 0 ? <TrendingDown /> : <TrendingUp />} label="Resultado" value={<span className={tone(resultadoCents)}>{sign(resultadoCents, brl(resultadoCents))}</span>}
           sub={`${investidoCents > 0 ? `${pct(resultadoCents / investidoCents)} · ` : ''}sem os proventos`} />
-        <KpiCard className={cn('col-span-2', simples ? 'lg:col-span-1' : 'sm:col-span-1')} label="Proventos e juros recebidos" value={<span className={KPI}>{brl(recebidoCents)}</span>}
-          sub={`com eles, ${sign(comProventos, brl(comProventos))}${investidoCents > 0 ? ` (${pct(comProventos / investidoCents)})` : ''}`} />
-        {!simples && <KpiCard className="col-span-2 sm:col-span-1" label={<span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>}
-          value={<span className={KPI}>{last12?.carteira != null ? idxPct(last12.carteira) : histError ? '—' : '…'}</span>}
+        <KpiCard about="proventos" icon={<HandCoins />} label="Proventos e juros" value={brl(recebidoCents)}
+          sub={<>com eles, <b className={tone(comProventos)}>{sign(comProventos, brl(comProventos))}</b>{investidoCents > 0 && ` (${pct(comProventos / investidoCents)})`}</>} />
+        {!simples && <KpiCard about="mercado" icon={<ChartNoAxesCombined />} className="col-span-2 lg:col-span-1" label={<span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>}
+          value={last12?.carteira != null ? <span className={tone(last12.carteira - 100)}>{idxPct(last12.carteira)}</span> : histError ? '—' : '…'}
           sub={histError ? 'histórico indisponível agora' : !last12 ? 'baixando o histórico…' : [last12.cdi !== null && `CDI ${idxPct(last12.cdi)}`, last12.ibov != null && `Ibovespa ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ') || 'sem índices agora'} />}
       </div>
 

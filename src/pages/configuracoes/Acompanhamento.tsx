@@ -90,9 +90,9 @@ export function Acompanhamento() {
             <>
               <p className={MUTED}>Convide pelo e-mail quem você vai acompanhar. A pessoa entra no yield com esse e-mail e aceita o convite aqui.</p>
               <form onSubmit={send} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                <div className="flex flex-col gap-1.5"><Label htmlFor="ac-nome">Nome</Label><Input id="ac-nome" className="h-8" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
-                <div className="flex flex-col gap-1.5"><Label htmlFor="ac-email">E-mail</Label><Input id="ac-email" className="h-8" type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
-                <Button size="sm" disabled={!!busy}>{busy === 'invite' ? 'Enviando…' : 'Convidar'}</Button>
+                <div className="flex flex-col gap-1.5"><Label htmlFor="ac-nome">Nome</Label><Input id="ac-nome" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
+                <div className="flex flex-col gap-1.5"><Label htmlFor="ac-email">E-mail</Label><Input id="ac-email" type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+                <Button disabled={!!busy}>{busy === 'invite' ? 'Enviando…' : 'Convidar'}</Button>
               </form>
               {sent && <p className={MUTED}>Convite enviado para {sent}.</p>}
               {invited.length > 0 && (

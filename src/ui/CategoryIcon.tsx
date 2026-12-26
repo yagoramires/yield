@@ -3,8 +3,9 @@ import {
   Gamepad2, Gift, GraduationCap, HeartPulse, House, Landmark, Music, Package, PawPrint, PiggyBank, Pill, Plane, Popcorn, ReceiptText, Repeat,
   Scissors, Shirt, ShoppingBag, ShoppingCart, Smartphone, Sparkles, Store, Tag, TrendingUp, Utensils, Wifi, Wine, Wrench, Zap, type LucideIcon,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { Category } from '../domain/records'
-import { ico, TINT } from './palette'
+import { ico, TINT, tintOf } from './palette'
 
 // Nome salvo no banco (kebab-case do Lucide) → componente. Mapa fixo para o bundle levar só estes.
 const ICONS: Record<string, LucideIcon> = {
@@ -53,9 +54,17 @@ export function CategoryIcon({ category, size = 32, bare }: { category: Look | n
 export function IconGlyph({ name, color, size = 32, bare }: { name: string; color: string; size?: number; bare?: boolean }) {
   const Icon = ICONS[name] ?? Tag
   if (bare) return <Icon size={size} className="text-(--ico) light:text-[color-mix(in_oklab,var(--ico)_58%,#000)]" style={ico(color)} strokeWidth={1.9} aria-hidden />
+  return <Glyph color={color} size={size}><Icon size={Math.round(size / 2)} strokeWidth={1.9} /></Glyph>
+}
+
+/** Círculo com a cor de fundo suave e o conteúdo (ícone ou letra) na mesma cor. */
+export function Glyph({ color, size = 32, children }: { color: string; size?: number; children: ReactNode }) {
   return (
-    <span className="grid shrink-0 place-items-center rounded-full text-(--ico) bg-[color-mix(in_srgb,var(--ico)_13%,transparent)] light:text-[color-mix(in_oklab,var(--ico)_58%,#000)] light:bg-[color-mix(in_srgb,var(--ico)_18%,transparent)]" style={{ width: size, height: size, ...ico(color) }} aria-hidden>
-      <Icon size={Math.round(size / 2)} strokeWidth={1.9} />
+    <span className="grid shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--ico)_13%,transparent)] text-xs font-semibold text-(--ico) light:bg-[color-mix(in_srgb,var(--ico)_18%,transparent)] light:text-[color-mix(in_oklab,var(--ico)_58%,#000)]" style={{ width: size, height: size, ...ico(color) }} aria-hidden>
+      {children}
     </span>
   )
 }
+
+/** A primeira letra de um nome, na cor dele. */
+export const LetterGlyph = ({ name, size }: { name: string; size?: number }) => <Glyph color={tintOf(name)} size={size}>{name.charAt(0).toUpperCase()}</Glyph>

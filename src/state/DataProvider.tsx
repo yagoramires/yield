@@ -252,7 +252,7 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
   const gastosDerived = useMemo(() => {
     if (!gastosData) return null
     const g = categorizer(gastosData)
-    return { ...g, alias: (d: string) => gastosData.aliases?.[normalizeDescription(d)], subscriptions: detectSubscriptions(gastosData.txns, g.categorize, gastosData.dismissed, todayISO(), gastosData.canceledSubs, gastosData.subPrices) }
+    return { ...g, alias: (d: string) => gastosData.aliases?.[normalizeDescription(d)], subscriptions: detectSubscriptions(gastosData.txns, g.categorize, gastosData.dismissed, todayISO(), gastosData.canceledSubs, gastosData.subPrices, gastosData.manualSubs) }
   }, [gastosData])
 
   // o plano se mantém sozinho a cada mudança nos dados; `streak` corta um laço se uma rodada sempre achar o que mudar

@@ -85,8 +85,8 @@ export function OpenFinance() {
 
   const credentials = saved === null ? null : credsForm ? (
     <div className="grid max-w-md gap-2">
-      <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Client ID<Input className="h-8" autoComplete="off" value={clientId} onChange={e => setClientId(e.target.value)} /></Label>
-      <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Client Secret<Input className="h-8" type="password" autoComplete="off" value={clientSecret} onChange={e => setClientSecret(e.target.value)} /></Label>
+      <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Client ID<Input autoComplete="off" value={clientId} onChange={e => setClientId(e.target.value)} /></Label>
+      <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Client Secret<Input type="password" autoComplete="off" value={clientSecret} onChange={e => setClientSecret(e.target.value)} /></Label>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy} onClick={() => void saveCreds()}>Salvar no cofre</Button>
         {editing && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setEditing(false); setClientId(''); setClientSecret('') }}>Cancelar</Button>}
@@ -136,9 +136,9 @@ export function OpenFinance() {
   const addBank = (
     <>
       <div className="flex flex-wrap gap-2">
-        <Input className="h-8 w-32" placeholder="nome do banco" aria-label="Nome do banco" value={name} onChange={e => setName(e.target.value)} />
-        <Input className="h-8 min-w-[200px] flex-1" placeholder="cole o itemId" aria-label="itemId" value={itemText} onChange={e => setItemText(e.target.value)} />
-        <Button size="sm" disabled={busy} onClick={() => void addItem()}>Adicionar</Button>
+        <Input className="w-32" placeholder="nome do banco" aria-label="Nome do banco" value={name} onChange={e => setName(e.target.value)} />
+        <Input className="min-w-[200px] flex-1" placeholder="cole o itemId" aria-label="itemId" value={itemText} onChange={e => setItemText(e.target.value)} />
+        <Button disabled={busy} onClick={() => void addItem()}>Adicionar</Button>
       </div>
       {error && <div role="alert" className={cn('mt-2', ERR)}>{error}</div>}
       {data.pluggyItems.length > 0 && <div className="mt-2">{banks}</div>}
@@ -293,13 +293,13 @@ export function Contas() {
           Para contas fora do app, diga como seu nome aparece nos extratos: Pix e TED com ele também viram Transferência. Se você tem empresa (PJ ou MEI), informe o nome ou o CNPJ dela: o que ela paga conta como Receita.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Input className="h-8 min-w-[220px] flex-1" placeholder="Seu nome nos extratos (variações separadas por vírgula)" aria-label="Seu nome nos extratos" value={names} onChange={e => { setNames(e.target.value); setNamesMsg(null) }} />
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void salvarNomes()}>Salvar</Button>
+          <Input className="min-w-[220px] flex-1" placeholder="Seu nome nos extratos (variações separadas por vírgula)" aria-label="Seu nome nos extratos" value={names} onChange={e => { setNames(e.target.value); setNamesMsg(null) }} />
+          <Button variant="outline" disabled={busy} onClick={() => void salvarNomes()}>Salvar</Button>
         </div>
         {namesMsg && <div className={namesMsg === 'Salvo.' ? 'text-xs text-muted-foreground' : ERR}>{namesMsg}</div>}
         <div className="flex flex-wrap gap-2">
-          <Input className="h-8 min-w-[220px] flex-1" placeholder="Nome ou CNPJ da sua empresa (separados por vírgula)" aria-label="Nome ou CNPJ da sua empresa" value={companies} onChange={e => { setCompanies(e.target.value); setCompaniesMsg(null) }} />
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void salvarEmpresas()}>Salvar</Button>
+          <Input className="min-w-[220px] flex-1" placeholder="Nome ou CNPJ da sua empresa (separados por vírgula)" aria-label="Nome ou CNPJ da sua empresa" value={companies} onChange={e => { setCompanies(e.target.value); setCompaniesMsg(null) }} />
+          <Button variant="outline" disabled={busy} onClick={() => void salvarEmpresas()}>Salvar</Button>
         </div>
         {companiesMsg && <div className={companiesMsg === 'Salvo.' ? 'text-xs text-muted-foreground' : ERR}>{companiesMsg}</div>}
       </div>

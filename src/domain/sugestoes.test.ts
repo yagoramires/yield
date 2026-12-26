@@ -4,7 +4,7 @@ import type { Subscription } from './assinaturas'
 import { suggestForMonth } from './sugestoes'
 
 const txn = (o: Partial<Txn>): Txn => ({ id: 't', accountId: 'c1', date: '2026-09-10', description: 'LOJA X', amountCents: -10000, pending: false, installment: null, operationType: null, fingerprint: 'fp', sourceKey: 's', ...o })
-const sub = (o: Partial<Subscription>): Subscription => ({ merchantKey: 'c1|netflix', name: 'Netflix', accountId: 'c1', period: 'mensal', amountCents: 3990, monthlyCents: 3990, yearlyCents: 47880, lastDate: '2026-09-05', nextDate: '2026-10-05', active: true, canceledAt: null, charges: 3, previousAmountCents: null, lastCents: 3990, informed: false, ...o })
+const sub = (o: Partial<Subscription>): Subscription => ({ merchantKey: 'c1|netflix', name: 'Netflix', accountId: 'c1', categoryId: null, period: 'mensal', amountCents: 3990, monthlyCents: 3990, yearlyCents: 47880, lastDate: '2026-09-05', nextDate: '2026-10-05', active: true, canceledAt: null, charges: 3, previousAmountCents: null, lastCents: 3990, informed: false, ...o })
 const line = (o: Partial<BudgetLine>): BudgetLine => ({ id: 'l', month: '2026-10', kind: 'saida', name: 'x', amountCents: 1, recurring: false, position: 0, categoryId: null, installmentCurrent: null, installmentTotal: null, sourceId: null, grupo: null, sourceKey: null, ...o })
 const semCat = () => null
 const cat = { id: 'lazer', name: 'Lazer', countsAsSpending: true, builtin: false } as Category
@@ -13,7 +13,7 @@ const compra = (n: number, date: string) => txn({ date, installment: `${n}/10` }
 describe('suggestForMonth', () => {
   it('assinatura mensal ativa aparece com a categoria da última cobrança; parada não', () => {
     const t = [txn({ description: 'Netflix', date: '2026-09-05', amountCents: -3990 })]
-    const r = suggestForMonth('2026-10', [sub({}), sub({ merchantKey: 'c1|velha', active: false })], t, () => cat, [], [])
+    const r = suggestForMonth('2026-10', [sub({ categoryId: 'lazer' }), sub({ merchantKey: 'c1|velha', active: false })], t, () => cat, [], [])
     expect(r).toEqual([{ key: 'sub:c1|netflix@2026-10', reason: 'assinatura', name: 'Netflix', amountCents: 3990, categoryId: 'lazer', installmentCurrent: null, installmentTotal: null, recurring: true }])
   })
   it('anual só no mês da próxima cobrança e não é recorrente', () => {

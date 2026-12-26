@@ -70,7 +70,7 @@ describe('nextMonthLines', () => {
     expect(out.map(l => l.sourceKey)).toEqual(['sub:c1|netflix@2026-04', 'parc:c1|loja|10|100@2026-04', null])
   })
   it('assinatura copiada esconde a sugestão no mês novo', () => {
-    const s: Subscription = { merchantKey: 'c1|netflix', name: 'NETFLIX', accountId: 'c1', period: 'mensal', amountCents: 3990, monthlyCents: 3990, yearlyCents: 47880, lastDate: '2026-03-05', nextDate: '2026-04-05', active: true, canceledAt: null, charges: 3, previousAmountCents: null, lastCents: 3990, informed: false }
+    const s: Subscription = { merchantKey: 'c1|netflix', name: 'NETFLIX', accountId: 'c1', categoryId: null, period: 'mensal', amountCents: 3990, monthlyCents: 3990, yearlyCents: 47880, lastDate: '2026-03-05', nextDate: '2026-04-05', active: true, canceledAt: null, charges: 3, previousAmountCents: null, lastCents: 3990, informed: false }
     const [copied] = nextMonthLines([line({ sourceKey: suggestForMonth('2026-03', [s], [], () => null, [], [])[0].key })], [])
     expect(suggestForMonth('2026-04', [s], [], () => null, [{ ...copied, id: 'n', month: '2026-04' }], [])).toEqual([])
   })
@@ -197,6 +197,12 @@ describe('custos', () => {
     expect(custos([], txns, catOf, '2026-03', new Map([['cat:mercado', 1000], ['variaveis', 5000]]), new Set()).goalCents).toBe(5000)
     // quem pagou cada linha: a assinatura pelo comerciante, a parcela pela chave, a conta fixa pelo valor (a diarista, por Pix)
     expect(Object.fromEntries([...r.paid].map(([l, t]) => [l, t.id]))).toEqual({ s: '1', p: '2', f: '3', d: '6' })
+  })
+  it('a cobrança que a detecção ligou à assinatura paga a linha, mesmo com o nome diferente no cartão', () => {
+    const lines = [line({ id: 's', amountCents: 5000, sourceKey: 'sub:c1|pet@2026-03' })], txns = [txn({ id: 'p', description: 'PETSAO PAULO', amountCents: -5000 })]
+    const paid = (subs: Subscription[]) => [...custos(lines, txns, catOf, '2026-03', new Map(), new Set(), subs).paid.keys()]
+    expect(paid([{ merchantKey: 'c1|pet', chargeId: 'p' } as Subscription])).toEqual(['s'])
+    expect(paid([])).toEqual([])
   })
   it('conta fixa de valor diferente abate o fora do plano; fatura não se paga com Pix sem categoria; assinatura não leva outras compras', () => {
     const lines = [line({ id: 'luz', amountCents: 20_000, categoryId: 'mercado', grupo: 'fixo' }), line({ id: 'fat', amountCents: 3000, categoryId: 'pagamento-de-fatura', grupo: 'fixo' }), line({ id: 's', amountCents: 3000, sourceKey: 'sub:c1|loja@2026-03' })]

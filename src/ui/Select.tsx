@@ -8,13 +8,13 @@ const EMPTY = '__vazio__'
 const enc = (v: string) => (v === '' ? EMPTY : v)
 const dec = (v: string) => (v === EMPTY ? '' : v)
 
-/** Lista suspensa no visual do app (shadcn Select). Mesma API de antes: value/onChange em string, options {value,label}. */
+/** Lista suspensa no visual do app (shadcn Select). Mesma altura do Input e das abas (36px); `small` (32px) só em tabela e edição dentro da linha. */
 export function Select({ value, onChange, options, ariaLabel, disabled, small }: {
   value: string; onChange(value: string): void; options: Option[]; ariaLabel?: string; disabled?: boolean; small?: boolean
 }) {
   return (
     <UISelect value={enc(value)} onValueChange={v => { if (dec(v) !== value) onChange(dec(v)) }} disabled={disabled}>
-      <SelectTrigger size={small ? 'sm' : 'default'} aria-label={ariaLabel} className={cn('data-[size=default]:h-8 data-[size=sm]:h-8 max-w-full bg-secondary text-xs dark:bg-secondary', small ? 'px-2' : 'min-w-30')}>
+      <SelectTrigger size={small ? 'sm' : 'default'} aria-label={ariaLabel} className={cn('max-w-full bg-secondary dark:bg-secondary', small ? 'px-2 text-xs' : 'min-w-30')}>
         <SelectValue placeholder="—" />
       </SelectTrigger>
       <SelectContent position="popper" aria-label={ariaLabel} className="max-h-72">

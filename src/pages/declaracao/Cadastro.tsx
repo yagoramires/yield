@@ -40,8 +40,8 @@ export function Cadastro({ issuers, brokers, tickers, brokerCodes, pending, onCh
   const form = (e: Edit) => (
     <div className="mt-1.5 flex flex-col gap-2">
       <div className="grid gap-2 sm:grid-cols-[1fr_180px]">
-        <Input className="h-8" aria-label="Razão social" placeholder="Razão social" autoFocus value={e.name} onChange={x => setEdit({ ...e, name: x.target.value })} />
-        <Input className="h-8" aria-label="CNPJ" placeholder="CNPJ" value={e.cnpj} onChange={x => setEdit({ ...e, cnpj: x.target.value })} onKeyDown={x => x.key === 'Enter' && void save()} />
+        <Input aria-label="Razão social" placeholder="Razão social" autoFocus value={e.name} onChange={x => setEdit({ ...e, name: x.target.value })} />
+        <Input aria-label="CNPJ" placeholder="CNPJ" value={e.cnpj} onChange={x => setEdit({ ...e, cnpj: x.target.value })} onKeyDown={x => x.key === 'Enter' && void save()} />
       </div>
       <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={() => { setEdit(null); setError(null) }}>Cancelar</Button><Button size="sm" disabled={busy} onClick={() => void save()}>Salvar</Button></div>
       {error && <div role="alert" className={NOTE}>{error}</div>}

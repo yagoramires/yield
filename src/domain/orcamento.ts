@@ -1,4 +1,5 @@
 import type { Account, BudgetLine, Category, Goal, Grupo, IncomeSource, PjConfig, Txn } from './records.ts'
+import type { Subscription } from './assinaturas.ts'
 import { fold, monthTotals, normalizeDescription, shortName } from './gastos.ts'
 import { addMonths, monthOf, monthsBetween } from './money.ts'
 import { ownerMention } from './transferencias.ts'
@@ -132,18 +133,20 @@ export function goalsAt(goals: Goal[], month: Month): Map<string, Cents> {
  * (pela chave da sugestão) e, para as outras linhas de custo fixo e parcela, um lançamento de valor a até 5% da linha na mesma
  * categoria ou sem categoria (Pix para outra pessoa fica sem). Parcela que não está no plano conta como gasto.
  */
-function planned(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | null, month: Month): { paid: Map<string, Txn>; used: Set<string> } {
+function planned(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | null, month: Month, subs: Subscription[]): { paid: Map<string, Txn>; used: Set<string> } {
   const ls = lines.filter(l => l.month === month && l.kind === 'saida')
   const key = (l: BudgetLine) => l.sourceKey!.replace(/@\d{4}-\d{2}$/, '')
   const byKey = new Map(ls.filter(l => /^(sub|parc):/.test(l.sourceKey ?? '')).map(l => [key(l), l]))
+  const known = new Map(subs.flatMap(s => (s.manual?.txnIds ?? (s.chargeId ? [s.chargeId] : [])).map(id => [id, `sub:${s.merchantKey}`] as const)))
   const paid = new Map<string, Txn>() // linha → lançamento
   const used = new Set<string>()
   const ofMonth = txns.filter(t => t.date.slice(0, 7) === month && t.amountCents < 0).sort((a, b) => a.date.localeCompare(b.date))
   for (const t of ofMonth) {
     const norm = `${t.accountId}|${normalizeDescription(t.description)}`, total = t.installment?.match(/^\d+\/(\d+)$/)?.[1]
     // assinatura só leva a cobrança de valor parecido (15%, como na detecção): outras compras no mesmo lugar continuam gasto
-    const sub = byKey.get(`sub:${norm}`), line = sub && Math.abs(-t.amountCents - sub.amountCents) <= sub.amountCents * 0.15 ? sub
-      : total ? byKey.get(`parc:${norm}|${total}|${-t.amountCents}`) : undefined
+    // a cobrança que a detecção já ligou à assinatura (ou a da adicionada à mão) vale com o nome e o valor que vier
+    const sub = byKey.get(`sub:${norm}`), line = byKey.get(known.get(t.id) ?? '') ?? (sub && Math.abs(-t.amountCents - sub.amountCents) <= sub.amountCents * 0.15 ? sub
+      : total ? byKey.get(`parc:${norm}|${total}|${-t.amountCents}`) : undefined)
     if (line) { used.add(t.id); if (!paid.has(line.id)) paid.set(line.id, t) }
   }
   for (const l of ls) {
@@ -165,10 +168,10 @@ export interface VarRow { categoryId: string | null /* null: sem categoria */; r
  * Custos do mês puxados dos lançamentos, por categoria, sem o que já está planejado em fixos e parcelas. As categorias em `fixed`
  * vão para os fixos (o que saiu fora do plano); as outras e o sem categoria, para os variáveis, junto com as linhas à mão.
  */
-export function custos(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | null, month: Month, goals: Map<string, Cents>, fixed: Set<string>): {
+export function custos(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Category | null, month: Month, goals: Map<string, Cents>, fixed: Set<string>, subs: Subscription[] = []): {
   variaveis: VarRow[]; fixas: VarRow[]; manual: BudgetLine[]; realCents: Cents /* variáveis + à mão */; fixasCents: Cents; goalCents: Cents | null; paid: Map<string, Txn>
 } {
-  const { paid, used } = planned(lines, txns, cat, month)
+  const { paid, used } = planned(lines, txns, cat, month, subs)
   const own = txns.filter(t => !used.has(t.id))
   const by = monthTotals(own, [], cat, month).byCategory
   const spent = own.filter(t => t.date.slice(0, 7) === month && t.amountCents < 0).sort((a, b) => b.date.localeCompare(a.date))

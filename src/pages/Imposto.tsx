@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Info } from 'lucide-react'
+import { BadgePercent, ChevronLeft, ChevronRight, Info, TrendingDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { DARF_CODE, type DarfStatus } from '../domain/darf'
 import { formatBRL, formatCents, editCents } from '../domain/money'
@@ -229,8 +229,8 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
                         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">SicalcWeb: <span className="font-mono break-all select-all">{SICALC}</span> <Button size="xs" variant="outline" onClick={() => void copy()}>Copiar link</Button> {copied && <span>{copied}</span>}</div>
                         <div className="flex flex-wrap items-end gap-3">
                           <div className="grid gap-1.5"><span className="text-xs text-muted-foreground">Data do pagamento</span><DateField ariaLabel="Data do pagamento" value={form.paidAt} onChange={v => setForm({ ...form, paidAt: v })} /></div>
-                          <Label className={FIELD}>Principal<Input className="h-8 w-28" inputMode="decimal" value={form.principal} onChange={e => setForm({ ...form, principal: e.target.value })} /></Label>
-                          <Label className={FIELD}>Total pago (com multa e juros)<Input className="h-8 w-28" inputMode="decimal" value={form.total} onChange={e => setForm({ ...form, total: e.target.value })} onKeyDown={e => e.key === 'Enter' && void pay(m)} /></Label>
+                          <Label className={FIELD}>Principal<Input className="w-28" inputMode="decimal" value={form.principal} onChange={e => setForm({ ...form, principal: e.target.value })} /></Label>
+                          <Label className={FIELD}>Total pago (com multa e juros)<Input className="w-28" inputMode="decimal" value={form.total} onChange={e => setForm({ ...form, total: e.target.value })} onKeyDown={e => e.key === 'Enter' && void pay(m)} /></Label>
                         </div>
                         {formError && <div role="alert" className={NOTE}>{formError}</div>}
                         <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setOpen(null)}>Cancelar</Button><Button size="sm" onClick={() => void pay(m)}>Salvar</Button></div>
@@ -245,9 +245,9 @@ export function Imposto({ embedded = false }: { embedded?: boolean }) {
                   </CardContent>
                 </Card>
                 <div className="grid h-full min-w-0 auto-rows-fr items-stretch gap-4">
-                  <KpiCard label="Isenção usada no mês" value={<Money cents={sales} />} progress={sales / (ISENCAO_CENTS / 100)}
+                  <KpiCard about="guardado" icon={<BadgePercent />} label="Isenção usada no mês" value={<Money cents={sales} />} progress={sales / (ISENCAO_CENTS / 100)}
                     sub={sales > ISENCAO_CENTS ? 'passou de R$ 20 mil: o lucro de ações paga 15%' : `dá pra vender mais ${formatBRL(ISENCAO_CENTS - sales)} em ações sem imposto`} />
-                  <KpiCard label="Prejuízo acumulado" value={<Money cents={l.comum + l.fii} />} sub={`ações e ETF ${formatBRL(l.comum)} · FII ${formatBRL(l.fii)} · um não desconta o outro`} />
+                  <KpiCard about="perda" icon={<TrendingDown />} label="Prejuízo acumulado" value={<Money cents={l.comum + l.fii} />} sub={`ações e ETF ${formatBRL(l.comum)} · FII ${formatBRL(l.fii)} · um não desconta o outro`} />
                 </div>
               </div>
             )

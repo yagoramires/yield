@@ -150,9 +150,9 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
         : (
           <div className="mt-2 flex gap-2">
             <Input autoFocus placeholder="Nome da subcategoria" aria-label="Nome da subcategoria" value={newSub} onChange={e => setNewSub(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') void addSub(); if (e.key === 'Escape') setNewSub(null) }} className="h-8" />
-            <Button size="sm" disabled={busy} onClick={() => void addSub()}>Criar</Button>
-            <Button size="sm" variant="ghost" onClick={() => setNewSub(null)}>Cancelar</Button>
+              onKeyDown={e => { if (e.key === 'Enter') void addSub(); if (e.key === 'Escape') setNewSub(null) }} />
+            <Button disabled={busy} onClick={() => void addSub()}>Criar</Button>
+            <Button variant="ghost" onClick={() => setNewSub(null)}>Cancelar</Button>
           </div>
         )}
       {subs.length === 0 && kind !== 'entrada' && (

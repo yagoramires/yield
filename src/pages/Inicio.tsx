@@ -2,7 +2,7 @@ import { custos, GOAL_VARIAVEIS, goalsFor, restanteVariaveis } from '../domain/o
 import { budgetTone } from '../domain/inicio'
 import { nextCharges } from './categorias/build'
 import { cleanDescription } from './lancamentos/build'
-import { CategoryIcon } from '../ui/CategoryIcon'
+import { CategoryIcon, LetterGlyph } from '../ui/CategoryIcon'
 import { EditedBy } from '../ui/EditedBy'
 import { useHideValues } from '../ui/HideValues'
 import { monthOf } from '../domain/money'
@@ -27,7 +27,7 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
   const today = todayISO()
   const month = monthOf(today) // o mês atual de verdade, não o que o Orçamento está navegando
   const goals = goalsFor(o.goals, o.months, month, data.categories)
-  const rows = custos(o.lines, data.txns, categorize, month, goals, new Set(o.fixedCategories))
+  const rows = custos(o.lines, data.txns, categorize, month, goals, new Set(o.fixedCategories), gastos.subscriptions)
   const sobraCents = restanteVariaveis(rows)
   const bars = rows.variaveis.filter(r => r.goalCents !== null && r.categoryId !== null)
   const name = (id: string | null) => data.categories.find(c => c.id === id)?.name ?? 'Sem categoria'
@@ -98,7 +98,7 @@ export function Inicio({ onNavigate }: { onNavigate(route: 'orcamento'): void })
             {soon.list.slice(0, 5).map(s => (
               <Card key={s.merchantKey} className={cn('min-w-0 gap-0.5 p-3', s.nextDate <= today && 'border-primary/50')}>
                 <span className="truncate text-xs text-muted-foreground">{s.nextDate === today ? 'Hoje' : s.nextDate < today ? 'Atrasada' : WEEKDAY[new Date(`${s.nextDate}T12:00:00`).getDay()]} · {brDay(s.nextDate)}</span>
-                <span className="truncate text-sm font-medium text-foreground">{gastos.alias(s.name) ?? cleanDescription(s.name).name}</span>
+                <span className="my-1 flex min-w-0 items-center gap-2"><LetterGlyph name={gastos.alias(s.name) ?? cleanDescription(s.name).name} size={24} /><span className="truncate text-sm font-medium text-foreground">{gastos.alias(s.name) ?? cleanDescription(s.name).name}</span></span>
                 <span className="font-mono text-sm tabular-nums">{cents(s.amountCents)}</span>
               </Card>
             ))}

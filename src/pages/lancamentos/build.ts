@@ -1,5 +1,6 @@
 import type { Account, Category, CategoryRule, Txn } from '../../domain/records'
 import { fold, normalizeDescription, shortName, type TxnFilter } from '../../domain/gastos'
+import type { PlanCategory } from '../../domain/categoriaPlano'
 import { addMonths, monthOf } from '../../domain/money'
 import type { Cents, ISODate, Month } from '../../domain/types'
 import { lastCategoryFor, suggestTransferCategory } from '../../domain/suggestTransferCategory'
@@ -18,10 +19,11 @@ export function filterTxns(txns: Txn[], accounts: Account[], cat: Cat, month: Mo
   const raw = f.search.trim().toLowerCase() // "123" ou "pg" normalizam para vazio: aí a busca é literal
   return txns.filter(t => {
     if (monthOf(t.date) !== month) return false
-    if (f.accountKind !== 'todas' && kind.get(t.accountId) !== f.accountKind) return false
+    if (f.account !== 'todas' && t.accountId !== f.account && kind.get(t.accountId) !== f.account) return false
     // "sem" é só gasto sem categoria, o mesmo que soma a barra "Sem categoria" do Resumo
     if (f.categoryId === 'sem' && !(cat(t) === null && t.amountCents < 0)) return false
-    if (f.categoryId !== null && f.categoryId !== 'sem' && cat(t)?.id !== f.categoryId) return false
+    // a categoria de cima traz também as subs dela
+    if (f.categoryId !== null && f.categoryId !== 'sem') { const c = cat(t) as PlanCategory | null; if (c?.id !== f.categoryId && c?.parentId !== f.categoryId) return false }
     if (q && normalizeDescription(t.description).includes(q)) return true
     if (raw && alias(t.description)?.toLowerCase().includes(raw)) return true
     return !raw || (!q && t.description.toLowerCase().includes(raw))

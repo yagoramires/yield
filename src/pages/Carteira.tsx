@@ -1,6 +1,8 @@
-import { Plus, RefreshCw } from 'lucide-react'
+import { HandCoins, Plus, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
+import { HeroCard } from '@/components/HeroCard'
 import { KpiCard } from '@/components/KpiCard'
+import { StackedBar } from '@/components/StackedBar'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -13,7 +15,7 @@ import { rfJurosByMonth } from '../domain/rendaFixa'
 import { todayISO, useData } from '../state/DataProvider'
 import { useHideValues } from '../ui/HideValues'
 import { AtivoDialog, emptyForm, formOf, type AtivoForm } from './carteira/AtivoDialog'
-import { carteiraClasses, carteiraItems, composicao, comPrevidencia, duplicates, NO_SEGMENT, pickClass, rfGroup, type Item } from './carteira/build'
+import { carteiraClasses, carteiraItems, classVar, composicao, comPrevidencia, duplicates, NO_SEGMENT, pickClass, rfGroup, type Item } from './carteira/build'
 import { yahooSymbol } from '../domain/ledger'
 import { pct, sign, when } from './carteira/fmt'
 import { Lista } from './carteira/Lista'
@@ -22,8 +24,6 @@ import { SegmentOptions } from './carteira/Segmentos'
 import { investidoEResultado } from './resumoInvestimentos/build'
 import type { SectionId } from './configuracoes/secoes'
 
-// valor do KPI menor no celular (2 colunas), para não cortar
-const KPI = 'font-mono'
 
 export function Carteira({ onOpenSettings, initialClass = null, initialItem = null }: { onOpenSettings(at?: SectionId): void; initialClass?: string | null; initialItem?: string | null }) {
   const { data, derived, refreshing, refreshQuotesNow, binance } = useData()
@@ -83,12 +83,15 @@ export function Carteira({ onOpenSettings, initialClass = null, initialItem = nu
         <p className="mb-3 text-sm text-muted-foreground"><span className="text-destructive">Binance:</span> {binance.error} <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onOpenSettings('contas')}>Configurações</Button></p>
       )}
 
-      <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
-        <KpiCard label="Patrimônio investido" value={<span className={KPI}>{brl(p.totalValueCents)}</span>}
-          sub={`investido ${brl(investidoCents)}${p.missingQuotes.length ? ` · ${p.missingQuotes.length} sem cotação` : ''}`} />
-        <KpiCard label="Resultado" value={<span className={KPI}>{sign(resultadoCents, brl(resultadoCents))}</span>}
+      <div className="grid grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
+        <HeroCard className="col-span-2" label="Hoje sua carteira vale" value={brl(p.totalValueCents)}
+          side={classes.length > 0 && <div className="w-full shrink-0 sm:w-40"><StackedBar legend={false} segments={classes.map(c => ({ label: c.label, value: c.valueCents, color: classVar(c.key) }))} />
+            <ul className="mt-2 flex flex-col gap-1 text-2xs text-muted-foreground">{classes.slice(0, 3).map(c => <li key={c.key} className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-full" style={{ background: classVar(c.key) }} aria-hidden /><span className="truncate">{c.label}</span><span className="ml-auto tabular-nums">{Math.round(c.pct * 100)}%</span></li>)}</ul></div>}>
+          Você investiu <b className="text-foreground">{brl(investidoCents)}</b>.{p.missingQuotes.length > 0 && <> <span className="text-s-duvida">{p.missingQuotes.length} sem cotação.</span></>}
+        </HeroCard>
+        <KpiCard about={resultadoCents < 0 ? 'perda' : 'ganho'} icon={resultadoCents < 0 ? <TrendingDown /> : <TrendingUp />} label="Resultado" value={<span className={cn(resultadoCents < 0 ? 'text-destructive' : resultadoCents > 0 && 'text-pos')}>{sign(resultadoCents, brl(resultadoCents))}</span>}
           sub={`${investidoCents > 0 ? `${pct(resultadoCents / investidoCents)} · ` : ''}sem os proventos${p.noCostCount ? ` · ${p.noCostCount} ${p.noCostCount === 1 ? 'item' : 'itens'} fora` : ''}`} />
-        <KpiCard className="col-span-2 lg:col-span-1" label="Proventos e juros em 12 meses" value={<span className={KPI}>{brl(income12)}</span>} sub={`média ${brl(Math.round(income12 / 12))}/mês`} />
+        <KpiCard about="proventos" icon={<HandCoins />} label="Proventos em 12 meses" value={brl(income12)} sub={`com juros · média ${brl(Math.round(income12 / 12))}/mês`} />
       </div>
 
       {classes.length === 0 ? (

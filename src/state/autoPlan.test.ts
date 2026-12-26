@@ -3,13 +3,14 @@ import type { GastosData } from '../db/gastosRepo'
 import type { BudgetLine, Txn } from '../domain/records'
 import { createMonth, deleteLine, deleteMonth, dismissSuggestion, loadOrcamento } from '../db/orcamentoRepo'
 import { createTestDb, testApi } from '../db/testDb'
-import type { Subscription } from '../domain/assinaturas'
+import { detectSubscriptions, type Subscription } from '../domain/assinaturas'
+import { custos } from '../domain/orcamento'
 import { autoPlan, dismissedFor, MES_APAGADO } from './autoPlan'
 
 const txn = (id: string, date: string, installment: string, amountCents: number): Txn =>
   ({ id, accountId: 'xp', date, description: 'MP*LOJA AZUL', amountCents: -amountCents, pending: false, installment, operationType: null, fingerprint: id, sourceKey: id })
 const g = { txns: [txn('a', '2026-08-16', '1/10', 14066), txn('b', '2026-08-17', '2/10', 14059)] } as GastosData
-const sub: Subscription = { merchantKey: 'xp|streaming', name: 'STREAMING', accountId: 'xp', period: 'mensal', amountCents: 3990, monthlyCents: 3990, yearlyCents: 47880,
+const sub: Subscription = { merchantKey: 'xp|streaming', name: 'STREAMING', accountId: 'xp', categoryId: null, period: 'mensal', amountCents: 3990, monthlyCents: 3990, yearlyCents: 47880,
   lastDate: '2026-10-05', nextDate: '2026-11-05', active: true, canceledAt: null, charges: 4, previousAmountCents: null, lastCents: 3990, informed: false }
 const aluguel: Omit<BudgetLine, 'id' | 'month'> = { kind: 'saida', name: 'Aluguel', amountCents: 200000, recurring: true, position: 0, categoryId: 'moradia', installmentCurrent: null, installmentTotal: null, sourceId: null, sourceKey: null, grupo: 'fixo' }
 
@@ -81,4 +82,31 @@ test('assinatura que mudou de valor: a linha do mês e as dos próximos acompanh
   expect(await run()).toMatchObject({ changed: true })
   expect((await loadOrcamento(db)).lines.map(l => l.amountCents)).toEqual([5990])
   expect(await run()).toMatchObject({ changed: false })
+})
+
+test('adicionada à mão: entra no lugar da automática, é paga pela cobrança do mês com qualquer valor, e excluída sai do plano', async () => {
+  const db = await createTestDb()
+  await createMonth(db, '2026-10', [{ ...aluguel, name: 'Tim', amountCents: 33499, sourceKey: 'sub:xp|tim@2026-10' }])
+  await createMonth(db, '2026-11', [{ ...aluguel, name: 'Tim', amountCents: 33499, sourceKey: 'sub:xp|tim@2026-11' }])
+  const t: Txn = { ...txn('tim', '2026-11-02', '', 14499), description: 'TIM', installment: null }
+  const data = { txns: [t] } as unknown as GastosData
+  const subs = detectSubscriptions([t], () => null, [], '2026-11-03', {}, {}, { 'manual:1': { name: 'TIM', terms: ['tim'], cents: 30000, day: '2026-10-20', due: '2026-11-07', period: 'mensal' } })
+  const run = async (s: Subscription[]) => { await autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), data, () => null, s, [], '2026-11-03'); return (await loadOrcamento(db)).lines }
+
+  const lines = await run(subs)
+  expect(lines.map(l => [l.sourceKey, l.amountCents])).toEqual([['sub:xp|tim@2026-10', 33499], ['sub:manual:1@2026-11', 14499]])
+  // plano ainda com o valor antigo: a cobrança paga a linha do mesmo jeito
+  const nov = { ...lines[1], amountCents: 30000 }
+  expect(custos([nov], [t], () => null, '2026-11', new Map(), new Set(), subs)).toMatchObject({ realCents: 0, paid: new Map([[nov.id, t]]) })
+  expect((await run(subs)).length).toBe(2)
+  expect((await run([])).map(l => l.month)).toEqual(['2026-10'])
+})
+
+test('adicionada à mão sem cobrança só entra no plano a partir do mês da data informada', async () => {
+  const db = await createTestDb()
+  await createMonth(db, '2026-11', [aluguel])
+  await createMonth(db, '2026-12', [aluguel])
+  const subs = detectSubscriptions([], () => null, [], '2026-11-03', {}, {}, { 'manual:1': { name: 'Vivo', terms: ['vivo'], cents: 6000, day: '2026-11-03', due: '2026-12-05', period: 'mensal' } })
+  await autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), { txns: [] } as unknown as GastosData, () => null, subs, [], '2026-11-03')
+  expect((await loadOrcamento(db)).lines.filter(l => l.name === 'Vivo').map(l => [l.month, l.amountCents, l.categoryId])).toEqual([['2026-12', 6000, 'assinaturas']])
 })

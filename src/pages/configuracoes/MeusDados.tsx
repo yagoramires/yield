@@ -49,9 +49,9 @@ export function MeusDados() {
         <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3">
           <p className="text-sm text-foreground">Isso apaga a sua conta e todos os seus dados, sem volta. Para confirmar, digite {CONFIRM}.</p>
           <div className="flex flex-wrap gap-2">
-            <Input className="h-8 w-40" aria-label={`Digite ${CONFIRM}`} value={typed} onChange={e => setTyped(e.target.value)} />
-            <Button size="sm" variant="destructive" disabled={typed !== CONFIRM || busy !== null} onClick={() => void remove()}>{busy === 'delete' ? 'Apagando…' : 'Apagar para sempre'}</Button>
-            <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => { setAsking(false); setTyped('') }}>Cancelar</Button>
+            <Input className="w-40" aria-label={`Digite ${CONFIRM}`} value={typed} onChange={e => setTyped(e.target.value)} />
+            <Button variant="destructive" disabled={typed !== CONFIRM || busy !== null} onClick={() => void remove()}>{busy === 'delete' ? 'Apagando…' : 'Apagar para sempre'}</Button>
+            <Button variant="ghost" disabled={busy !== null} onClick={() => { setAsking(false); setTyped('') }}>Cancelar</Button>
           </div>
         </div>
       )}

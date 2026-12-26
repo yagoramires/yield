@@ -62,7 +62,7 @@ export function Categorias(_: { onOpenLancamentos(): void }) {
     const spend = k === 'fixo' || k === 'variavel'
     return (
       <Button key={c.id} variant="ghost" aria-current={c.id === current?.id ? 'true' : undefined} onClick={() => choose(c.id)}
-        className={cn('h-auto w-full justify-start gap-3 rounded-lg border-l-2 border-transparent px-2.5 py-2 text-left font-normal', c.id === current?.id && 'border-primary bg-accent')}>
+        className={cn('h-auto w-full justify-start gap-3 rounded-lg px-2.5 py-2 text-left font-normal', c.id === current?.id && 'bg-primary/15 hover:bg-primary/15 dark:hover:bg-primary/15')}>
         <CategoryIcon category={c} size={28} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-foreground">{c.name}</span>

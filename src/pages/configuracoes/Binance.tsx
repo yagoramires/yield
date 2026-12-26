@@ -76,8 +76,8 @@ export function Binance() {
           <li>Cole a API Key e a Secret Key aqui. Elas ficam cifradas no cofre do servidor (Vault do Supabase) e a Secret Key nunca volta ao navegador; o yield só lê saldos e recusa qualquer outra chamada.</li>
         </ol>
         <div className="grid max-w-md gap-2">
-          <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">API Key<Input className="h-8" autoComplete="off" autoFocus value={apiKey} onChange={e => setApiKey(e.target.value)} /></Label>
-          <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Secret Key<Input className="h-8" type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} /></Label>
+          <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">API Key<Input autoComplete="off" autoFocus value={apiKey} onChange={e => setApiKey(e.target.value)} /></Label>
+          <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Secret Key<Input type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} /></Label>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => { setConnecting(false); setApiKey(''); setSecret('') }}>Cancelar</Button>
             <Button size="sm" disabled={busy} onClick={() => void save()}>Salvar e ler saldos</Button>

@@ -12,7 +12,7 @@ const txn = (o: Partial<Txn>): Txn => ({ id: o.description ?? 't', accountId: 'c
 // categoria por descrição, para os testes não dependerem das regras
 const byDesc: Record<string, Category> = { 'Pag Fatura': fatura, 'Mercado Bom': mercado }
 const catOf = (t: Txn) => byDesc[t.description] ?? null
-const ALL: TxnFilter = { accountKind: 'todas', categoryId: null, search: '' }
+const ALL: TxnFilter = { account: 'todas', categoryId: null, search: '' }
 
 describe('filterTxns', () => {
   const txns = [
@@ -26,8 +26,8 @@ describe('filterTxns', () => {
 
   it('fica só no mês', () => expect(run({})).toEqual(['Mercado Bom', 'Pão de Açúcar', 'Pag Fatura', 'Pix recebido 123']))
   it('por tipo de conta', () => {
-    expect(run({ accountKind: 'cartao' })).toEqual(['Pão de Açúcar'])
-    expect(run({ accountKind: 'conta' })).toEqual(['Mercado Bom', 'Pag Fatura', 'Pix recebido 123'])
+    expect(run({ account: 'cartao' })).toEqual(['Pão de Açúcar'])
+    expect(run({ account: 'conta' })).toEqual(['Mercado Bom', 'Pag Fatura', 'Pix recebido 123'])
   })
   it('por categoria e sem categoria', () => {
     expect(run({ categoryId: 'mercado' })).toEqual(['Mercado Bom'])
@@ -37,6 +37,13 @@ describe('filterTxns', () => {
     const by = (search: string) => filterTxns(txns, [conta, cartao], catOf, '2026-10', { ...ALL, search }, d => (d === 'Mercado Bom' ? 'Feira da mãe' : undefined)).map(t => t.description)
     expect(by('feira')).toEqual(['Mercado Bom'])
     expect(by('mercado')).toEqual(['Mercado Bom'])
+  })
+  it('por uma conta só, e a categoria de cima com as subs', () => {
+    expect(run({ account: 'k1' })).toEqual(['Pão de Açúcar'])
+    const sub = { ...mercado, id: 'feira', parentId: 'mercado' }
+    const by = (categoryId: string) => filterTxns(txns, [conta, cartao], t => (t.description === 'Pão de Açúcar' ? sub : catOf(t)), '2026-10', { ...ALL, categoryId }).map(t => t.description)
+    expect(by('mercado')).toEqual(['Mercado Bom', 'Pão de Açúcar'])
+    expect(by('feira')).toEqual(['Pão de Açúcar'])
   })
   it('busca que normaliza para vazio cai na busca literal', () => {
     expect(run({ search: '123' })).toEqual(['Pix recebido 123'])

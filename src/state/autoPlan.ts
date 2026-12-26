@@ -2,7 +2,7 @@ import type { Api } from '../cloud/remote'
 import type { Category, Possession, Txn } from '../domain/records'
 import type { GastosData } from '../db/gastosRepo'
 import type { OrcamentoData } from '../db/orcamentoRepo'
-import { withSubscriptionPrice, type Subscription } from '../domain/assinaturas'
+import { MANUAL, withSubscriptionPrice, type Subscription } from '../domain/assinaturas'
 import { monthOf } from '../domain/money'
 import { copyLines, withSources } from '../domain/orcamento'
 import { purchases, staleInstallmentLines, type Purchase } from '../domain/parcelas'
@@ -38,11 +38,13 @@ export async function autoPlan(orc: Api['orcamentoRepo'], o: OrcamentoData, g: G
   const canceled = new Map(subs.filter(s => s.canceledAt).map(s => [`sub:${s.merchantKey}`, monthOf(s.canceledAt!)]))
   // e a que a pessoa apagou ("nunca mais") sai também dos meses seguintes que já existiam, senão o próximo mês a copiaria de volta
   const never = new Set(o.dismissed.filter(d => d.month === '*').map(d => d.key))
+  // a adicionada à mão que a pessoa excluiu, e a automática que uma adicionada à mão substituiu
+  const keys = new Set(subs.map(s => `sub:${s.merchantKey}`)), replaced = new Set(subs.flatMap(s => (s.manual?.replaces ?? []).map(k => `sub:${k}`)))
   const gone = o.lines.filter(l => {
     const base = l.sourceKey?.replace(/@\d{4}-\d{2}$/, '')
     if (!base || l.month < cur) return false
     const c = canceled.get(base)
-    return never.has(base) || (!!c && l.month > c)
+    return never.has(base) || replaced.has(base) || (base.startsWith(`sub:${MANUAL}`) && !keys.has(base)) || (!!c && l.month > c)
   })
   for (const l of [...stale, ...gone]) await orc.deleteLine(l.id)
   if (stale.length || gone.length) { changed = true; o = await orc.loadOrcamento() }

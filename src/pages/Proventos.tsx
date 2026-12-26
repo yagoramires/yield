@@ -1,5 +1,5 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
+import { CalendarRange, ChevronLeft, ChevronRight, Percent, Sprout, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { addMonths, formatBRL, formatCents, monthOf } from '../domain/money'
 import type { Month } from '../domain/types'
@@ -14,6 +14,7 @@ import { Select } from '../ui/Select'
 import { brDay as brDate, errText, monthName, plural } from '../domain/text'
 import { cn } from '@/lib/utils'
 import { PageHeader } from '@/components/PageHeader'
+import { HeroCard, HeroList } from '@/components/HeroCard'
 import { KpiCard } from '@/components/KpiCard'
 import { Money } from '@/components/Money'
 import { Badge } from '@/components/ui/badge'
@@ -98,6 +99,8 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
     ...filterDividends(all, { ticker: '', kind: '', month }).map(divRow),
     ...juros.filter(j => monthOf(j.date) === month).map((j, i) => ({ key: `rf-${j.date}-${i}`, date: j.date, ticker: shortProduct(j.product), kind: 'Juros RF', broker: null, source: null, cents: j.valueCents, id: null })),
   ].sort((a, b) => b.date.localeCompare(a.date))
+  const recebeu = totals.get(month) ?? 0, antes = totals.get(prev) ?? 0
+  const pagadores = [...monthRows.reduce((m, r) => m.set(r.ticker, (m.get(r.ticker) ?? 0) + r.cents), new Map<string, number>())].sort((a, b) => b[1] - a[1]).slice(0, 3)
   const tickerGroups = ticker ? groupByMonth(filterDividends(all, { ticker, kind: '', month: '' })) : []
   const removing = confirm ? all.find(d => d.id === confirm) : undefined
 
@@ -139,13 +142,18 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
       </Dialog>
 
       {all.length === 0 && juros.length === 0 ? <div className={INFO}>Nenhum provento ainda. Lance um provento ou importe os Proventos Recebidos da B3.</div> : (<>
-        <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
-          <KpiCard label={`Em ${monthName(month).toLowerCase()}${year !== thisMonth.slice(0, 4) ? ` de ${year}` : ''}`} value={<Money cents={totals.get(month) ?? 0} />}
-            sub={`${plural(count.get(month) ?? 0, 'pagamento', 'pagamentos')}${month === thisMonth ? ' até hoje' : ''} · ${monthName(prev).toLowerCase()} ${formatBRL(totals.get(prev) ?? 0)}`} />
-          <KpiCard label="Últimos 12 meses" value={<Money cents={sm.last12Cents} />} sub={`${formatBRL(sm.avg12Cents)} por mês`} />
-          <KpiCard label="Dividend yield" sub="12 meses, sobre o valor de hoje"
+        <HeroCard label={`Em ${monthName(month).toLowerCase()}${year !== thisMonth.slice(0, 4) ? ` de ${year}` : ''} você recebeu`} value={<Money cents={recebeu} />}
+          side={<HeroList title="Quem mais pagou" items={pagadores.map(([name, c]) => ({ key: name, name, value: <Money cents={c} /> }))} />}>
+          {recebeu > 0 && <>{plural(count.get(month) ?? 0, 'pagamento', 'pagamentos')}{month === thisMonth && ' até hoje'}. </>}
+          {antes > 0 && (recebeu >= antes ? <><b className="text-pos">{formatBRL(recebeu - antes)} a mais</b> que {monthName(prev).toLowerCase()}.</>
+            : month === thisMonth ? <>Em {monthName(prev).toLowerCase()} foram <b className="text-foreground">{formatBRL(antes)}</b>.</>
+            : <><b className="text-destructive">{formatBRL(antes - recebeu)} a menos</b> que {monthName(prev).toLowerCase()}.</>)}
+        </HeroCard>
+        <div className="grid grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
+          <KpiCard about="proventos" icon={<CalendarRange />} className="col-span-2 lg:col-span-1" label="Últimos 12 meses" value={<Money cents={sm.last12Cents} />} sub={`${formatBRL(sm.avg12Cents)} por mês`} />
+          <KpiCard about="mercado" icon={<Percent />} label="Dividend yield" sub="12 meses, sobre o valor de hoje"
             value={dy.length ? <span className="flex flex-wrap items-baseline gap-x-3">{dy.map(([k, v]) => <span key={k}>{pct(v!)}<span className="ml-1 text-xs font-normal text-muted-foreground">{k}</span></span>)}</span> : '—'} />
-          <KpiCard label="Rende sobre o custo" value={yoc.total === null ? '—' : pct(yoc.total)} sub="por ano, sobre o que você pagou na carteira atual" />
+          <KpiCard about="rendimento" icon={<Sprout />} label="Rende sobre o custo" value={yoc.total === null ? '—' : pct(yoc.total)} sub="por ano, sobre o que você pagou na carteira atual" />
         </div>
 
         <Card className="gap-3 p-4">

@@ -12,7 +12,7 @@ import { useHideValues } from '../../ui/HideValues'
 import { useViewMode } from '../../ui/mode'
 import { pct, sign } from '../carteira/fmt'
 import { Barras } from './Barras'
-import { aportesPorMes, comprasExterior, distribuirGanho, investidoEResultado, pontosDoPeriodo, porAno, recebidoByMonth, serieAportes, soDoTipo, type Periodo } from './build'
+import { aportesPorMes, comprasExterior, distribuirGanho, investidoEResultado, pontosDoPeriodo, porAno, recebidoByMonth, serieAportes, soDoTipo, valorPorMes, type Periodo } from './build'
 import { Legenda, Linhas } from './Linhas'
 import type { Hist } from './Rentabilidade'
 
@@ -39,7 +39,7 @@ export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | 
     const { exterior, semDataCents } = comprasExterior(portfolio)
     const serie = serieAportes({ ...data, exterior }, thisMonth, n), { total } = serie
     const aportes = aportesPorMes(serie, months, doInicio)
-    const valor = hist && valueByMonth(trades, data.events, hist.closes, months).map((c, i) => c + serie.rfAplicado[i] + serie.exterior[i])
+    const valor = hist && valorPorMes(serie, valueByMonth(trades, data.events, hist.closes, months))
     // o gráfico do resultado fecha com o card: o rendimento da renda fixa e do exterior entra aos poucos desde a primeira compra
     const todos = Math.max(n, pontosDoPeriodo('inicio', inicio, thisMonth).n), longa = todos === n ? serie : serieAportes({ ...data, exterior }, thisMonth, todos)
     const semHistorico = valor && distribuirGanho(investidoEResultado(portfolio, data, thisMonth).resultadoCents - (valor[n - 1] - total[n - 1]), longa.rfAplicado.map((c, i) => c + longa.exterior[i])).slice(-n)

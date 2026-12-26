@@ -119,7 +119,7 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
     const of = (b: PlanBloco) => plan.filter(i => i.bloco === b).map(i => ({ ...i, name: aliasOf(i) ?? i.name }))
     const pls = planLines(plan, month)
     const fixedSet = new Set([...kinds].filter(([, k]) => k === 'fixo').map(([id]) => id))
-    const real = custos(pls, txns, cat, month, new Map(), fixedSet)
+    const real = custos(pls, txns, cat, month, new Map(), fixedSet, gastos.subscriptions)
     const varRows = new Map(real.variaveis.filter(r => r.categoryId === null || kinds.get(r.categoryId) === 'variavel').map(r => [r.categoryId, r]))
     const lineId = (it: PlanItem) => it.line?.id ?? `ov:${it.key}`
     const paid = (it: PlanItem) => real.paid.get(lineId(it))
@@ -321,11 +321,11 @@ export function Orcamento({ onOpenGastos, onOpenSettings, onOpenImposto }: { onO
       </div>
 
       <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
-        <KpiCard label="Entrou" icon={<ArrowDownLeft />} value={<Money cents={m.real$.ent} />} sub={<>de <Money cents={m.plan$.ent} /> previsto</>} />
-        <KpiCard label="Custos fixos" icon={<Receipt />} value={<Money cents={m.real$.fix} />} sub={<>de <Money cents={m.plan$.fix} /> · {plural(m.fixos.filter(i => !m.paid(i)).length, 'a pagar', 'a pagar')}</>} />
-        <KpiCard label="Custos variáveis" icon={<ShoppingCart />} value={<Money cents={m.real$.var} />} progress={m.plan$.var ? (m.real$.var / m.plan$.var) * 100 : undefined}
+        <KpiCard label="Entrou" about="entrada" icon={<ArrowDownLeft />} value={<Money cents={m.real$.ent} />} sub={<>de <Money cents={m.plan$.ent} /> previsto</>} />
+        <KpiCard label="Custos fixos" about="contas" icon={<Receipt />} value={<Money cents={m.real$.fix} />} sub={<>de <Money cents={m.plan$.fix} /> · {plural(m.fixos.filter(i => !m.paid(i)).length, 'a pagar', 'a pagar')}</>} />
+        <KpiCard label="Custos variáveis" about="gastos" icon={<ShoppingCart />} value={<Money cents={m.real$.var} />} progress={m.plan$.var ? (m.real$.var / m.plan$.var) * 100 : undefined}
           sub={m.plan$.var ? <>{Math.round((m.real$.var / m.plan$.var) * 100)}% de <Money cents={m.plan$.var} /></> : 'sem limite'} />
-        <KpiCard label="Guardado" icon={<PiggyBank />} value={<Money cents={m.real$.guard} />} progress={m.plan$.guard ? (m.real$.guard / m.plan$.guard) * 100 : undefined}
+        <KpiCard label="Guardado" about="guardado" icon={<PiggyBank />} value={<Money cents={m.real$.guard} />} progress={m.plan$.guard ? (m.real$.guard / m.plan$.guard) * 100 : undefined}
           sub={m.plan$.guard ? <>meta de <Money cents={m.plan$.guard} />{m.real$.guard >= m.plan$.guard && ' batida'}</> : 'sem meta'} />
       </div>
 

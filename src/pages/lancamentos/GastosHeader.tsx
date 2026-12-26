@@ -116,7 +116,7 @@ type Mapped = { text: string; sniff: CsvSniff; mapping: CsvMapping; file: string
 function CsvMapper({ m, busy, onChange, onCancel, onImport }: { m: Mapped; busy: boolean; onChange(m: Mapped): void; onCancel(): void; onImport(): void }) {
   const cols = [{ value: '-1', label: '— nenhuma —' }, ...m.sniff.header.map((h, i) => ({ value: String(i), label: h || `coluna ${i + 1}` }))]
   const pick = (k: 'date' | 'description' | 'amount' | 'debit' | 'credit', label: string) => (
-    <Field label={label}><Select small ariaLabel={label} value={String(m.mapping[k])} onChange={v => onChange({ ...m, mapping: { ...m.mapping, [k]: Number(v) } })} options={cols} /></Field>
+    <Field label={label}><Select ariaLabel={label} value={String(m.mapping[k])} onChange={v => onChange({ ...m, mapping: { ...m.mapping, [k]: Number(v) } })} options={cols} /></Field>
   )
   // o nome da conta não muda a leitura: digitá-lo não relê o arquivo
   const { preview, problem } = useMemo((): { preview: ParsedStatement | null; problem: string | null } => {
