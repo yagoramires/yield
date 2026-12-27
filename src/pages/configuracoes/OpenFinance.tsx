@@ -158,7 +158,7 @@ export function OpenFinance() {
         <h2 className="text-sm font-semibold text-foreground">Open Finance (Pluggy + Meu Pluggy)</h2>
         <div className="flex items-center gap-2">
           <Badge variant="outline" className={OK}>{plural(data.pluggyItems.length, 'banco conectado', 'bancos conectados')}</Badge>
-          {configured && <Button size="sm" variant="outline" onClick={() => setGuide(true)}>Passo a passo</Button>}
+          <Button size="sm" variant="outline" onClick={() => setGuide(true)}>Passo a passo</Button>
         </div>
       </div>
       <div className={INFO}><b className="text-foreground">O yield só lê seus dados: não move dinheiro nem inicia pagamentos.</b> Ele lista contas, transações e investimentos, e só pede à Pluggy que releia o banco quando você escolhe "Pedir releitura aos bancos".</div>
