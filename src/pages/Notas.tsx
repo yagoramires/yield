@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Inbox, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { ExternalLink, Inbox, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { type Note } from '../db/repo'
 import { formatCents } from '../domain/money'
 import type { CorporateEvent, NewCorporateEvent } from '../domain/types'
@@ -110,7 +110,10 @@ export function Notas() {
   return (
     <div className="flex flex-col lg:h-full">
       <PageHeader title="Notas" subtitle="notas de corretagem e eventos da B3"
-        actions={<Button size="sm" variant="outline" onClick={() => open('manual')}><Plus aria-hidden />Nota à mão</Button>} />
+        actions={<>
+          <Button size="sm" variant="outline" asChild><a href="https://www.investidor.b3.com.br/" target="_blank" rel="noreferrer"><ExternalLink aria-hidden />Entrar na B3</a></Button>
+          <Button size="sm" variant="outline" onClick={() => open('manual')}><Plus aria-hidden />Nota à mão</Button>
+        </>} />
       {error && <div role="alert" className={cn(ERR, 'mb-4')}>{error}</div>}
       {brokerDups.length > 0 && <div role="alert" className={cn(ERR, 'mb-4')}>
         {brokerDups.length === 1 ? 'Uma nota aparece' : `${brokerDups.length} notas aparecem`} duas vezes, com o nome da corretora por extenso e abreviado e operações diferentes
