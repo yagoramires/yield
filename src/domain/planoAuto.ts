@@ -1,7 +1,7 @@
 import type { BudgetLine, Category, IncomeSource, Txn } from './records.ts'
 import { fold } from './gastos.ts'
 import { addMonths, monthOf } from './money.ts'
-import { blocoOf, copyLines, investDest, withSources } from './orcamento.ts'
+import { blocoOf, copyLines, investDest, isYield, withSources } from './orcamento.ts'
 import type { Suggestion } from './sugestoes.ts'
 import type { Cents, ISODate, Month } from './types.ts'
 
@@ -139,9 +139,6 @@ export function groupItems(items: PlanItem[], cats: { id: string; name: string; 
 }
 
 export const sumItems = (items: PlanItem[]): Cents => items.reduce((s, i) => s + i.amountCents, 0)
-
-// entrada que é rendimento (juros, dividendo, JCP) não é resgate: não desconta do guardado
-const isYield = (t: Txn) => t.operationType === 'RENDIMENTO_APLIC_FINANCEIRA' || /rendimento|dividend|jcp|juros s|provento/i.test(t.description)
 
 /**
  * Guardado por categoria e mês: o que saiu para a categoria de guardado menos o que voltou dela (resgate), sem os rendimentos.

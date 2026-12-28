@@ -102,9 +102,6 @@ export function duplicates(p: Portfolio, manual: ManualAsset[], bank: ManualAsse
   return new Map(manual.flatMap(a => (from[a.assetClass] ? [[a.id, from[a.assetClass] as string]] : [])))
 }
 
-/** Busca sem acento e sem caixa. */
-export const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-
 /** Tipo de um título de renda fixa pelo nome: Tesouro, CDB, LCI… (sigla no começo); o resto fica em "Outros". */
 export const rfGroup = (name: string) => /^tesouro/i.test(name) ? 'Tesouro' : (/^(CDB|RDB|LCI|LCA|LC|LIG|CRI|CRA|DEB\w*)\b/i.exec(name)?.[1].toUpperCase().replace(/^DEB\w*/, 'Debêntures') ?? 'Outros')
 

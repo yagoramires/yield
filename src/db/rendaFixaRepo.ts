@@ -1,5 +1,5 @@
 import type { Cents } from '../domain/types.ts'
-import type { Db } from './db.ts'
+import { executeAll, placeholders, type Db, type Stmt } from './db.ts'
 import type { CryptoBalance, RfMove, RfPosition } from '../domain/records.ts'
 
 
@@ -11,12 +11,9 @@ export const loadCryptoBalances = (db: Db) =>
   db.select<CryptoBalance>('SELECT asset, qty, cost_cents AS "costCents", cost_manual AS "costManual", cost_partial AS "costPartial", fetched_at AS "fetchedAt" FROM crypto_balances ORDER BY asset')
 
 export async function upsertRfMoves(db: Db, moves: Omit<RfMove, 'id'>[]): Promise<{ inserted: number; skipped: number }> {
-  let inserted = 0
-  for (const m of moves) {
-    const r = await db.execute('INSERT INTO rf_moves (id, key, product, date, kind, qty, value_cents, source_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
-      [crypto.randomUUID(), m.key, m.product, m.date, m.kind, m.qty, m.valueCents, m.sourceKey])
-    inserted += r.rowsAffected
-  }
+  if (!moves.length) return { inserted: 0, skipped: 0 }
+  const rows = moves.map(m => [crypto.randomUUID(), m.key, m.product, m.date, m.kind, m.qty, m.valueCents, m.sourceKey])
+  const inserted = (await db.execute(`INSERT INTO rf_moves (id, key, product, date, kind, qty, value_cents, source_key) VALUES ${placeholders(rows)} ON CONFLICT DO NOTHING`, rows.flat())).rowsAffected
   return { inserted, skipped: moves.length - inserted }
 }
 
@@ -35,12 +32,12 @@ export async function upsertRfPositions(db: Db, list: RfPosition[]): Promise<{ u
   return { updated, older: list.length - updated }
 }
 
-/** Saldos lidos agora; moeda que não veio fica com 0 e o aportado informado é mantido. */
+/** Saldos lidos agora; moeda que não veio fica com 0 e o aportado informado é mantido. Tudo ou nada: parar no meio deixaria moedas zeradas. */
 export async function saveCryptoBalances(db: Db, list: { asset: string; qty: number }[], fetchedAt: string): Promise<void> {
-  await db.execute('UPDATE crypto_balances SET qty = 0, fetched_at = ? WHERE owner_id = yield_owner()', [fetchedAt])
-  for (const b of list) {
-    await db.execute('INSERT INTO crypto_balances (asset, qty, fetched_at) VALUES (?, ?, ?) ON CONFLICT (owner_id, asset) DO UPDATE SET qty = excluded.qty, fetched_at = excluded.fetched_at', [b.asset, b.qty, fetchedAt])
-  }
+  await executeAll(db, [
+    ['UPDATE crypto_balances SET qty = 0, fetched_at = ? WHERE owner_id = yield_owner()', [fetchedAt]],
+    ...list.map((b): Stmt => ['INSERT INTO crypto_balances (asset, qty, fetched_at) VALUES (?, ?, ?) ON CONFLICT (owner_id, asset) DO UPDATE SET qty = excluded.qty, fetched_at = excluded.fetched_at', [b.asset, b.qty, fetchedAt]]),
+  ])
 }
 
 /** Aportado à mão; null devolve a moeda ao cálculo pelo histórico da Binance. */
@@ -49,5 +46,5 @@ export async function setCryptoCost(db: Db, asset: string, costCents: Cents | nu
 }
 
 export async function saveComputedCryptoCosts(db: Db, list: { asset: string; costCents: Cents; partial: boolean }[]): Promise<void> {
-  for (const c of list) await db.execute('UPDATE crypto_balances SET cost_cents = ?, cost_partial = ? WHERE asset = ? AND cost_manual = 0', [c.costCents, c.partial ? 1 : 0, c.asset])
+  await executeAll(db, list.map((c): Stmt => ['UPDATE crypto_balances SET cost_cents = ?, cost_partial = ? WHERE asset = ? AND cost_manual = 0', [c.costCents, c.partial ? 1 : 0, c.asset]]))
 }

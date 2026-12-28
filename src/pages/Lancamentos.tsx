@@ -47,7 +47,7 @@ export function Lancamentos({ onOpenSettings }: { onOpenSettings(at?: SectionId)
   const inbox = inboxItems(data.txns, month, cat, t => confirmed(t) === null && !transfers.has(t.id), confirmed, id => !!byId.get(id)?.countsAsSpending)
   const inMonth = data.txns.filter(t => t.date.slice(0, 7) === month)
   const saved = inMonth.reduce((s, t) => { const c = cat(t); return s + (t.amountCents < 0 && c && kindOf(c) === 'guardado' ? -t.amountCents : 0) }, 0)
-  const totals = monthTotals(data.txns, data.accounts, spendCat, month)
+  const totals = monthTotals(data.txns, spendCat, month)
   const list = filterTxns(data.txns, data.accounts, cat, month, filter, alias).filter(t => kind === 'tudo' || (kind === 'saidas') === (t.amountCents < 0))
   const filtrado = kind !== 'tudo' || filter.account !== 'todas' || filter.categoryId !== null || filter.search.trim() !== ''
   const soma = (lado: 1 | -1) => list.reduce((s, t) => s + (Math.sign(t.amountCents) === lado ? t.amountCents : 0), 0)

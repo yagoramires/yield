@@ -48,7 +48,7 @@ export function binanceHandler(d: Deps) {
 
     let res: Response
     try {
-      res = await d.fetch(`${BINANCE_BASE}${u.pathname}?${query}&signature=${await hmacHex(creds.secret, query)}`, { headers: { 'X-MBX-APIKEY': creds.apiKey } })
+      res = await d.fetch(`${BINANCE_BASE}${u.pathname}?${query}&signature=${await hmacHex(creds.secret, query)}`, { headers: { 'X-MBX-APIKEY': creds.apiKey }, signal: AbortSignal.timeout(30_000) })
     } catch { return fail(502, 'rede') }
     return reply(200, JSON.stringify({ status: res.status, body: await res.text(), retryAfter: res.headers.get('Retry-After') }))
   })

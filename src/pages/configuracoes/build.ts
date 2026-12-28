@@ -6,7 +6,7 @@ import type { AssetType, Dividend, Month, Trade } from '../../domain/types'
 import { typeFromName, type B3Import, type importB3 } from '../../import/b3'
 import type { InvestmentCounts } from '../../openfinance/sync'
 import { parseMoney } from '../notas/build'
-import { brDate, errText } from '../../domain/text'
+import { brDate } from '../../domain/text'
 
 type B3Result = Awaited<ReturnType<typeof importB3>>
 
@@ -108,34 +108,6 @@ export function b3Summary(r: B3Result, p: Pick<B3Import, 'ignored' | 'toReview'>
 export const refreshLine = (r: { ok: string[]; failed: string[] }) =>
   `${r.ok.length} ok · ${n(r.failed.length, 'falhou', 'falharam')}${r.failed.length ? ` (${r.failed.join(', ')})` : ''}`
 
-/** `swap` devolve o caminho da cópia de segurança, ou `null` quando não havia banco para copiar. */
-export interface RestoreSteps { checkpoint(): Promise<void>; close(): Promise<void>; swap(): Promise<string | null>; reopen(): Promise<void>; reload(): Promise<void> }
-
-/** Troca o banco pelo backup. Qualquer falha com o banco fechado reabre; depois da troca, a mensagem sempre diz onde ficou a cópia de segurança. */
-export async function restoreBackup(s: RestoreSteps): Promise<{ ok: boolean; message: string }> {
-  let closed = false
-  let swapped = false
-  let safety: string | null = null
-  try {
-    await s.checkpoint()
-    await s.close()
-    closed = true
-    safety = await s.swap()
-    swapped = true
-    await s.reopen()
-    closed = false
-    await s.reload()
-    return { ok: true, message: safety ? `Dados substituídos. A cópia de segurança dos dados anteriores está em ${safety}.` : 'Dados substituídos.' }
-  } catch (e) {
-    let message = swapped ? `O backup foi aplicado, mas houve um erro depois (${errText(e)}).` : `Não foi possível importar o backup: ${errText(e)}`
-    if (closed) {
-      try { await s.reopen(); await s.reload() } catch (e2) { message += ` O banco não reabriu (${errText(e2)}): feche e abra o yield.` }
-    }
-    if (safety) message += ` Seus dados anteriores estão em ${safety}.`
-    return { ok: false, message }
-  }
-}
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** itemId da Pluggy é um UUID; minúsculo para não duplicar o mesmo banco por causa de caixa. */
@@ -192,13 +164,6 @@ export async function saveSourceForm(orc: Api['orcamentoRepo'], v: ReturnType<ty
   const s = { ...v, id: await orc.saveSource({ ...v, ...(editing ? { id: editing.id } : {}), sourceKey }), sourceKey }
   onSaved(s) // antes do applySource: se ele falhar, o próximo Salvar edita esta fonte em vez de criar outra
   return orc.applySource(s.id, fromMonth, sourceNet(s, fromMonth))
-}
-
-/** Senha do backup: mínimo de 8 caracteres e confirmação igual. */
-export function backupPasswordError(password: string, confirm: string): string | null {
-  if (password.length < 8) return 'Use uma senha com pelo menos 8 caracteres.'
-  if (password !== confirm) return 'As duas senhas não são iguais.'
-  return null
 }
 
 /** Linha de um banco em Contas conectadas: quantas contas, quando sincronizou e se está ok, com erro ou ainda sem sincronizar. */

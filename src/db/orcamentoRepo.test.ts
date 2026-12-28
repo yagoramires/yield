@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
 import { deleteCategory, loadGastos, saveCategory, setCategoryPlanKind } from './gastosRepo'
-import { DEFAULT_PJ, FIXAS_PADRAO, addLines, deleteOverride, loadPlano, resetPlano, saveOverride, saveTarget, applySource, deleteMonth, saveFixedCategories, saveReservaLinks, saveReservas, saveGoals, createMonth, deleteLine, deleteSource, dismissSuggestion, loadOrcamento, saveLine, saveSource, savePotes } from './orcamentoRepo'
+import { saveJson } from './metaJson'
+import { DEFAULT_PJ, FIXAS_PADRAO, deleteOverride, loadPlano, resetPlano, saveOverride, saveTarget, applySource, saveGoals, createMonth, deleteLine, deleteSource, loadOrcamento, saveLine, saveSource, savePotes } from './orcamentoRepo'
 
 let db: Db
 beforeEach(async () => { db = await createTestDb() })
@@ -23,6 +24,12 @@ describe('meses', () => {
   test('createMonth com linha inválida não deixa mês pela metade', async () => {
     await expect(createMonth(db, '2026-03', [linha('A', { sourceKey: 'k' }), linha('B', { sourceKey: 'k' })])).rejects.toThrow()
     expect((await loadOrcamento(db)).months).toEqual([])
+  })
+  test('createMonth: outra aba cria o mês entre a conferência e a gravação', async () => {
+    let first = true
+    const corrida: Db = { ...db, select: async (sql, p) => { const r = await db.select(sql, p); if (first) { first = false; await createMonth(db, '2026-03', [linha('A')]) } return r as never } }
+    expect(await createMonth(corrida, '2026-03', [linha('B')])).toBe('ja-existe')
+    expect((await loadOrcamento(db)).lines.map(l => l.name)).toEqual(['A'])
   })
   test('meses em ordem crescente', async () => {
     await createMonth(db, '2026-05', []); await createMonth(db, '2026-04', [])
@@ -89,10 +96,6 @@ describe('config e dispensas', () => {
     await saveLine(db, { ...linha('Outra'), month: '2026-07' })
     expect(await applySource(db, s, '2026-06', 4242)).toBe(2)
     expect((await loadOrcamento(db)).lines.map(l => [l.month, l.name, l.amountCents])).toEqual([['2026-05', 'R', 1000], ['2026-06', 'R', 4242], ['2026-07', 'R', 4242], ['2026-07', 'Outra', 1000]])
-  })
-  test('dismissSuggestion é idempotente', async () => {
-    await dismissSuggestion(db, '2026-03', 'k'); await dismissSuggestion(db, '2026-03', 'k')
-    expect((await loadOrcamento(db)).dismissed).toEqual([{ month: '2026-03', key: 'k' }])
   })
 })
 
@@ -197,38 +200,21 @@ describe('migração', () => {
     ])
     await expect(saveGoals(db, '2026-05', [{ key: 'qualquer', amountCents: 1 }])).rejects.toThrow()
   })
-  test('categorias fixas: padrão sem escolha; a escolha fica gravada', async () => {
+  test('categorias fixas: padrão sem escolha gravada ou com o valor quebrado; a gravada é lida', async () => {
     expect((await loadOrcamento(db)).fixedCategories).toEqual(FIXAS_PADRAO)
-    await saveFixedCategories(db, ['moradia'])
-    await saveFixedCategories(db, ['moradia', 'pet'])
+    await saveJson(db, 'orcamento.fixas', ['moradia', 'pet'])
     expect((await loadOrcamento(db)).fixedCategories).toEqual(['moradia', 'pet'])
+    await db.execute("UPDATE meta SET value = '{quebrado' WHERE key = 'orcamento.fixas'")
+    expect((await loadOrcamento(db)).fixedCategories).toEqual(FIXAS_PADRAO)
   })
-  test('reservas: nenhuma até marcar; a escolha fica gravada', async () => {
+  test('reservas: nenhuma sem escolha gravada; a gravada é lida', async () => {
     expect((await loadOrcamento(db)).reservas).toEqual([])
-    await saveReservas(db, ['rdb'])
+    await saveJson(db, 'orcamento.reservas', ['rdb'])
     expect((await loadOrcamento(db)).reservas).toEqual(['rdb'])
-    await saveReservaLinks(db, { rdb: ['inv-1', 'inv-2'] })
+    await saveJson(db, 'orcamento.reservaLinks', { rdb: ['inv-1', 'inv-2'] })
     expect((await loadOrcamento(db)).reservaLinks).toEqual({ rdb: ['inv-1', 'inv-2'] })
     await db.execute("UPDATE meta SET value = '{\"rdb\":\"inv-1\"}' WHERE key = 'orcamento.reservaLinks'") // formato antigo, um só
     expect((await loadOrcamento(db)).reservaLinks).toEqual({ rdb: ['inv-1'] })
-  })
-})
-
-describe('excluir mês e copiar para mês vazio', () => {
-  test('deleteMonth apaga o mês, as linhas e as sugestões descartadas dele; os outros meses ficam', async () => {
-    await createMonth(db, '2026-10', [linha('Aluguel')])
-    await createMonth(db, '2026-11', [linha('Luz'), linha('Água')])
-    await dismissSuggestion(db, '2026-11', 'sub:x@2026-11')
-    await deleteMonth(db, '2026-11')
-    const d = await loadOrcamento(db)
-    expect(d.months).toEqual(['2026-10'])
-    expect(d.lines.map(l => l.name)).toEqual(['Aluguel'])
-    expect(d.dismissed).toEqual([])
-  })
-  test('addLines põe as linhas num mês que já existe (vazio) sem recriar', async () => {
-    await createMonth(db, '2026-11', [])
-    await addLines(db, '2026-11', [linha('Luz'), linha('Água', { position: 1 })])
-    expect((await loadOrcamento(db)).lines.map(l => [l.month, l.name])).toEqual([['2026-11', 'Luz'], ['2026-11', 'Água']])
   })
 })
 
@@ -265,6 +251,13 @@ describe('orçamento automático (migração 20261224000100)', () => {
     await saveOverride(d, ov({ key: 'manual:1', fromMonth: '2026-12', bloco: 'fixo' }))
     await resetPlano(d, { deleteFrom: '2026-12', add: [{ ...ov(), amountCents: null, name: null, categoryId: null, bloco: null }] })
     expect((await loadPlano(d)).overrides.map(o => [o.key, o.fromMonth, o.amountCents])).toEqual([['var:mercado', '2026-10', 100], ['var:mercado', '2026-12', null]])
+  })
+
+  test('voltar ao automático com ajuste inválido não apaga os que havia', async () => {
+    const d = await comAuto()
+    await saveOverride(d, ov())
+    await expect(resetPlano(d, { deleteFrom: '2026-12', add: [ov(), ov({ key: null })] })).rejects.toThrow()
+    expect((await loadPlano(d)).overrides).toHaveLength(1)
   })
 
   test('objetivo guarda e tira o total; some com a categoria', async () => {

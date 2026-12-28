@@ -34,7 +34,6 @@ pub fn run() {
     });
     // sem comandos próprios: os dados vêm do Supabase, o shell só carrega o front e cuida de atualização
     builder
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init()) // link com target="_blank" abre no navegador; os endereços aceitos ficam em capabilities/default.json
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())

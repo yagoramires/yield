@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest'
 import type { GastosData } from '../db/gastosRepo'
 import type { BudgetLine, Txn } from '../domain/records'
-import { createMonth, deleteLine, deleteMonth, dismissSuggestion, loadOrcamento } from '../db/orcamentoRepo'
-import { createTestDb, testApi } from '../db/testDb'
+import { createMonth, deleteLine, loadOrcamento } from '../db/orcamentoRepo'
+import { createTestDb, testApi, type Db } from '../db/testDb'
 import { detectSubscriptions, type Subscription } from '../domain/assinaturas'
 import { custos } from '../domain/orcamento'
 import { autoPlan, dismissedFor, MES_APAGADO } from './autoPlan'
 
+const dispensa = (db: Db, month: string, key: string) => db.execute('INSERT INTO budget_dismissals (month, key) VALUES (?, ?)', [month, key])
 const txn = (id: string, date: string, installment: string, amountCents: number): Txn =>
   ({ id, accountId: 'xp', date, description: 'MP*LOJA AZUL', amountCents: -amountCents, pending: false, installment, operationType: null, fingerprint: id, sourceKey: id })
 const g = { txns: [txn('a', '2026-08-16', '1/10', 14066), txn('b', '2026-08-17', '2/10', 14059)] } as GastosData
@@ -28,7 +29,7 @@ test('mês novo nasce do anterior com o que foi detectado; rodar de novo não mu
 
   const streaming = nov.find(l => l.name === 'Streaming')!
   await deleteLine(db, streaming.id)
-  await dismissSuggestion(db, '*', streaming.sourceKey!.replace(/@\d{4}-\d{2}$/, ''))
+  await dispensa(db, '*', streaming.sourceKey!.replace(/@\d{4}-\d{2}$/, ''))
   expect(await run()).toEqual({ changed: false, removed: [] })
   expect((await loadOrcamento(db)).lines.some(l => l.month === '2026-11' && l.name === 'Streaming')).toBe(false)
 })
@@ -40,8 +41,7 @@ test('dispensa de "nunca mais" vale em qualquer mês', () => {
 test('mês atual excluído pela pessoa não volta sozinho', async () => {
   const db = await createTestDb()
   await createMonth(db, '2026-10', [aluguel])
-  await deleteMonth(db, '2026-11')
-  await dismissSuggestion(db, '2026-11', MES_APAGADO)
+  await dispensa(db, '2026-11', MES_APAGADO)
   await autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), g, () => null, [], [], '2026-11-03')
   expect((await loadOrcamento(db)).months).toEqual(['2026-10'])
 })
@@ -64,7 +64,7 @@ test('linha automática apagada sai também dos meses seguintes que já existiam
   await createMonth(db, '2026-12', [{ ...line, sourceKey: 'sub:xp|streaming@2026-12' }])
   const nov = (await loadOrcamento(db)).lines.find(l => l.month === '2026-11')!
   await deleteLine(db, nov.id)
-  await dismissSuggestion(db, '*', 'sub:xp|streaming')
+  await dispensa(db, '*', 'sub:xp|streaming')
   await autoPlan(testApi(db).orcamentoRepo, await loadOrcamento(db), { txns: [] } as unknown as GastosData, () => null, [sub], [], '2026-11-03')
   expect((await loadOrcamento(db)).lines).toEqual([])
 })

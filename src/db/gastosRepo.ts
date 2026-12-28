@@ -1,5 +1,6 @@
 import type { ISODate } from '../domain/types.ts'
-import type { Db } from './db.ts'
+import { executeAll, placeholders, type Db, type Stmt } from './db.ts'
+import { lerMeta, saveJson } from './metaJson.ts'
 import type { Account, CategoryRule, Txn } from '../domain/records.ts'
 import type { ManualSub, PriceSet } from '../domain/assinaturas.ts'
 import type { PlanCategory, PlanKind } from '../domain/categoriaPlano.ts'
@@ -11,6 +12,9 @@ type TxnInput = Omit<Txn, 'id' | 'accountId'>
 const TXN_COLS = `id, account_id AS "accountId", date, description, amount_cents AS "amountCents", pending, installment,
   operation_type AS "operationType", fingerprint, source_key AS "sourceKey", pluggy_category AS "pluggyCategory", updated_by AS "updatedBy"`
 
+const OWNER_KEY = 'gastos.titular'
+const COMPANY_KEY = 'gastos.empresa'
+const CANCELED_KEY = 'assinaturas.canceladas'
 const SUGGESTIONS_KEY = 'categorias.sugestoesRecusadas'
 // shortcut: a sub fica num JSON (filha → pai) no meta, sem migração; vira coluna parent_id quando houver migração para isso
 const PARENTS_KEY = 'categorias.pai'
@@ -21,16 +25,13 @@ const SUB_PRICES_KEY = 'assinaturas.valores'
 const MANUAL_SUBS_KEY = 'assinaturas.manuais'
 const CAT_COLS = 'id, name, counts_as_spending AS "countsAsSpending", builtin, icon, color'
 
-const readMeta = async <T>(db: Db, key: string, empty: T): Promise<T> => {
-  const [row] = await db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [key])
-  return row ? JSON.parse(row.value) as T : empty
-}
-const writeMeta = (db: Db, key: string, value: unknown) =>
-  db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [key, JSON.stringify(value)])
+export const loadAccounts = (db: Db) =>
+  db.select<Account>('SELECT id, source, external_id AS "externalId", institution, name, kind, number, item_id AS "itemId", last_sync_at AS "lastSyncAt", balance_cents AS "balanceCents", balance_at AS "balanceAt" FROM accounts ORDER BY institution, name')
+export const loadPluggyItems = (db: Db) => db.select<{ itemId: string; label: string }>('SELECT item_id AS "itemId", label FROM pluggy_items ORDER BY label')
 
 export async function loadGastos(db: Db): Promise<GastosData> {
-  const [accounts, txns, categories, rules, overrides, dismissed, pluggyItems, owner, company, refused, canceled, parents, confirmed, aliases, paidOff, subPrices, manualSubs] = await Promise.all([
-    db.select<Account>('SELECT id, source, external_id AS "externalId", institution, name, kind, number, item_id AS "itemId", last_sync_at AS "lastSyncAt", balance_cents AS "balanceCents", balance_at AS "balanceAt" FROM accounts ORDER BY institution, name'),
+  const [accounts, txns, categories, rules, overrides, dismissed, pluggyItems, ownerNames, companyNames, ruleSuggestionsDismissed, canceledSubs, parents, confirmedSubs, aliases, paidOff, subPrices, manualSubs] = await Promise.all([
+    loadAccounts(db),
     db.select<Txn>(`SELECT ${TXN_COLS} FROM transactions ORDER BY date, id`),
     db.select<PlanCategory>(`SELECT ${CAT_COLS}, plan_kind AS "planKind" FROM categories ORDER BY builtin DESC, row_seq`)
       // shortcut: sem a coluna plan_kind (migração 20261224000100 ainda não aplicada) carrega sem ela; tirar quando ela estiver aplicada
@@ -38,17 +39,17 @@ export async function loadGastos(db: Db): Promise<GastosData> {
     db.select<CategoryRule>('SELECT id, pattern, category_id AS "categoryId", updated_by AS "updatedBy" FROM category_rules ORDER BY pattern'),
     db.select<{ fingerprint: string; categoryId: string }>('SELECT fingerprint, category_id AS "categoryId" FROM category_overrides'),
     db.select<{ merchantKey: string }>('SELECT merchant_key AS "merchantKey" FROM subscription_dismissals ORDER BY merchant_key'),
-    db.select<{ itemId: string; label: string }>('SELECT item_id AS "itemId", label FROM pluggy_items ORDER BY label'),
-    db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'gastos.titular'"),
-    db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'gastos.empresa'"),
-    db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [SUGGESTIONS_KEY]),
-    db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'assinaturas.canceladas'"),
-    readMeta<Record<string, string>>(db, PARENTS_KEY, {}),
-    readMeta<string[]>(db, CONFIRMED_KEY, []),
-    readMeta<Record<string, string>>(db, ALIASES_KEY, {}),
-    readMeta<Record<string, ISODate>>(db, PAID_OFF_KEY, {}),
-    readMeta<Record<string, PriceSet>>(db, SUB_PRICES_KEY, {}),
-    readMeta<Record<string, ManualSub>>(db, MANUAL_SUBS_KEY, {}),
+    loadPluggyItems(db),
+    lerMeta<string[]>(db, OWNER_KEY, []),
+    lerMeta<string[]>(db, COMPANY_KEY, []),
+    lerMeta<string[]>(db, SUGGESTIONS_KEY, []),
+    lerMeta<Record<string, ISODate>>(db, CANCELED_KEY, {}),
+    lerMeta<Record<string, string>>(db, PARENTS_KEY, {}),
+    lerMeta<string[]>(db, CONFIRMED_KEY, []),
+    lerMeta<Record<string, string>>(db, ALIASES_KEY, {}),
+    lerMeta<Record<string, ISODate>>(db, PAID_OFF_KEY, {}),
+    lerMeta<Record<string, PriceSet>>(db, SUB_PRICES_KEY, {}),
+    lerMeta<Record<string, ManualSub>>(db, MANUAL_SUBS_KEY, {}),
   ])
   const ids = new Set(categories.map(c => c.id))
   return {
@@ -58,26 +59,12 @@ export async function loadGastos(db: Db): Promise<GastosData> {
     rules,
     overrides: Object.fromEntries(overrides.map(o => [o.fingerprint, o.categoryId])),
     dismissed: dismissed.map(d => d.merchantKey),
-    pluggyItems,
-    ownerNames: owner[0] ? JSON.parse(owner[0].value) as string[] : [],
-    companyNames: company[0] ? JSON.parse(company[0].value) as string[] : [],
-    ruleSuggestionsDismissed: refused[0] ? JSON.parse(refused[0].value) as string[] : [],
-    canceledSubs: canceled[0] ? JSON.parse(canceled[0].value) as Record<string, ISODate> : {},
-    confirmedSubs: confirmed,
-    aliases,
-    paidOff,
-    subPrices,
-    manualSubs,
+    pluggyItems, ownerNames, companyNames, ruleSuggestionsDismissed, canceledSubs, confirmedSubs, aliases, paidOff, subPrices, manualSubs,
   }
 }
 
-export async function saveOwnerNames(db: Db, names: string[]): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('gastos.titular', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(names)])
-}
-
-export async function saveCompanyNames(db: Db, names: string[]): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('gastos.empresa', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(names)])
-}
+export const saveOwnerNames = (db: Db, names: string[]): Promise<void> => saveJson(db, OWNER_KEY, names)
+export const saveCompanyNames = (db: Db, names: string[]): Promise<void> => saveJson(db, COMPANY_KEY, names)
 
 export async function upsertAccount(db: Db, a: Omit<Account, 'id'>): Promise<string> {
   // last_sync_at fica de fora do UPDATE: só setLastSync grava.
@@ -98,39 +85,27 @@ export async function setLastSync(db: Db, accountId: string, at: string): Promis
   await db.execute('UPDATE accounts SET last_sync_at = ? WHERE id = ?', [at, accountId])
 }
 
-async function insertRow(db: Db, accountId: string, t: TxnInput & { id?: string }) {
-  await db.execute(
-    'INSERT INTO transactions (id, account_id, date, description, amount_cents, pending, installment, operation_type, fingerprint, source_key, pluggy_category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [t.id ?? crypto.randomUUID(), accountId, t.date, t.description, t.amountCents, t.pending ? 1 : 0, t.installment, t.operationType, t.fingerprint, t.sourceKey, t.pluggyCategory ?? null],
-  )
+const insertRows = (accountId: string, txns: TxnInput[]): Stmt => {
+  const rows = txns.map(t => [crypto.randomUUID(), accountId, t.date, t.description, t.amountCents, t.pending ? 1 : 0, t.installment, t.operationType, t.fingerprint, t.sourceKey, t.pluggyCategory ?? null])
+  return [`INSERT INTO transactions (id, account_id, date, description, amount_cents, pending, installment, operation_type, fingerprint, source_key, pluggy_category) VALUES ${placeholders(rows)}`, rows.flat()]
 }
 
+/** Apaga e regrava a janela numa transação só: a função pode morrer no meio (limite de tempo) sem levar lançamentos junto. */
 export async function replaceWindow(db: Db, accountId: string, from: ISODate, txns: TxnInput[]): Promise<{ inserted: number; removed: number }> {
   const keys = txns.map(t => t.sourceKey)
   // Uma data convertida de fuso pode cair antes de `from`; sem apagar pelo sourceKey o UNIQUE quebraria toda sincronização.
   const where = `account_id = ? AND (date >= ?${keys.length ? ` OR source_key IN (${keys.map(() => '?').join(', ')})` : ''})`
   const params = [accountId, from, ...keys]
-  const old = (await db.select<Txn>(`SELECT ${TXN_COLS} FROM transactions WHERE ${where}`, params)).map(t => ({ ...t, pending: !!t.pending }))
-  await db.execute(`DELETE FROM transactions WHERE ${where}`, params)
-  try {
-    for (const t of txns) await insertRow(db, accountId, t)
-  } catch (e) {
-    // desfaz o que entrou e regrava a janela antiga
-    await db.execute(`DELETE FROM transactions WHERE account_id = ? AND source_key IN (${keys.map(() => '?').join(', ')})`, [accountId, ...keys])
-    for (const t of old) await insertRow(db, accountId, t)
-    throw e
-  }
+  const old = await db.select<{ sourceKey: string }>(`SELECT source_key AS "sourceKey" FROM transactions WHERE ${where}`, params)
+  await executeAll(db, [[`DELETE FROM transactions WHERE ${where}`, params], ...(txns.length ? [insertRows(accountId, txns)] : [])])
   const before = new Set(old.map(t => t.sourceKey)), now = new Set(keys)
   return { inserted: keys.filter(k => !before.has(k)).length, removed: old.filter(t => !now.has(t.sourceKey)).length }
 }
 
 export async function insertTxns(db: Db, accountId: string, txns: TxnInput[]): Promise<{ inserted: number; skipped: number }> {
-  let inserted = 0
-  for (const t of txns) {
-    if ((await db.select('SELECT 1 FROM transactions WHERE source_key = ?', [t.sourceKey])).length) continue
-    await insertRow(db, accountId, t)
-    inserted++
-  }
+  if (!txns.length) return { inserted: 0, skipped: 0 }
+  const [sql, params] = insertRows(accountId, txns)
+  const inserted = (await db.execute(`${sql} ON CONFLICT (owner_id, source_key) DO NOTHING`, params)).rowsAffected
   return { inserted, skipped: txns.length - inserted }
 }
 
@@ -163,8 +138,8 @@ export async function deleteCategory(db: Db, id: string, moveTo: string | null):
   await db.execute("DELETE FROM budget_goals WHERE key = 'cat:' || ?", [id])
   await db.execute('DELETE FROM categories WHERE id = ?', [id])
   // as subs dela viram categorias de cima
-  const parents = await readMeta<Record<string, string>>(db, PARENTS_KEY, {})
-  await writeMeta(db, PARENTS_KEY, Object.fromEntries(Object.entries(parents).filter(([child, parent]) => child !== id && parent !== id)))
+  const parents = await lerMeta<Record<string, string>>(db, PARENTS_KEY, {})
+  await saveJson(db, PARENTS_KEY, Object.fromEntries(Object.entries(parents).filter(([child, parent]) => child !== id && parent !== id)))
 }
 
 /** Grava como a categoria entra no plano do mês; `null` volta ao automático. Supõe a coluna plan_kind (migração 20261224000100). */
@@ -174,22 +149,22 @@ export async function setCategoryPlanKind(db: Db, id: string, kind: PlanKind | n
 
 /** Põe a categoria dentro de outra (vira sub) ou, com `null`, de volta ao primeiro nível. Só um nível: o pai não pode ser sub. */
 export async function setCategoryParent(db: Db, id: string, parentId: string | null): Promise<void> {
-  const parents = await readMeta<Record<string, string>>(db, PARENTS_KEY, {})
+  const parents = await lerMeta<Record<string, string>>(db, PARENTS_KEY, {})
   if (parentId && (parentId === id || parents[parentId] || Object.values(parents).includes(id))) throw new Error('Subcategoria fica só um nível abaixo de uma categoria')
   const next = { ...parents }
   if (parentId) next[id] = parentId; else delete next[id]
-  await writeMeta(db, PARENTS_KEY, next)
+  await saveJson(db, PARENTS_KEY, next)
 }
 
 export async function confirmSubscription(db: Db, merchantKey: string): Promise<void> {
-  const list = await readMeta<string[]>(db, CONFIRMED_KEY, [])
-  if (!list.includes(merchantKey)) await writeMeta(db, CONFIRMED_KEY, [...list, merchantKey])
+  const list = await lerMeta<string[]>(db, CONFIRMED_KEY, [])
+  if (!list.includes(merchantKey)) await saveJson(db, CONFIRMED_KEY, [...list, merchantKey])
 }
 
 const patchMeta = async <T>(db: Db, key: string, ids: string[], value: T | null): Promise<void> => {
-  const next = await readMeta<Record<string, T>>(db, key, {})
+  const next = await lerMeta<Record<string, T>>(db, key, {})
   for (const id of ids) if (value) next[id] = value; else delete next[id]
-  await writeMeta(db, key, next)
+  await saveJson(db, key, next)
 }
 
 /** Nome que a pessoa dá a uma cobrança (por descrição normalizada); vazio volta ao nome do extrato. */
@@ -203,12 +178,6 @@ export const setSubscriptionPrice = (db: Db, merchantKey: string, price: PriceSe
 
 /** Assinatura adicionada à mão (cria ou edita); `null` apaga. */
 export const saveManualSubscription = (db: Db, merchantKey: string, sub: ManualSub | null): Promise<void> => patchMeta(db, MANUAL_SUBS_KEY, [merchantKey], sub)
-
-export async function dismissRuleSuggestion(db: Db, pattern: string): Promise<void> {
-  const [row] = await db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [SUGGESTIONS_KEY])
-  const list = row ? JSON.parse(row.value) as string[] : []
-  if (!list.includes(pattern)) await db.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value', [SUGGESTIONS_KEY, JSON.stringify([...list, pattern])])
-}
 
 export async function saveRule(db: Db, pattern: string, categoryId: string): Promise<void> {
   await db.execute(
@@ -226,12 +195,11 @@ export async function setOverride(db: Db, fingerprint: string, categoryId: strin
   else await db.execute('INSERT INTO category_overrides (fingerprint, category_id) VALUES (?, ?) ON CONFLICT (owner_id, fingerprint) DO UPDATE SET category_id = excluded.category_id', [fingerprint, categoryId])
 }
 
-/** "Cancelei" (com o dia) ou null para desfazer. */
-export async function setSubscriptionCanceled(db: Db, current: Record<string, ISODate>, merchantKey: string, day: ISODate | null): Promise<void> {
-  const next = { ...current }
-  if (day) next[merchantKey] = day; else delete next[merchantKey]
-  await db.execute("INSERT INTO meta (key, value) VALUES ('assinaturas.canceladas', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(next)])
-}
+/**
+ * "Cancelei" (com o dia) ou null para desfazer. A lista da tela (`_current`) é ignorada: pode estar velha e desfaria um cancelamento feito
+ * em outro aparelho. O parâmetro fica porque app e servidor atualizam em momentos diferentes.
+ */
+export const setSubscriptionCanceled = (db: Db, _current: Record<string, ISODate>, merchantKey: string, day: ISODate | null): Promise<void> => patchMeta(db, CANCELED_KEY, [merchantKey], day)
 
 export async function dismissSubscription(db: Db, merchantKey: string): Promise<void> {
   await db.execute('INSERT INTO subscription_dismissals (merchant_key) VALUES (?) ON CONFLICT DO NOTHING', [merchantKey])

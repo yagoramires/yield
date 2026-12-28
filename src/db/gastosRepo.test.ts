@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { loadAll, replaceBankInvestments } from './repo'
 import { createLegacySqliteDb, createTestDb, tmpPath, type Db } from './testDb'
 import {
-  deleteAccount, deleteCategory, deletePluggyItem, deleteRule, dismissRuleSuggestion, dismissSubscription, insertTxns, loadGastos,
-  replaceWindow, saveCategory, savePluggyItem, saveRule, setLastSync, setOverride, updateCategory, upsertAccount,
+  deleteAccount, deleteCategory, deletePluggyItem, deleteRule, dismissSubscription, insertTxns, loadGastos,
+  replaceWindow, saveCategory, setSubscriptionCanceled, savePluggyItem, saveRule, setLastSync, setOverride, updateCategory, upsertAccount,
   saveCompanyNames, saveOwnerNames, setCategoryPlanKind, setCategoryParent, confirmSubscription, saveAlias, saveManualSubscription, setPurchasesPaidOff, setSubscriptionPrice,
 } from './gastosRepo'
 import { loadOrcamento, saveGoals, saveLine } from './orcamentoRepo'
@@ -55,6 +55,17 @@ describe('contas e transações', () => {
     const ruim = [tx('x', '2026-02-12'), tx('x', '2026-02-13')] // sourceKey repetido
     await expect(replaceWindow(db, id, '2026-02-01', ruim)).rejects.toThrow()
     expect((await loadGastos(db)).txns.map(t => t.sourceKey).sort()).toEqual(['a', 'b'])
+  })
+  test('replaceWindow grava tudo num comando só: função que morre no meio não leva lançamentos', async () => {
+    const id = await upsertAccount(db, conta)
+    await insertTxns(db, id, [tx('a', '2026-02-10'), tx('b', '2026-02-20')])
+    let n = 0
+    const contador: Db = { ...db, execute: (sql, p) => { n++; return db.execute(sql, p) } }
+    await replaceWindow(contador, id, '2026-02-01', [tx('b', '2026-02-20'), tx('c', '2026-02-21')])
+    expect(n).toBe(1)
+    expect((await loadGastos(db)).txns.map(t => t.sourceKey).sort()).toEqual(['b', 'c'])
+    await replaceWindow(db, id, '2026-02-01', [])
+    expect((await loadGastos(db)).txns).toEqual([])
   })
   test('insertTxns pula sourceKey repetido', async () => {
     const id = await upsertAccount(db, conta)
@@ -140,11 +151,6 @@ describe('categorias, regras e demais tabelas', () => {
     const d = await loadGastos(db)
     expect([d.overrides, d.rules]).toEqual([{}, []])
     expect((await loadOrcamento(db)).lines.map(l => [l.name, l.categoryId])).toEqual([['Ração', null]])
-  })
-  test('recusa de sugestão de regra vai para o meta sem repetir', async () => {
-    expect((await loadGastos(db)).ruleSuggestionsDismissed).toEqual([])
-    await dismissRuleSuggestion(db, 'padaria sol'); await dismissRuleSuggestion(db, 'padaria sol')
-    expect((await loadGastos(db)).ruleSuggestionsDismissed).toEqual(['padaria sol'])
   })
   test('regra repetida substitui a categoria; deleteRule', async () => {
     await saveRule(db, 'uber', 'transporte')
@@ -236,6 +242,22 @@ describe('plano, subcategorias e assinaturas confirmadas', () => {
     await saveAlias(db, ['amazonprimebr', 'amazon'], '  ')
     await setPurchasesPaidOff(db, ['parc:a', 'parc:b'], null)
     expect(await loadGastos(db)).toMatchObject({ aliases: { melimais: 'Meli+' }, paidOff: {} })
+  })
+
+  test('cancelar com a lista velha da tela não desfaz o cancelamento feito em outro aparelho', async () => {
+    const velha = (await loadGastos(db)).canceledSubs
+    await setSubscriptionCanceled(db, velha, 'c1|a', '2026-12-01')
+    await setSubscriptionCanceled(db, velha, 'c1|b', '2026-12-02')
+    expect((await loadGastos(db)).canceledSubs).toEqual({ 'c1|a': '2026-12-01', 'c1|b': '2026-12-02' })
+    await setSubscriptionCanceled(db, {}, 'c1|a', null)
+    expect((await loadGastos(db)).canceledSubs).toEqual({ 'c1|b': '2026-12-02' })
+  })
+
+  test('config quebrada no meta cai no padrão, sem derrubar o resto', async () => {
+    await saveOwnerNames(db, ['Ana Teste']); await saveAlias(db, ['amazon'], 'Prime')
+    await db.execute("UPDATE meta SET value = '{quebrado' WHERE key = 'gastos.titular'")
+    await db.execute("UPDATE meta SET value = '[]' WHERE key = 'gastos.apelidos'")
+    expect(await loadGastos(db)).toMatchObject({ ownerNames: [], aliases: {} })
   })
 
   test('valor informado da assinatura grava e volta atrás', async () => {

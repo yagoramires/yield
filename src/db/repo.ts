@@ -4,7 +4,7 @@ import { META_PADRAO_CENTS, TAXA_PADRAO } from '../domain/projecao.ts'
 import type { OpeningLoss } from '../domain/tax.ts'
 import type { Cents, CorporateEvent, DarfPayment, Dividend, ISODate, Month, NewCorporateEvent, Trade } from '../domain/types.ts'
 import { normalizeBroker } from '../domain/ledger.ts'
-import type { Db } from './db.ts'
+import { executeAll, placeholders, type Db, type Stmt } from './db.ts'
 import { lerJson, saveJson } from './metaJson.ts'
 import { loadCryptoBalances, loadRfMoves, loadRfPositions } from './rendaFixaRepo.ts'
 import type { BankInvestmentRow, ClassKey, CryptoBalance, ManualAsset, Quote, RfMove, RfPosition } from '../domain/records.ts'
@@ -52,9 +52,9 @@ export async function loadAll(db: Db): Promise<Dataset> {
   ])
   return {
     notes, trades, dividends, payments, quotes, quoteDividends, segments, manualAssets, rfMoves, rfPositions, cryptoBalances,
-    openingLoss: opening.length ? JSON.parse(opening[0].value) as OpeningLoss : null,
+    openingLoss: lerJson<OpeningLoss | null>(opening, null, v => v),
     bankInvestments,
-    segmentTargets: targets.length ? JSON.parse(targets[0].value) as SegmentTargets : {},
+    segmentTargets: lerJson<SegmentTargets>(targets, {}),
     metasClasse: lerJson<MetasClasse>(metas, {}, v => Object.fromEntries(Object.entries(v).filter(([k, pct]) => Object.hasOwn(CLASSES, k) && Number.isFinite(pct)))),
     perguntas: lerJson(perguntas, PERGUNTAS_PADRAO, v => Array.isArray(v.acoes) && Array.isArray(v.fii) ? v : PERGUNTAS_PADRAO),
     respostas: lerJson<Respostas>(respostas, {}, v => v && typeof v === 'object' ? v : {}),
@@ -75,44 +75,32 @@ export async function loadAll(db: Db): Promise<Dataset> {
   }
 }
 
-async function insertNote(db: Db, id: string, note: NoteInput, trades: (TradeInput & { id?: string })[]) {
-  await db.execute(
-    'INSERT INTO notes (id, number, broker, trade_date, settle_date, source, source_key, label) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, note.number, normalizeBroker(note.broker), note.tradeDate, note.settleDate, note.source, note.sourceKey, note.label],
-  )
-  if (!trades.length) return
-  try {
-    await addTrades(db, id, trades)
-  } catch (e) {
-    await db.execute('DELETE FROM notes WHERE id = ?', [id])
-    throw e
-  }
-}
-
 /** Acrescenta operações a uma nota que já existe (ex. dia da B3 importado antes, completado por uma Negociação mais nova). */
-export async function addTrades(db: Db, noteId: string, trades: (TradeInput & { id?: string })[]): Promise<void> {
-  await db.execute(
-    `INSERT INTO trades (id, note_id, seq, side, asset_type, ticker, qty, price_cents, fees_cents, irrf_cents) VALUES ${trades.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
-    trades.flatMap(t => [t.id ?? crypto.randomUUID(), noteId, t.seq, t.side, t.assetType, normalizeTicker(t.ticker), t.qty, t.priceCents, t.feesCents, t.irrfCents]),
-  )
+export async function addTrades(db: Db, noteId: string, trades: TradeInput[]): Promise<void> {
+  await db.execute(...insertTrades(noteId, trades))
 }
 
-export async function saveNote(db: Db, note: NoteInput, trades: TradeInput[]): Promise<{ id: string } | { skipped: 'duplicada' }> {
-  const dup = await db.select(
-    'SELECT 1 FROM notes WHERE (broker = ? AND number = ? AND trade_date = ?) OR (source_key IS NOT NULL AND source_key = ?)',
-    [normalizeBroker(note.broker), note.number, note.tradeDate, note.sourceKey],
+const insertTrades = (noteId: string, trades: TradeInput[]): Stmt => {
+  const rows = trades.map(t => [crypto.randomUUID(), noteId, t.seq, t.side, t.assetType, normalizeTicker(t.ticker), t.qty, t.priceCents, t.feesCents, t.irrfCents])
+  return [`INSERT INTO trades (id, note_id, seq, side, asset_type, ticker, qty, price_cents, fees_cents, irrf_cents) VALUES ${placeholders(rows)}`, rows.flat()]
+}
+
+/** Com `replaces`, a nota com esse id sai e a nova entra na mesma transação: ou troca inteira, ou a antiga fica. */
+export async function saveNote(db: Db, note: NoteInput, trades: TradeInput[], replaces: string | null = null): Promise<{ id: string } | { skipped: 'duplicada' }> {
+  const broker = normalizeBroker(note.broker)
+  const dup = await db.select<{ id: string }>(
+    'SELECT id FROM notes WHERE (broker = ? AND number = ? AND trade_date = ?) OR (source_key IS NOT NULL AND source_key = ?)',
+    [broker, note.number, note.tradeDate, note.sourceKey],
   )
-  if (dup.length) return { skipped: 'duplicada' }
+  if (dup.some(d => d.id !== replaces)) return { skipped: 'duplicada' }
   const id = crypto.randomUUID()
-  await insertNote(db, id, note, trades)
-  if (note.source === 'pdf' || note.source === 'manual') {
-    try {
-      await dropAutoTrades(db, note.tradeDate, normalizeBroker(note.broker), trades)
-    } catch (e) {
-      await deleteNote(db, id) // sem isto, replaceNote regravaria a original ao lado da nova
-      throw e
-    }
-  }
+  await executeAll(db, [
+    ...(replaces ? [['DELETE FROM notes WHERE id = ?', [replaces]] as Stmt] : []),
+    ['INSERT INTO notes (id, number, broker, trade_date, settle_date, source, source_key, label) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, note.number, broker, note.tradeDate, note.settleDate, note.source, note.sourceKey, note.label]],
+    ...(trades.length ? [insertTrades(id, trades)] : []),
+    ...(note.source === 'pdf' || note.source === 'manual' ? await dropAutoTrades(db, note.tradeDate, broker, trades, replaces) : []),
+  ])
   return { id }
 }
 
@@ -120,10 +108,10 @@ export async function saveNote(db: Db, note: NoteInput, trades: TradeInput[]): P
  * A nota tem as taxas certas: some a mesma operação (dia, ticker, lado) vinda da Negociação da B3 ou da Pluggy. Quando o total da nota
  * é o do automático (na mesma corretora, ou no dia), some todo ele, mesmo dividido de outro jeito (100 + 100 e 200); senão, uma por uma pela quantidade.
  */
-async function dropAutoTrades(db: Db, date: ISODate, broker: string, trades: TradeInput[]) {
-  const auto = await db.select<{ id: string; noteId: string; ticker: string; side: string; qty: number; broker: string }>(
+async function dropAutoTrades(db: Db, date: ISODate, broker: string, trades: TradeInput[], replaces: string | null): Promise<Stmt[]> {
+  const auto = (await db.select<{ id: string; noteId: string; ticker: string; side: string; qty: number; broker: string }>(
     `SELECT t.id, t.note_id AS "noteId", t.ticker, t.side, t.qty, n.broker FROM trades t JOIN notes n ON n.id = t.note_id
-      WHERE n.trade_date = ? AND n.source = 'sem_nota' AND (n.source_key ILIKE 'b3neg:%' OR n.source_key ILIKE 'pluggy:%') ORDER BY n.source_key, t.seq`, [date])
+      WHERE n.trade_date = ? AND n.source = 'sem_nota' AND (n.source_key ILIKE 'b3neg:%' OR n.source_key ILIKE 'pluggy:%') ORDER BY n.source_key, t.seq`, [date])).filter(a => a.noteId !== replaces) // a nota trocada já sai inteira
   const groups = new Map<string, number[]>()
   for (const t of trades) { const k = `${normalizeTicker(t.ticker)}|${t.side}`; groups.set(k, [...(groups.get(k) ?? []), t.qty]) }
   const total = (qs: number[]) => qs.reduce((s, q) => s + q, 0)
@@ -134,10 +122,12 @@ async function dropAutoTrades(db: Db, date: ISODate, broker: string, trades: Tra
     const pool = [...own, ...all.filter(a => a.broker !== broker)]
     return qtys.flatMap(q => { const i = pool.findIndex(a => a.qty === q); return i < 0 ? [] : pool.splice(i, 1) })
   })
-  if (!gone.length) return
-  await db.execute(`DELETE FROM trades WHERE id IN (${gone.map(() => '?').join(', ')})`, gone.map(g => g.id))
+  if (!gone.length) return []
   const notes = [...new Set(gone.map(g => g.noteId))]
-  await db.execute(`DELETE FROM notes WHERE id IN (${notes.map(() => '?').join(', ')}) AND NOT EXISTS (SELECT 1 FROM trades WHERE note_id = notes.id)`, notes)
+  return [
+    [`DELETE FROM trades WHERE id IN (${gone.map(() => '?').join(', ')})`, gone.map(g => g.id)],
+    [`DELETE FROM notes WHERE id IN (${notes.map(() => '?').join(', ')}) AND NOT EXISTS (SELECT 1 FROM trades WHERE note_id = notes.id)`, notes],
+  ]
 }
 
 const BROKERS_KEY = 'reparo.corretoras'
@@ -190,18 +180,10 @@ export async function deleteNote(db: Db, id: string): Promise<void> {
 }
 
 export async function replaceNote(db: Db, id: string, note: NoteInput, trades: TradeInput[]): Promise<{ id: string }> {
-  const { notes, trades: old } = await loadAll(db)
-  const orig = notes.find(n => n.id === id)
-  if (!orig) throw new Error('Nota não encontrada')
-  await deleteNote(db, id)
-  try {
-    const r = await saveNote(db, note, trades)
-    if ('id' in r) return r
-    throw new Error('Já existe outra nota com a mesma corretora, número e data')
-  } catch (e) {
-    await insertNote(db, id, orig, old.filter(t => t.noteId === id)) // regrava o original
-    throw e
-  }
+  if (!(await db.select('SELECT 1 FROM notes WHERE id = ?', [id])).length) throw new Error('Nota não encontrada')
+  const r = await saveNote(db, note, trades, id)
+  if ('skipped' in r) throw new Error('Já existe outra nota com a mesma corretora, número e data')
+  return r
 }
 
 export async function saveEvent(db: Db, e: NewCorporateEvent & { sourceKey?: string }): Promise<{ id: string } | { skipped: 'duplicada' }> {
@@ -230,22 +212,39 @@ export async function setBonificacaoCost(db: Db, id: string, unitCostCents: Cent
 
 export async function upsertDividends(db: Db, list: Omit<Dividend, 'id'>[]): Promise<{ inserted: number; skipped: number; replaced: number }> {
   const out = { inserted: 0, skipped: 0, replaced: 0 }
+  if (!list.length) return out
+  type Row = Omit<Dividend, 'id'> & { id: string; isNew?: boolean }
+  const tickers = [...new Set(list.map(d => normalizeTicker(d.ticker)))], keys = list.flatMap(d => d.sourceKey ?? [])
+  const inList = (xs: string[]) => (xs.length ? xs.map(() => '?').join(', ') : 'NULL')
+  // uma leitura só; a lista decide aqui, em memória, e o que mudou vai numa gravação única
+  let rows = await db.select<Row>(`SELECT id, ticker, kind, pay_date AS "payDate", amount_cents AS "amountCents", broker, source, source_key AS "sourceKey"
+    FROM dividends WHERE ticker IN (${inList(tickers)}) OR source_key IN (${inList(keys)})`, [...tickers, ...keys])
+  const gone: string[] = []
   for (const d of list) {
     const ticker = normalizeTicker(d.ticker)
     const month = d.payDate.slice(0, 7)
-    if (d.sourceKey && (await db.select('SELECT 1 FROM dividends WHERE source_key = ?', [d.sourceKey])).length) { out.skipped++; continue }
+    const planilhaDoMes = (r: Row) => r.source === 'planilha' && r.ticker === ticker && r.payDate.slice(0, 7) === month
+    if (d.sourceKey && rows.some(r => r.sourceKey === d.sourceKey)) { out.skipped++; continue }
     // O mesmo provento vem tanto na Movimentação (b3:) quanto em Proventos Recebidos (b3prov:): o segundo relatório é pulado.
-    const prefix = d.sourceKey?.split(':')[0]
-    if (d.source === 'b3' && (await db.select("SELECT 1 FROM dividends WHERE source = 'b3' AND ticker = ? AND kind = ? AND pay_date = ? AND amount_cents = ? AND coalesce(broker, '') = ? AND source_key NOT ILIKE ?", [ticker, d.kind, d.payDate, d.amountCents, d.broker ?? '', `${prefix}:%`])).length) { out.skipped++; continue }
+    const prefix = `${d.sourceKey?.split(':')[0]}:`
+    if (d.source === 'b3' && rows.some(r => r.source === 'b3' && r.ticker === ticker && r.kind === d.kind && r.payDate === d.payDate && r.amountCents === d.amountCents
+      && (r.broker ?? '') === (d.broker ?? '') && r.sourceKey && !r.sourceKey.startsWith(prefix))) { out.skipped++; continue }
     // O extrato da B3 é mais preciso que a grade manual: B3 substitui planilha do mesmo ticker/mês, nunca o contrário.
-    if (d.source === 'planilha' && (await db.select("SELECT 1 FROM dividends WHERE source = 'b3' AND ticker = ? AND substr(pay_date, 1, 7) = ?", [ticker, month])).length) { out.skipped++; continue }
-    if (d.source === 'b3') out.replaced += (await db.execute("DELETE FROM dividends WHERE source = 'planilha' AND ticker = ? AND substr(pay_date, 1, 7) = ?", [ticker, month])).rowsAffected
-    await db.execute(
-      'INSERT INTO dividends (id, ticker, kind, pay_date, amount_cents, broker, source, source_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [crypto.randomUUID(), ticker, d.kind, d.payDate, d.amountCents, d.broker, d.source, d.sourceKey],
-    )
+    if (d.source === 'planilha' && rows.some(r => r.source === 'b3' && r.ticker === ticker && r.payDate.slice(0, 7) === month)) { out.skipped++; continue }
+    if (d.source === 'b3') {
+      const old = rows.filter(planilhaDoMes)
+      out.replaced += old.length
+      gone.push(...old.filter(r => !r.isNew).map(r => r.id))
+      rows = rows.filter(r => !planilhaDoMes(r))
+    }
+    rows.push({ ...d, id: crypto.randomUUID(), ticker, isNew: true })
     out.inserted++
   }
+  const fresh = rows.filter(r => r.isNew).map(r => [r.id, r.ticker, r.kind, r.payDate, r.amountCents, r.broker, r.source, r.sourceKey])
+  await executeAll(db, [
+    ...(gone.length ? [[`DELETE FROM dividends WHERE id IN (${inList(gone)})`, gone] as Stmt] : []),
+    ...(fresh.length ? [[`INSERT INTO dividends (id, ticker, kind, pay_date, amount_cents, broker, source, source_key) VALUES ${placeholders(fresh)}`, fresh.flat()] as Stmt] : []),
+  ])
   return out
 }
 
@@ -260,10 +259,9 @@ export async function savePayment(db: Db, p: DarfPayment): Promise<void> {
 
 /** Troca os investimentos de um item pelos da última leitura: o que sumiu na Pluggy (resgatado) some daqui também. */
 export async function replaceBankInvestments(db: Db, itemId: string, rows: BankInvestmentRow[]): Promise<void> {
-  await db.execute('DELETE FROM pluggy_investments WHERE item_id = ?', [itemId])
-  for (const r of rows) await db.execute(`INSERT INTO pluggy_investments (id, item_id, name, type, subtype, balance_cents, cost_cents, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  await executeAll(db, [['DELETE FROM pluggy_investments WHERE item_id = ?', [itemId]], ...rows.map((r): Stmt => [`INSERT INTO pluggy_investments (id, item_id, name, type, subtype, balance_cents, cost_cents, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (owner_id, id) DO UPDATE SET item_id = excluded.item_id, name = excluded.name, type = excluded.type, subtype = excluded.subtype, balance_cents = excluded.balance_cents, cost_cents = excluded.cost_cents, fetched_at = excluded.fetched_at`,
-    [r.id, r.itemId, r.name, r.type, r.subtype, r.balanceCents, r.costCents, r.fetchedAt])
+    [r.id, r.itemId, r.name, r.type, r.subtype, r.balanceCents, r.costCents, r.fetchedAt]])])
 }
 
 const OPENING_LOSS_KEY = 'imposto.prejuizo_inicial'

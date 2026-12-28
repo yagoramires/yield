@@ -32,7 +32,7 @@ export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLanc
   const isCurrent = month === thisMonth
   const prev = addMonths(month, -1)
   const [cur, prevName] = [monthName(month).toLowerCase(), monthName(prev).toLowerCase()]
-  const totals = monthTotals(data.txns, data.accounts, spendCat, month)
+  const totals = monthTotals(data.txns, spendCat, month)
   const cmp = comparePreviousMonth(data.txns, spendCat, month, today)
   const diff = cmp.currentCents - cmp.previousSameDayCents
   // No mês atual compara com o anterior até o mesmo dia; senão um mês pela metade pareceria sempre mais barato.
@@ -40,7 +40,7 @@ export function ResumoGastos({ onOpenLancamentos, onOpenSettings }: { onOpenLanc
   // por categoria de cima (a sub soma na dela)
   const spentBy = (txns: typeof data.txns, m: string) => {
     const by = new Map<string, number>()
-    for (const b of monthTotals(txns, data.accounts, spendCat, m).byCategory) {
+    for (const b of monthTotals(txns, spendCat, m).byCategory) {
       const c = b.category ? byId.get(b.category.id) : undefined, id = c?.parentId && byId.has(c.parentId) ? c.parentId : c?.id ?? 'sem'
       by.set(id, (by.get(id) ?? 0) + b.cents)
     }

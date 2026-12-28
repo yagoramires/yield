@@ -1,7 +1,7 @@
 import { POTES, type Pote } from '../domain/potes.ts'
 import type { Cents, Month } from '../domain/types.ts'
-import type { Db } from './db.ts'
-import { lerJson, saveJson } from './metaJson.ts'
+import { executeAll, type Db, type Stmt } from './db.ts'
+import { lerMeta, saveJson } from './metaJson.ts'
 import type { BudgetLine, Goal, IncomeSource, PjConfig } from '../domain/records.ts'
 import type { PlanOverride } from '../domain/planoAuto.ts'
 
@@ -15,7 +15,7 @@ export const FIXAS_PADRAO = ['moradia', 'contas', 'saude', 'educacao', 'impostos
 const linksOf = (r: Record<string, string | string[]>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Array.isArray(v) ? v : [v]]))
 
 export async function loadOrcamento(db: Db): Promise<OrcamentoData> {
-  const [months, lines, dismissed, sources, goals, fixas, reservas, links] = await Promise.all([
+  const [months, lines, dismissed, sources, goals, fixedCategories, reservas, reservaLinks] = await Promise.all([
     db.select<{ month: Month }>('SELECT month FROM budget_months ORDER BY month'),
     db.select<BudgetLine>(`SELECT id, month, kind, name, amount_cents AS "amountCents", recurring, position, category_id AS "categoryId",
       installment_current AS "installmentCurrent", installment_total AS "installmentTotal", source_id AS "sourceId", source_key AS "sourceKey", grupo, updated_by AS "updatedBy"
@@ -24,45 +24,30 @@ export async function loadOrcamento(db: Db): Promise<OrcamentoData> {
     db.select<IncomeSource>(`SELECT id, name, kind, gross_cents AS "grossCents", pro_labore_pct AS "proLaborePct", irpj_pct AS "irpjPct", inss_pct AS "inssPct",
       contabilidade_cents AS "contabilidadeCents", outros_cents AS "outrosCents", das_cents AS "dasCents", net_cents AS "netCents", source_key AS "sourceKey", dependents FROM income_sources ORDER BY name`),
     db.select<Goal>('SELECT month, key, amount_cents AS "amountCents" FROM budget_goals ORDER BY month, key'),
-    db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'orcamento.fixas'"),
-    db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'orcamento.reservas'"),
-    db.select<{ value: string }>("SELECT value FROM meta WHERE key = 'orcamento.reservaLinks'"),
+    // shortcut: três configs que nenhuma tela grava mais, lidas de quem já as tinha; tirar quando ninguém tiver a linha no meta
+    lerMeta<string[]>(db, 'orcamento.fixas', FIXAS_PADRAO),
+    lerMeta<string[]>(db, 'orcamento.reservas', []),
+    lerMeta<Record<string, string[]>>(db, 'orcamento.reservaLinks', {}, linksOf),
   ])
-  return { months: months.map(m => m.month), lines: lines.map(l => ({ ...l, recurring: !!l.recurring })), dismissed, sources, goals, fixedCategories: fixas.length ? JSON.parse(fixas[0].value) as string[] : FIXAS_PADRAO, reservas: reservas.length ? JSON.parse(reservas[0].value) as string[] : [], reservaLinks: links.length ? linksOf(JSON.parse(links[0].value) as Record<string, string | string[]>) : {} }
+  return { months: months.map(m => m.month), lines: lines.map(l => ({ ...l, recurring: !!l.recurring })), dismissed, sources, goals, fixedCategories, reservas, reservaLinks }
 }
 
-const insertLine = (db: Db, id: string, l: Omit<BudgetLine, 'id'>) => db.execute(
+const insertLine = (id: string, l: Omit<BudgetLine, 'id'>): Stmt => [
   `INSERT INTO budget_lines (id, month, kind, name, amount_cents, recurring, position, category_id, installment_current, installment_total, source_id, source_key, grupo)
    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   [id, l.month, l.kind, l.name, l.amountCents, l.recurring ? 1 : 0, l.position, l.categoryId, l.installmentCurrent, l.installmentTotal, l.sourceId, l.sourceKey, l.kind === 'saida' ? l.grupo ?? 'fixo' : null],
-)
+]
 
 export async function createMonth(db: Db, month: Month, lines: Omit<BudgetLine, 'id' | 'month'>[]): Promise<'criado' | 'ja-existe'> {
-  const r = await db.execute('INSERT INTO budget_months (month) VALUES (?) ON CONFLICT DO NOTHING', [month])
-  if (!r.rowsAffected) return 'ja-existe'
+  const exists = async () => (await db.select('SELECT 1 FROM budget_months WHERE month = ?', [month])).length > 0
+  if (await exists()) return 'ja-existe'
   try {
-    for (const l of lines) await insertLine(db, crypto.randomUUID(), { ...l, month })
+    await executeAll(db, [['INSERT INTO budget_months (month) VALUES (?)', [month]], ...lines.map(l => insertLine(crypto.randomUUID(), { ...l, month }))])
   } catch (e) {
-    await db.execute('DELETE FROM budget_months WHERE month = ?', [month])
+    if (await exists()) return 'ja-existe' // outra aba criou o mês entre a conferência e a gravação
     throw e
   }
   return 'criado'
-}
-
-/** Linhas num mês que já existe (ex.: o plano do mês anterior trazido para um mês criado vazio). */
-export async function addLines(db: Db, month: Month, lines: Omit<BudgetLine, 'id' | 'month'>[]): Promise<void> {
-  for (const l of lines) await insertLine(db, crypto.randomUUID(), { ...l, month })
-}
-
-/**
- * Apaga o mês com as linhas e as sugestões descartadas dele; as metas ficam, porque os meses seguintes as herdam.
- * Sem transação (o plugin usa um pool de conexões, e BEGIN numa não vale para a próxima): o mês sai por último, então se
- * parar no meio sobra um mês vazio e visível, que dá para excluir de novo — nunca linhas órfãs que voltariam num mês recriado.
- */
-export async function deleteMonth(db: Db, month: Month): Promise<void> {
-  await db.execute('DELETE FROM budget_lines WHERE month = ?', [month]) // sem depender do PRAGMA foreign_keys de cada conexão
-  await db.execute('DELETE FROM budget_dismissals WHERE month = ?', [month])
-  await db.execute('DELETE FROM budget_months WHERE month = ?', [month])
 }
 
 export async function saveLine(db: Db, line: Omit<BudgetLine, 'id'> & { id?: string }): Promise<string> {
@@ -76,7 +61,7 @@ export async function saveLine(db: Db, line: Omit<BudgetLine, 'id'> & { id?: str
   await db.execute('INSERT INTO budget_months (month) VALUES (?) ON CONFLICT DO NOTHING', [line.month])
   const [{ next }] = await db.select<{ next: number }>('SELECT COALESCE(MAX(position) + 1, 0) AS next FROM budget_lines WHERE month = ?', [line.month])
   const id = crypto.randomUUID()
-  await insertLine(db, id, { ...line, position: next })
+  await db.execute(...insertLine(id, { ...line, position: next }))
   return id
 }
 
@@ -84,25 +69,9 @@ export async function deleteLine(db: Db, id: string): Promise<void> {
   await db.execute('DELETE FROM budget_lines WHERE id = ?', [id])
 }
 
-export async function saveReservaLinks(db: Db, links: Record<string, string[]>): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.reservaLinks', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(links)])
-}
-
-export async function saveReservas(db: Db, keys: string[]): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.reservas', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(keys)])
-}
-
-export async function saveFixedCategories(db: Db, ids: string[]): Promise<void> {
-  await db.execute("INSERT INTO meta (key, value) VALUES ('orcamento.fixas', ?) ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value", [JSON.stringify(ids)])
-}
-
 /** Grava as mudanças de meta valendo a partir de `month`; os meses anteriores continuam com o que tinham. */
 export async function saveGoals(db: Db, month: Month, changes: { key: string; amountCents: Cents | null }[]): Promise<void> {
-  for (const c of changes) await db.execute('INSERT INTO budget_goals (month, key, amount_cents) VALUES (?, ?, ?) ON CONFLICT (owner_id, month, key) DO UPDATE SET amount_cents = excluded.amount_cents', [month, c.key, c.amountCents])
-}
-
-export async function dismissSuggestion(db: Db, month: Month, key: string): Promise<void> {
-  await db.execute('INSERT INTO budget_dismissals (month, key) VALUES (?, ?) ON CONFLICT DO NOTHING', [month, key])
+  await executeAll(db, changes.map((c): Stmt => ['INSERT INTO budget_goals (month, key, amount_cents) VALUES (?, ?, ?) ON CONFLICT (owner_id, month, key) DO UPDATE SET amount_cents = excluded.amount_cents', [month, c.key, c.amountCents]]))
 }
 
 export async function saveSource(db: Db, s: Omit<IncomeSource, 'id'> & { id?: string }): Promise<string> {
@@ -132,31 +101,31 @@ export async function loadPlano(db: Db): Promise<PlanoData> {
     db.select<Omit<PlanOverride, 'onlyMonth' | 'removed'> & { onlyMonth: number; removed: number }>(`SELECT key, from_month AS "fromMonth", only_month AS "onlyMonth", removed,
       amount_cents AS "amountCents", name, category_id AS "categoryId", bloco FROM budget_overrides ORDER BY from_month`),
     db.select<{ categoryId: string; targetCents: Cents | null }>('SELECT category_id AS "categoryId", target_cents AS "targetCents" FROM savings_goals'),
-    db.select<{ value: string }>('SELECT value FROM meta WHERE key = ?', [POTES_KEY]),
+    lerMeta<Record<string, Pote>>(db, POTES_KEY, {}, v => Object.fromEntries(Object.entries(v).filter((e): e is [string, Pote] => (POTES as readonly unknown[]).includes(e[1])))),
   ])
   return {
     overrides: overrides.map(o => ({ ...o, onlyMonth: !!o.onlyMonth, removed: !!o.removed })),
     targets: Object.fromEntries(targets.flatMap(t => (t.targetCents === null ? [] : [[t.categoryId, t.targetCents]]))),
-    potes: lerJson<Record<string, Pote>>(potes, {}, v => Object.fromEntries(Object.entries(v).filter((e): e is [string, Pote] => (POTES as readonly unknown[]).includes(e[1])))),
+    potes,
   }
 }
 
 /** Grava o ajuste; o que vale "dali em diante" apaga os ajustes valendo de meses depois da mesma linha, senão eles o tampariam. */
-export async function saveOverride(db: Db, o: PlanOverride): Promise<void> {
-  if (!o.onlyMonth) await db.execute('DELETE FROM budget_overrides WHERE key = ? AND only_month = 0 AND from_month > ?', [o.key, o.fromMonth])
-  await db.execute(`INSERT INTO budget_overrides (key, from_month, only_month, removed, amount_cents, name, category_id, bloco) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+const overrideStmts = (o: PlanOverride): Stmt[] => [
+  ...(o.onlyMonth ? [] : [['DELETE FROM budget_overrides WHERE key = ? AND only_month = 0 AND from_month > ?', [o.key, o.fromMonth]] as Stmt]),
+  [`INSERT INTO budget_overrides (key, from_month, only_month, removed, amount_cents, name, category_id, bloco) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (owner_id, key, from_month, only_month) DO UPDATE SET removed = excluded.removed, amount_cents = excluded.amount_cents, name = excluded.name, category_id = excluded.category_id, bloco = excluded.bloco`,
-    [o.key, o.fromMonth, o.onlyMonth ? 1 : 0, o.removed ? 1 : 0, o.amountCents, o.name, o.categoryId, o.bloco])
-}
+    [o.key, o.fromMonth, o.onlyMonth ? 1 : 0, o.removed ? 1 : 0, o.amountCents, o.name, o.categoryId, o.bloco]],
+]
+export const saveOverride = (db: Db, o: PlanOverride): Promise<void> => executeAll(db, overrideStmts(o))
 
 export async function deleteOverride(db: Db, o: Pick<PlanOverride, 'key' | 'fromMonth' | 'onlyMonth'>): Promise<void> {
   await db.execute('DELETE FROM budget_overrides WHERE key = ? AND from_month = ? AND only_month = ?', [o.key, o.fromMonth, o.onlyMonth ? 1 : 0])
 }
 
-/** "Voltar ao automático" (ver resetFrom): sem transação, como o resto do repo; parar no meio só deixa ajustes antigos valendo. */
+/** "Voltar ao automático" (ver resetFrom). */
 export async function resetPlano(db: Db, r: { deleteFrom: Month; add: PlanOverride[] }): Promise<void> {
-  await db.execute('DELETE FROM budget_overrides WHERE from_month >= ?', [r.deleteFrom])
-  for (const o of r.add) await saveOverride(db, o)
+  await executeAll(db, [['DELETE FROM budget_overrides WHERE from_month >= ?', [r.deleteFrom]], ...r.add.flatMap(overrideStmts)])
 }
 
 /** Total que quer juntar no objetivo; null tira. */
