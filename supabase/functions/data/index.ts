@@ -1,7 +1,7 @@
 // Roda no servidor as funções dos repos que recebem `Db`. O navegador manda só o nome da função e os argumentos; nunca SQL.
 import postgres from 'npm:postgres@3'
 import { decode, encode } from '../../../src/cloud/codec.ts'
-import { MODULES } from '../../../src/server/modules.ts'
+import { isSystemWrite, MODULES } from '../../../src/server/modules.ts'
 import { asUser as userClient, bearer, CORS, fail, reply, UUID } from '../_shared/http.ts'
 import { pgDb } from '../_shared/pgDb.ts'
 
@@ -42,7 +42,8 @@ Deno.serve(async req => {
     const a = decode<unknown[]>(args)
     if (!Array.isArray(a)) return fail(400, 'args não é lista')
     // system: manutenção automática (plano, reparos, cotações) não leva o "editado por" de quem só está olhando; o acesso já foi checado acima
-    return reply(200, encode(await f(pgDb(sql, owner, body.system === true ? null : user.id), ...a)))
+    const system = body.system === true && isSystemWrite(fn, a)
+    return reply(200, encode(await f(pgDb(sql, owner, system ? null : user.id), ...a)))
   } catch (e) {
     console.error(fn, e) // a mensagem do Postgres fica no log; o app mostra o texto genérico
     return fail(500, GENERIC)

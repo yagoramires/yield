@@ -69,13 +69,24 @@ Deno.test('gestor grava no dono: owner_id = M e updated_by = G', async () => {
   assertEquals(data, { owner_id: M.id, updated_by: G.id })
 })
 
-Deno.test('gestor com system: true grava sem "editado por"', async () => {
+Deno.test('system: true numa edição comum não esconde o gestor', async () => {
   const r = await call(G, M.id, 'gastosRepo.saveCategory', ['Aquário', true], { system: true })
   assertEquals(r.status, 200)
   const id = decode<string>(await r.text())
   const { data, error } = await admin.from('categories').select('owner_id, updated_by').eq('id', id).single()
   if (error) throw error
-  assertEquals(data, { owner_id: M.id, updated_by: null })
+  assertEquals(data, { owner_id: M.id, updated_by: G.id })
+})
+
+Deno.test('system: true na linha automática do orçamento grava sem "editado por"; na manual, com', async () => {
+  const line = { month: '2026-12', kind: 'saida', name: 'Streaming', amountCents: 1000, recurring: true, categoryId: null, installmentCurrent: null, installmentTotal: null, sourceId: null, position: 0, grupo: 'fixo' }
+  for (const [sourceKey, by] of [['sub:streaming@2026-12', null], [null, G.id]]) {
+    const r = await call(G, M.id, 'orcamentoRepo.saveLine', [{ ...line, sourceKey }], { system: true })
+    assertEquals(r.status, 200)
+    const { data, error } = await admin.from('budget_lines').select('updated_by').eq('id', decode<string>(await r.text())).single()
+    if (error) throw error
+    assertEquals(data, { updated_by: by })
+  }
 })
 
 Deno.test('estranho com system: true continua 403', async () => {

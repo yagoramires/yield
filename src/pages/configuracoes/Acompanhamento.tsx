@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { invite } from '../../cloud/functions'
 import { useSession } from '../../cloud/session'
 import { supabase } from '../../cloud/supabase'
+import { AVISO_GESTOR } from '../../ui/ConviteBanner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -76,6 +77,7 @@ export function Acompanhamento() {
               )}
             </div>
           ) : !isGestor && <p className={MUTED}>Ninguém acompanha suas finanças. Quem tem conta de gestor pode convidar você pelo seu e-mail.</p>}
+          {mine?.status === 'pending' && !confirm && <p className={MUTED}>{AVISO_GESTOR}</p>}
           {mine && confirm && (
             <div className={ALERT}>
               {mine.status === 'pending' ? `Recusar o convite de ${name(mine.gestor_id)}?` : `${name(mine.gestor_id)} deixa de ver e editar seus dados. Para voltar, precisa de um convite novo.`}

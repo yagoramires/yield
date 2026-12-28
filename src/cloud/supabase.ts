@@ -5,7 +5,8 @@ const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABA
 /** Build sem as VITE_SUPABASE_*: o main mostra o aviso em vez do app. */
 export const configMissing = !url || !key
 // sem a URL o createClient lança já no import e a tela fica em branco; o cliente inerte nunca é usado
-export const supabase = createClient(url || 'http://localhost', key || 'ausente')
+// pkce: a volta do Google traz um código de uso único, e não os tokens da sessão no endereço
+export const supabase = createClient(url || 'http://localhost', key || 'ausente', { auth: { flowType: 'pkce' } })
 
 /** Chama a Edge Function `data` com o JWT da sessão. Erro HTTP rejeita com o `{ error }` do servidor. */
 export const invokeData: Invoke = async body => {
