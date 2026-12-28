@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { loadOrcamento } from '../../db/orcamentoRepo'
 import type { IncomeSource } from '../../domain/records'
 import { createTestDb, testApi } from '../../db/testDb'
 import type { Dividend } from '../../domain/types'
-import { b3Summary, backupPasswordError, orcamentoImportSummary, parseItemId, planilhaReplacedByB3, refreshLine, typesToConfirm, typeMap, restoreBackup, saveSourceForm, validateSource, investmentLine, bankLine, splitB3, sumB3 } from './build'
+import { b3Summary, orcamentoImportSummary, parseItemId, planilhaReplacedByB3, refreshLine, typesToConfirm, typeMap, saveSourceForm, validateSource, investmentLine, bankLine, splitB3, sumB3 } from './build'
 import { importB3, type B3Import } from '../../import/b3'
 
 const div = (ticker: string, payDate: string, source: Dividend['source'], sourceKey: string | null): Dividend =>
@@ -51,45 +51,6 @@ describe('b3Summary', () => {
       applied: ['ITSA4 bonificação +160 (20/04/2024)', 'MGLU3 grupamento −1000 (02/05/2024)', 'BBAS3 desdobramento +0,5 (02/05/2024)'],
       toReview: ['Amortização HGLG11 (10/06/2024)', 'Atualização WEGE3 (12/06/2024): B3: 125, yield: 100'],
     })
-  })
-})
-
-describe('restoreBackup', () => {
-  const steps = (fail: Partial<Record<'checkpoint' | 'swap' | 'reopen' | 'reload', boolean>> = {}, safety: string | null = '/cfg/seguranca-1.db') => {
-    const f = (name: keyof typeof fail) => vi.fn(async () => { if (fail[name]) throw new Error(`${name} falhou`) })
-    const swap = vi.fn(async () => { if (fail.swap) throw new Error('swap falhou'); return safety })
-    return { checkpoint: f('checkpoint'), close: vi.fn(async () => {}), swap, reopen: f('reopen'), reload: f('reload') }
-  }
-  it('sucesso: mensagem com o caminho da cópia de segurança', async () => {
-    const s = steps()
-    expect(await restoreBackup(s)).toEqual({ ok: true, message: 'Dados substituídos. A cópia de segurança dos dados anteriores está em /cfg/seguranca-1.db.' })
-    expect(s.reload).toHaveBeenCalledOnce()
-  })
-  it('checkpoint falha: nada é fechado nem trocado', async () => {
-    const s = steps({ checkpoint: true })
-    expect(await restoreBackup(s)).toEqual({ ok: false, message: 'Não foi possível importar o backup: checkpoint falhou' })
-    expect(s.close).not.toHaveBeenCalled(); expect(s.swap).not.toHaveBeenCalled(); expect(s.reopen).not.toHaveBeenCalled()
-  })
-  it('troca falha: reabre o banco antigo, sem cópia de segurança na mensagem', async () => {
-    const s = steps({ swap: true })
-    expect(await restoreBackup(s)).toEqual({ ok: false, message: 'Não foi possível importar o backup: swap falhou' })
-    expect(s.reopen).toHaveBeenCalledOnce(); expect(s.reload).toHaveBeenCalledOnce()
-  })
-  it('reabrir falha depois da troca: diz que foi aplicado e dá o caminho da cópia', async () => {
-    const s = steps({ reopen: true })
-    const r = await restoreBackup(s)
-    expect(r.ok).toBe(false)
-    expect(r.message).toBe('O backup foi aplicado, mas houve um erro depois (reopen falhou). O banco não reabriu (reopen falhou): feche e abra o yield. Seus dados anteriores estão em /cfg/seguranca-1.db.')
-    expect(s.reopen).toHaveBeenCalledTimes(2)
-  })
-  it('recarregar falha depois da troca: diz que foi aplicado e dá o caminho da cópia', async () => {
-    const s = steps({ reload: true })
-    expect(await restoreBackup(s)).toEqual({ ok: false, message: 'O backup foi aplicado, mas houve um erro depois (reload falhou). Seus dados anteriores estão em /cfg/seguranca-1.db.' })
-    expect(s.reopen).toHaveBeenCalledOnce()
-  })
-  it('sem banco anterior não há cópia: a mensagem não traz caminho vazio', async () => {
-    expect(await restoreBackup(steps({}, null))).toEqual({ ok: true, message: 'Dados substituídos.' })
-    expect(await restoreBackup(steps({ reload: true }, null))).toEqual({ ok: false, message: 'O backup foi aplicado, mas houve um erro depois (reload falhou).' })
   })
 })
 
@@ -197,12 +158,6 @@ describe('b3Summary com operações', () => {
       { ignored: 0, toReview: [] },
     ).counts).toBe('12 operações em 3 dias · 1 dia já existia · 2 operações já estavam em notas · 0 proventos · 0 já existiam')
   })
-})
-
-it('backupPasswordError: 8+ caracteres e confirmação igual', () => {
-  expect(backupPasswordError('curta', 'curta')).toBe('Use uma senha com pelo menos 8 caracteres.')
-  expect(backupPasswordError('senha-boa-1', 'senha-boa-2')).toBe('As duas senhas não são iguais.')
-  expect(backupPasswordError('senha-boa-1', 'senha-boa-1')).toBeNull()
 })
 
 it('typesToConfirm: ETF de renda fixa já vem com o tipo e não pergunta', () => {

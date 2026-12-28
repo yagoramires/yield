@@ -10,19 +10,13 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import type { Category, Txn } from '../domain/records'
+import type { Txn } from '../domain/records'
 import { addMonths, editCents, monthOf } from '../domain/money'
-import { averageByCategory, catGoal, custos, goalsAt, outrasEntradas } from '../domain/orcamento'
-import { planKindOf } from '../domain/categoriaPlano'
-import { autoItems, buildPlan, canEditMonth, groupItems, guardadoPorMes, guardadoStats, isPaused, monthLines, overrideFor, PARCELAS, resetFrom, SEM, sumItems, type PlanBloco, type PlanItem } from '../domain/planoAuto'
-import { withSubscriptionPrice } from '../domain/assinaturas'
-import { monthTotals, displayName, NO_FILTER } from '../domain/gastos'
-import { suggestForMonth } from '../domain/sugestoes'
+import { canEditMonth, groupItems, isPaused, overrideFor, PARCELAS, resetFrom, SEM, sumItems, type PlanBloco, type PlanItem } from '../domain/planoAuto'
+import { displayName, NO_FILTER } from '../domain/gastos'
 import { brDay, errText, monthName, plural } from '../domain/text'
 import type { Cents, Month } from '../domain/types'
-import { normsOfKey, onCardBill, purchaseOfKey, staleInstallmentLines, withPurchaseCategory, type Purchase } from '../domain/parcelas'
-import { linhasDoPlano } from '../domain/potes'
-import { dismissedFor } from '../state/autoPlan'
+import { normsOfKey, onCardBill, purchaseOfKey, type Purchase } from '../domain/parcelas'
 import { todayISO, useData } from '../state/DataProvider'
 import { MonthNav } from '../ui/MonthNav'
 import { useViewMode } from '../ui/mode'
@@ -30,7 +24,7 @@ import type { Option } from '../ui/Select'
 import type { SectionId } from './configuracoes/secoes'
 import { ApelidoDialog, type Alvo } from './lancamentos/ApelidoDialog'
 import { parseMoney } from './notas/build'
-import { contaDaSobra, contaDoSaldo, monthProgress, planLines } from './orcamento/build'
+import { contaDaSobra, contaDoSaldo, modeloDoMes, monthProgress } from './orcamento/build'
 import { Bar, PlanoBloco, StatusBadge, type ItemView, type Patch } from './orcamento/PlanoBloco'
 import { Potes } from './orcamento/Potes'
 import { QuitarParcelas } from './orcamento/QuitarParcelas'
@@ -71,75 +65,11 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
 
   const today = todayISO()
   const editable = canEditMonth(month, today)
-  const { txns, categories, accounts } = gastos.data
+  const { txns } = gastos.data
   const cat = gastos.categorize
 
-  const m = useMemo(() => {
-    const byId = new Map(categories.map(c => [c.id, c]))
-    const kinds = new Map(categories.map(c => [c.id, planKindOf(c, byId)]))
-    const cats = categories.map(c => ({ id: c.id, name: c.name, parentId: c.parentId ?? null }))
-    const nameOf = (id: string | null) => categories.find(c => c.id === id)?.name ?? 'Sem categoria'
-    const isG = (c: Category) => kinds.get(c.id) === 'guardado'
-
-    const dismissed = dismissedFor(data.dismissed, month)
-    const all = monthLines(data, month, ls => suggestForMonth(month, gastos.subscriptions, txns, cat, ls, dismissed, bens.list, today, gastos.purchases))
-    // compra quitada não segue nos meses copiados do último planejado, nem espera o plano automático gravar
-    const stale = new Set(staleInstallmentLines(all, gastos.purchases, monthOf(today)))
-    const base = all.filter(l => !stale.has(l))
-    const lines = canEditMonth(month, today) ? withSubscriptionPrice(withPurchaseCategory(base, gastos.purchases, txns, cat), gastos.subscriptions) : base // mês fechado não muda
-
-    // limite automático de cada variável: a meta antiga, se houver, senão a média de 3 meses; entra também o que teve gasto no mês
-    const goals = goalsAt(data.goals, month), avgs = averageByCategory(txns, cat, month)
-    const spentNow = new Map(monthTotals(txns, [], cat, month).byCategory.map(b => [b.category?.id ?? null, b.cents]))
-    const varMap = new Map<string | null, Cents>()
-    for (const c of categories) {
-      if (kinds.get(c.id) !== 'variavel') continue
-      const v = goals.get(catGoal(c.id)) ?? avgs.get(c.id) ?? 0
-      if (v > 0 || (spentNow.get(c.id) ?? 0) > 0) varMap.set(c.id, v)
-    }
-    if ((spentNow.get(null) ?? 0) > 0) varMap.set(null, 0)
-    // categoria com ajuste (limite ou meta) entra mesmo sem média, para o ajuste ter onde valer
-    const ajustadas = (prefix: string) => new Set(plano.overrides.flatMap(o => (o.key.startsWith(prefix) && byId.has(o.key.slice(prefix.length)) ? [o.key.slice(prefix.length)] : [])))
-    for (const id of ajustadas('var:')) if (!varMap.has(id)) varMap.set(id, avgs.get(id) ?? 0)
-
-    // meta automática de cada objetivo: a média do que foi guardado nos 3 meses antes
-    const gBy = guardadoPorMes(txns, cat, isG, new Set(data.reservas))
-    const gStats = new Map(categories.filter(isG).map(c => [c.id, guardadoStats(gBy.get(c.id), month)]))
-    const gAdj = ajustadas('guard:')
-    const gMap = new Map([...gStats].filter(([id, s]) => s.avgCents > 0 || s.monthCents !== 0 || plano.targets[id] != null || gAdj.has(id)).map(([id, s]) => [id, s.avgCents]))
-
-    const plan = buildPlan(autoItems(lines, varMap, gMap, nameOf), plano.overrides, month)
-    // o apelido é só de exibição: o ajuste gravado na linha continua com o nome dela (`semApelido`)
-    const semApelido = new Map(plan.map(i => [i.key, i.name]))
-    const aliasOf = (it: PlanItem) => normsOfKey(gastos.purchases, it.line?.sourceKey ?? null).flatMap(n => gastos.data.aliases?.[n] ?? [])[0]
-    const of = (b: PlanBloco) => plan.filter(i => i.bloco === b).map(i => ({ ...i, name: aliasOf(i) ?? i.name }))
-    const pls = planLines(plan, month)
-    const fixedSet = new Set([...kinds].filter(([, k]) => k === 'fixo').map(([id]) => id))
-    const real = custos(pls, txns, cat, month, new Map(), fixedSet, gastos.subscriptions)
-    const varRows = new Map(real.variaveis.filter(r => r.categoryId === null || kinds.get(r.categoryId) === 'variavel').map(r => [r.categoryId, r]))
-    const lineId = (it: PlanItem) => it.line?.id ?? `ov:${it.key}`
-    const paid = (it: PlanItem) => real.paid.get(lineId(it))
-    const recebidos = outrasEntradas([], txns, accounts, cat, month, { names: gastos.data.ownerNames, companies: gastos.data.companyNames }).reverse()
-
-    const fixos = of('fixo'), variaveis = of('variavel'), guardado = of('guardado'), entradas = of('entrada')
-    const plan$ = { ent: sumItems(entradas), fix: sumItems(fixos), var: sumItems(variaveis), guard: sumItems(guardado) }
-    const real$ = {
-      ent: recebidos.reduce((s, t) => s + t.amountCents, 0),
-      fix: fixos.reduce((s, it) => s + (paid(it) ? -paid(it)!.amountCents : 0), 0) + real.fixasCents,
-      var: [...varRows.values()].reduce((s, r) => s + r.realCents, 0),
-      guard: [...gStats.values()].reduce((s, g) => s + g.monthCents, 0),
-    }
-    const semCat = txns.filter(t => t.date.slice(0, 7) === month && t.amountCents < 0 && cat(t) === null)
-    // potes: tem que ser o mesmo recorte do real$ acima; se mudar um, mude o outro
-    const linhas = linhasDoPlano({
-      fixos, variaveis, guardado,
-      pagoCents: it => (paid(it) ? -paid(it)!.amountCents : 0),
-      fixasForaDoPlano: real.fixas,
-      varRows: [...varRows.values()],
-      guardadoMes: new Map([...gStats].map(([id, s]) => [id, s.monthCents])),
-    })
-    return { semApelido, aliasOf, linhas, kinds, cats, nameOf, plan, fixos, variaveis, guardado, entradas, plan$, real$, real, varRows, paid, recebidos, gStats, gBy, semCat, isG }
-  }, [categories, plano, data, month, txns, cat, gastos.subscriptions, gastos.purchases, gastos.data.ownerNames, gastos.data.companyNames, gastos.data.aliases, accounts, bens.list, today])
+  const m = useMemo(() => modeloDoMes({ data, plano, bens: bens.list, month, today, gastos: { data: gastos.data, categorize: cat, subscriptions: gastos.subscriptions, purchases: gastos.purchases } }),
+    [data, plano, bens.list, month, today, gastos.data, cat, gastos.subscriptions, gastos.purchases])
 
   const progress = monthProgress(month, today)
   const gastou = m.real$.fix + m.real$.var, previsto = m.plan$.fix + m.plan$.var

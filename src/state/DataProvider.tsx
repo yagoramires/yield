@@ -153,8 +153,9 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
     syncingRef.current = true; setSyncing(true)
     const fail = (message: string): SyncResult => ({ accounts: 0, inserted: 0, removed: 0, errors: [{ itemId: '', label: 'Open Finance', message }], investments: [] })
     try {
-      if (!(await api.gastosRepo.loadGastos()).pluggyItems.length) setLastSyncResult(fail('Nenhum banco cadastrado em Configurações › Contas conectadas.'))
-      else setLastSyncResult(await pluggySync(owner, refresh))
+      const r = await pluggySync(owner, refresh)
+      // cada banco vira um item ou um erro: sem nenhum dos dois, não há banco cadastrado
+      setLastSyncResult(r.items?.length || r.errors.length ? r : fail('Nenhum banco cadastrado em Configurações › Contas conectadas.'))
       const [ds, g] = await Promise.all([api.repo.loadAll(), api.gastosRepo.loadGastos()]) // compras e vendas da Pluggy mudam a carteira
       setData(ds); setGastosData(g)
     } catch (e) { setLastSyncResult(fail(`Não foi possível sincronizar: ${errText(e)}`)) }

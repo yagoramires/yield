@@ -1,5 +1,5 @@
 // Proxy de leitura das cotações para o navegador (Yahoo e Banco Central não liberam CORS). Só quem entrou, só os hosts da lista.
-import { QUOTE_HOSTS, REFRESH_MS, UA } from '../../../src/quotes/yahoo.ts'
+import { QUOTE_HOSTS, QUOTE_TIMEOUT_MS, REFRESH_MS, UA } from '../../../src/quotes/yahoo.ts'
 import { bearer, CORS, fail, guard } from '../_shared/http.ts'
 
 type Hit = { at: number; body: string; type: string }
@@ -23,7 +23,7 @@ export function quotesHandler(d: { signedIn(jwt: string): Promise<boolean>; fetc
     let hit = cache.get(url)
     if (!hit || t - hit.at >= REFRESH_MS) {
       let res: Response
-      try { res = await d.fetch(url, { headers: { 'User-Agent': UA } }) } catch { return fail(502, 'rede') }
+      try { res = await d.fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(QUOTE_TIMEOUT_MS) }) } catch { return fail(502, 'rede') }
       // o fetch segue redirecionamentos: o destino final também tem que estar na lista
       if (res.url && !QUOTE_HOSTS.includes(new URL(res.url).host)) { await res.body?.cancel(); return fail(403, 'host fora da lista') }
       const fresh = { at: t, body: await res.text(), type: res.headers.get('content-type') ?? 'application/json' }

@@ -3,7 +3,8 @@ import { defaultMonth } from './orcamento'
 import type { BudgetLine, Category, IncomeSource, Txn } from './records'
 import { DEFAULT_PJ } from '../db/orcamentoRepo'
 import type { Subscription } from './assinaturas'
-import { averageByCategory, blocoOf, copyLines, outrasEntradas, custos, goalsAt, goalsFor, investDest, investido, missingSources, monthSummary, nextMonthLines, withSources, pjNet, sourceNet, cltNet, cltTabelaAno, inssEmpregado, irrfMensal } from './orcamento'
+import { averageByCategory, blocoOf, copyLines, outrasEntradas, custos, goalsAt, goalsFor, investDest, investido, missingSources, withSources, pjNet, sourceNet, cltNet, cltTabelaAno, inssEmpregado, irrfMensal } from './orcamento'
+import { addMonths } from './money'
 import { suggestForMonth } from './sugestoes'
 
 const line = (o: Partial<BudgetLine>): BudgetLine => ({ id: 'l', month: '2026-03', kind: 'saida', name: 'Item', amountCents: 1000, recurring: true, position: 0, categoryId: null, installmentCurrent: null, installmentTotal: null, sourceId: null, grupo: null, sourceKey: 'k', ...o })
@@ -59,13 +60,8 @@ describe('conta fixa paga por Pix, boleto ou débito automático', () => {
   })
 })
 
-describe('monthSummary', () => {
-  it('soma entradas, saídas e saldo', () => {
-    expect(monthSummary([line({ kind: 'entrada', amountCents: 5000 }), line({ amountCents: 1200 }), line({ amountCents: 300 })])).toEqual({ entradasCents: 5000, saidasCents: 1500, saldoCents: 3500 })
-  })
-})
-
-describe('nextMonthLines', () => {
+describe('copyLines para o mês seguinte', () => {
+  const nextMonthLines = (lines: BudgetLine[], sources: IncomeSource[]) => copyLines(lines, sources, addMonths(lines[0].month, 1))
   it('só recorrentes; parcela avança; última sai; sourceKey nulo; posição mantida', () => {
     const out = nextMonthLines([
       line({ name: 'a', position: 0, installmentCurrent: 4, installmentTotal: 5 }),

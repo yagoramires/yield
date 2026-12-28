@@ -105,7 +105,7 @@ describe('monthTotals', () => {
       txn({ id: '4', accountId: 'c1', date: '2026-04-01', amountCents: -999 }),
     ]
     const acc = new Map([conta, cartao].map(a => [a.id, a]))
-    const t = monthTotals(txns, [conta, cartao], x => categorize(x, acc.get(x.accountId)!, [], {}, categories), '2026-03')
+    const t = monthTotals(txns, x => categorize(x, acc.get(x.accountId)!, [], {}, categories), '2026-03')
     expect(t.spentCents).toBe(10000)
     expect(t.incomeCents).toBe(0)
     expect(t.byCategory).toEqual([{ category: null, cents: 10000 }])
@@ -116,7 +116,7 @@ describe('monthTotals', () => {
     const t = monthTotals([
       txn({ id: 'a', amountCents: -300 }), txn({ id: 'b', amountCents: -700 }), txn({ id: 'r', amountCents: 5000 }),
       txn({ id: 'e', amountCents: 200 }), txn({ id: 'n', amountCents: 50 }),
-    ], [conta], x => m[x.id], '2026-03')
+    ], x => m[x.id], '2026-03')
     expect(t.spentCents).toBe(1000)
     expect(t.incomeCents).toBe(5250)
     expect(t.byCategory.map(b => b.cents)).toEqual([700, 300])
@@ -125,7 +125,7 @@ describe('monthTotals', () => {
     const t = monthTotals([
       txn({ accountId: 'k1', amountCents: -11900, description: 'LOJA X' }),
       txn({ accountId: 'k1', amountCents: 11900, description: 'ESTORNO LOJA X' }),
-    ], [cartao], x => categorize(x, cartao, [], {}, categories), '2026-03')
+    ], x => categorize(x, cartao, [], {}, categories), '2026-03')
     expect(t.spentCents).toBe(11900)
     expect(t.incomeCents).toBe(11900)
   })

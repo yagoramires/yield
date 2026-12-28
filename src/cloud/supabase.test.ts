@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { decode, encode } from './codec'
 
 const invoke = vi.fn()
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ functions: { invoke } }) }))
+vi.mock('@supabase/supabase-js', () => ({ FunctionRegion: { SaEast1: 'sa-east-1' }, createClient: () => ({ functions: { invoke } }) }))
 const { invokeData } = await import('./supabase')
 
 describe('invokeData', () => {
@@ -11,6 +11,7 @@ describe('invokeData', () => {
       invoke.mockResolvedValueOnce({ data: JSON.parse(encode(v)), error: null })
       expect(decode(await invokeData({ owner: 'o', fn: 'x.y', args: '[]' }))).toEqual(v)
     }
+    expect(invoke).toHaveBeenCalledWith('data', { body: { owner: 'o', fn: 'x.y', args: '[]' }, region: 'sa-east-1' })
   })
 
   it('erro HTTP rejeita com o corpo { error } do servidor', async () => {

@@ -16,13 +16,6 @@ export function pjNet(grossCents: Cents, cfg: PjConfig): PjBreakdown {
   return { grossCents, proLaboreCents, irpjCents, inssCents, contabilidadeCents, outrosCents, dasCents, netCents: grossCents - irpjCents - inssCents - dasCents - contabilidadeCents - outrosCents }
 }
 
-const sum = (lines: BudgetLine[], kind: BudgetLine['kind']) => lines.filter(l => l.kind === kind).reduce((s, l) => s + l.amountCents, 0)
-
-export function monthSummary(lines: BudgetLine[]): { entradasCents: Cents; saidasCents: Cents; saldoCents: Cents } {
-  const entradasCents = sum(lines, 'entrada'), saidasCents = sum(lines, 'saida')
-  return { entradasCents, saidasCents, saldoCents: entradasCents - saidasCents }
-}
-
 interface CltTabela {
   inss: [Cents, number][] // [teto da faixa, alíquota]
   irrf: [Cents, number, Cents][] // [teto da base, alíquota, parcela a deduzir]
@@ -96,8 +89,6 @@ export function copyLines(lines: BudgetLine[], sources: IncomeSource[], target: 
     }]
   })
 }
-
-export const nextMonthLines = (lines: BudgetLine[], sources: IncomeSource[]) => (lines.length ? copyLines(lines, sources, addMonths(lines[0].month, 1)) : [])
 
 export type Bloco = 'parcela' | Grupo
 /** Bloco da saída na tela: n/total é parcela; sem grupo (linha de antes dos blocos) é custo fixo. */
@@ -192,7 +183,7 @@ export function custos(lines: BudgetLine[], txns: Txn[], cat: (t: Txn) => Catego
 } {
   const { paid, used } = planned(lines, txns, cat, month, subs, fixed)
   const own = txns.filter(t => !used.has(t.id))
-  const by = monthTotals(own, [], cat, month).byCategory
+  const by = monthTotals(own, cat, month).byCategory
   const spent = own.filter(t => t.date.slice(0, 7) === month && t.amountCents < 0).sort((a, b) => b.date.localeCompare(a.date))
   const ofCat = (id: string | null) => spent.filter(t => (cat(t)?.id ?? null) === id)
   const rows = new Map<string | null, VarRow>(by.filter(b => b.cents > 0).map(b => [b.category?.id ?? null, { categoryId: b.category?.id ?? null, realCents: b.cents, goalCents: null, txns: ofCat(b.category?.id ?? null) }]))
@@ -236,8 +227,8 @@ export function investDest(description: string): { key: string; name: string } {
   return { key: fold(shown), name: shown }
 }
 
-// entrada que é rendimento (juros, dividendo, JCP) não é resgate: não desconta do investido
-const isYield = (t: Txn) => t.operationType === 'RENDIMENTO_APLIC_FINANCEIRA' || /rendimento|dividend|jcp|juros s|provento/i.test(t.description)
+// entrada que é rendimento (juros, dividendo, JCP) não é resgate: não desconta do investido nem do guardado
+export const isYield = (t: Txn) => t.operationType === 'RENDIMENTO_APLIC_FINANCEIRA' || /rendimento|dividend|jcp|juros s|provento/i.test(t.description)
 
 /**
  * Investido no mês: aplicações menos resgates de cada destino (lançamentos em Investimento ou numa categoria criada que não conta
@@ -276,7 +267,7 @@ export function goalsFor(goals: Goal[], months: Month[], month: Month, categorie
 /** Média mensal de gasto por categoria nos `n` meses antes de `month` (para sugerir a meta). */
 export function averageByCategory(txns: Txn[], cat: (t: Txn) => Category | null, month: Month, n = 3): Map<string, Cents> {
   const sum = new Map<string, Cents>()
-  for (let i = 1; i <= n; i++) for (const b of monthTotals(txns, [], cat, addMonths(month, -i)).byCategory) if (b.category) sum.set(b.category.id, (sum.get(b.category.id) ?? 0) + b.cents)
+  for (let i = 1; i <= n; i++) for (const b of monthTotals(txns, cat, addMonths(month, -i)).byCategory) if (b.category) sum.set(b.category.id, (sum.get(b.category.id) ?? 0) + b.cents)
   return new Map([...sum].map(([k, v]) => [k, Math.round(v / n)]))
 }
 

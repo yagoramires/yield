@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { BudgetLine, Category } from '../../domain/records'
-import { contaDaSobra, contaDoSaldo, monthProgress, pace, planLines, spendingPlan } from './build'
+import type { GastosData } from '../../db/gastosRepo'
+import type { OrcamentoData } from '../../db/orcamentoRepo'
+import { potesDoMes } from '../../domain/potes'
+import type { BudgetLine, Txn } from '../../domain/records'
+import { contaDaSobra, contaDoSaldo, modeloDoMes, monthProgress, pace, planLines } from './build'
 
 describe('monthProgress', () => {
   it('dia 15 de um mês de 30 é metade', () => expect(monthProgress('2026-09', '2026-09-15')).toBeCloseTo(0.5))
@@ -39,31 +42,6 @@ describe('contaDaSobra', () => {
   })
 })
 
-describe('spendingPlan', () => {
-  const cats: Category[] = [
-    { id: 'moradia', name: 'Moradia', countsAsSpending: true, builtin: true, icon: null, color: null },
-    { id: 'investimento', name: 'Investimento', countsAsSpending: false, builtin: true, icon: null, color: null },
-  ]
-  const line = (o: Partial<BudgetLine>): BudgetLine => ({ id: 'x', month: '2026-10', kind: 'saida', name: 'x', amountCents: 0, recurring: true, position: 0, categoryId: null, installmentCurrent: null, installmentTotal: null, sourceId: null, grupo: null, sourceKey: null, ...o })
-  it('tira do planejado as saídas em categorias que não contam como gasto', () => {
-    const lines = [
-      line({ amountCents: 280000, categoryId: 'moradia' }),
-      line({ amountCents: 300000, categoryId: 'investimento' }),
-      line({ amountCents: 80000 }),
-      line({ kind: 'entrada', amountCents: 999900 }),
-    ]
-    expect(spendingPlan(lines, cats)).toEqual({ plannedCents: 360000, reservedCents: 300000 })
-  })
-  it('saída no bloco de investimento e metas também fica fora do gasto', () => {
-    expect(spendingPlan([line({ amountCents: 500, grupo: 'meta' }), line({ amountCents: 70, categoryId: 'moradia', grupo: 'fixo' })], cats)).toEqual({ plannedCents: 70, reservedCents: 500 })
-  })
-  it('soma a meta dos variáveis: o limite total, ou as metas por categoria', () => {
-    expect(spendingPlan([line({ amountCents: 70 })], cats, new Map([['cat:a', 100], ['cat:b', 200], ['investir', 9]])).plannedCents).toBe(370)
-    expect(spendingPlan([], cats, new Map([['cat:a', 100], ['variaveis', 250]])).plannedCents).toBe(250)
-    expect(spendingPlan([line({ amountCents: 40, grupo: 'variavel' })], cats, new Map([['variaveis', 250]])).plannedCents).toBe(250)
-  })
-})
-
 describe('pace', () => {
   it('projeta o fim do mês pelo ritmo; sem projeção no começo ou fora do mês corrente', () => {
     expect([pace(1000, 0.25), pace(1000, 0), pace(1000, 1)]).toEqual([4000, null, null])
@@ -82,5 +60,35 @@ describe('planLines', () => {
       { ...base, key: 'guard:reserva', bloco: 'guardado', name: 'Reserva', categoryId: 'reserva', amountCents: 500, line: null },
     ], '2026-12')
     expect(ls.map(x => [x.id, x.name, x.amountCents, x.grupo, x.installmentTotal])).toEqual([['l1', 'Sofá novo', 120, 'fixo', 5], ['ov:manual:1', 'Feira', 50, 'variavel', null]])
+  })
+})
+
+describe('modeloDoMes', () => {
+  const c = (id: string, planKind: 'fixo' | 'variavel' | 'guardado') => ({ id, name: id, countsAsSpending: planKind !== 'guardado', builtin: false, icon: null, color: null, planKind, parentId: null })
+  const categories = [c('casa', 'fixo'), c('mercado', 'variavel'), c('reserva', 'guardado')]
+  const t = (id: string, date: string, description: string, amountCents: number): Txn =>
+    ({ id, accountId: 'c1', date, description, amountCents, pending: false, installment: null, operationType: null, fingerprint: id, sourceKey: id })
+  const de: Record<string, string> = { aluguel: 'casa', conserto: 'casa', feira: 'mercado', feiraAntes: 'mercado', poupa: 'reserva', poupaAntes: 'reserva' }
+  const txns = [
+    t('feiraAntes', '2026-11-10', 'FEIRA', -30000), t('poupaAntes', '2026-11-10', 'CAIXINHA', -60000),
+    t('aluguel', '2026-12-05', 'ALUGUEL', -210000), t('conserto', '2026-12-06', 'ENCANADOR', -15000), t('feira', '2026-12-07', 'FEIRA', -12000),
+    t('poupa', '2026-12-08', 'CAIXINHA', -50000), t('semCat', '2026-12-09', 'LOJA X', -700),
+  ]
+  const aluguel: BudgetLine = { id: 'l1', month: '2026-12', kind: 'saida', name: 'Aluguel', amountCents: 200000, recurring: true, position: 0, categoryId: 'casa', installmentCurrent: null, installmentTotal: null, sourceId: null, sourceKey: null, grupo: 'fixo' }
+  const m = modeloDoMes({
+    data: { months: ['2026-12'], lines: [aluguel], dismissed: [], sources: [], goals: [], fixedCategories: [], reservas: [], reservaLinks: {} } satisfies OrcamentoData,
+    plano: { overrides: [], targets: {}, potes: {} }, bens: [], month: '2026-12', today: '2026-12-15',
+    gastos: { data: { txns, categories, accounts: [], ownerNames: [], companyNames: [] } as unknown as GastosData, categorize: x => categories.find(k => k.id === de[x.id]) ?? null, subscriptions: [], purchases: [] },
+  })
+
+  it('cada real do mês entra uma vez: o fixo pago, o fixo fora do plano, o variável (com o sem categoria) e o guardado', () => {
+    expect(m.real$).toEqual({ ent: 0, fix: 225000, var: 12700, guard: 50000 })
+    expect(m.plan$).toMatchObject({ ent: 0, fix: 200000 })
+    expect(m.semCat.map(x => x.id)).toEqual(['semCat'])
+  })
+  it('os potes somam o mesmo que os cards', () => {
+    const potes = potesDoMes(m.linhas, m.cats, {})
+    expect(potes.reduce((s, p) => s + p.realizadoCents, 0)).toBe(m.real$.fix + m.real$.var + m.real$.guard)
+    expect(potes.reduce((s, p) => s + (p.planejadoCents ?? 0), 0)).toBe(m.plan$.fix + m.plan$.var + m.plan$.guard)
   })
 })

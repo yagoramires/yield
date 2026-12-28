@@ -1,5 +1,5 @@
 import type { Db } from '../db/db.ts'
-import { loadGastos, replaceWindow, setLastSync, upsertAccount } from '../db/gastosRepo.ts'
+import { loadAccounts, loadPluggyItems, replaceWindow, setLastSync, upsertAccount } from '../db/gastosRepo.ts'
 import { replaceBankInvestments } from '../db/repo.ts'
 import type { BankInvestmentRow } from '../domain/records.ts'
 import { addTrades, saveNote } from '../db/repo.ts'
@@ -56,7 +56,7 @@ export async function syncPluggy(db: Db, auth: PluggyAuth, fetchFn: typeof fetch
   opts: { refresh?: boolean; sleep?: (ms: number) => Promise<void> } = {}): Promise<SyncResult> {
   const client = createPluggyClient(auth, fetchFn)
   const result: SyncResult = { accounts: 0, inserted: 0, removed: 0, errors: [], investments: [], items: [] }
-  const items = (await loadGastos(db)).pluggyItems
+  const items = await loadPluggyItems(db)
   const dateTo = addDays(today, 31)
   let badCreds: string | null = null
   // só no "Sincronizar agora": a Pluggy relê os bancos (em paralelo) antes de a gente ler
@@ -72,7 +72,7 @@ export async function syncPluggy(db: Db, auth: PluggyAuth, fetchFn: typeof fetch
       const problem = itemProblem(info, now().getTime())
       result.items!.push({ itemId: item.itemId, updatedAt: info?.lastUpdatedAt ?? null, problem: problem?.text ?? refreshNote.get(item.itemId) ?? null })
       if (problem?.block) { result.errors.push({ itemId: item.itemId, label: item.label, message: problem.text }); continue }
-      const stored = (await loadGastos(db)).accounts // nada é gravado antes de buscar tudo do item: uma leitura basta
+      const stored = await loadAccounts(db) // nada é gravado antes de buscar tudo do item: uma leitura basta
       const known = stored.filter(a => a.itemId === item.itemId)
       // Busca tudo do item antes de gravar: erro no meio não deixa o item pela metade.
       const fetched = []

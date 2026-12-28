@@ -4,6 +4,8 @@ import type { Cents } from '../domain/types.ts'
 import { parseBRL } from '../import/parse.ts'
 
 export const REFRESH_MS = 15 * 60 * 1000
+/** Um ativo sem resposta não segura os outros da fila. */
+export const QUOTE_TIMEOUT_MS = 10_000
 /** Hosts que o navegador alcança pelo proxy `quotes` (cotações, histórico e CDI). */
 export const QUOTE_HOSTS = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com', 'api.bcb.gov.br']
 
@@ -47,7 +49,7 @@ export function parseDividends(events: unknown): Dividends | null {
 
 // range=1y + events=div: a mesma chamada da cotação já traz os proventos dos últimos 12 meses
 export async function fetchYahooQuote(symbol: string, fetchFn: typeof fetch): Promise<{ priceCents: Cents; at: string; dividends: Dividends | null }> {
-  const res = await fetchFn(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1mo&events=div`, { headers: { 'User-Agent': UA } })
+  const res = await fetchFn(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1mo&events=div`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(QUOTE_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`Yahoo ${symbol}: HTTP ${res.status}`)
   const result = (await res.json())?.chart?.result?.[0]
   const meta = result?.meta
@@ -71,7 +73,7 @@ const SECTOR_PT: Record<string, string> = {
 
 /** Segmento pela busca do Yahoo (a cotação não traz); null quando ele não tem. Erro de rede lança, para tentar de novo depois. */
 export async function fetchYahooSegment(symbol: string, fetchFn: typeof fetch): Promise<string | null> {
-  const res = await fetchFn(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(symbol)}&quotesCount=1&newsCount=0`, { headers: { 'User-Agent': UA } })
+  const res = await fetchFn(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(symbol)}&quotesCount=1&newsCount=0`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(QUOTE_TIMEOUT_MS) })
   if (!res.ok) throw new Error(`Yahoo busca ${symbol}: HTTP ${res.status}`)
   const q = ((await res.json())?.quotes as { symbol?: string; sectorDisp?: string; industryDisp?: string }[] | undefined)?.find(x => x.symbol === symbol)
   const ind = q?.industryDisp, sec = q?.sectorDisp

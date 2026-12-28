@@ -96,6 +96,17 @@ describe('refreshQuotes', () => {
     await refreshQuotes(db, ['RNDA11.SA'], async () => resp(9.5))
     expect((await loadAll(db)).quoteDividends).toEqual([])
   })
+  test('toda chamada ao Yahoo tem tempo limite; a que estoura não segura os outros', async () => {
+    const sinais: unknown[] = []
+    const f: typeof fetch = async (url, init) => {
+      sinais.push(init?.signal)
+      if (String(url).includes('XXXX3')) throw new DOMException('demorou', 'TimeoutError')
+      return String(url).includes('/search') ? search([]) : resp(10)
+    }
+    expect(await refreshQuotes(db, ['XXXX3.SA', 'ITSA4.SA'], f)).toEqual({ ok: ['ITSA4.SA'], failed: ['XXXX3.SA'] })
+    expect(sinais).toHaveLength(3)
+    expect(sinais.every(x => x instanceof AbortSignal)).toBe(true)
+  })
   test('falha de um símbolo não derruba os outros e mantém a cotação antiga', async () => {
     await upsertQuote(db, { symbol: 'XXXX3.SA', priceCents: 500, fetchedAt: '2024-01-01T00:00:00.000Z', source: 'yahoo' })
     const r = await refreshQuotes(db, ['ITSA4.SA', 'XXXX3.SA'], fake)

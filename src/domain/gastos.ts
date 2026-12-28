@@ -104,7 +104,7 @@ export function categorize(t: Txn, account: Account, rules: CategoryRule[], over
 
 export interface MonthTotals { spentCents: Cents; incomeCents: Cents; byCategory: { category: Category | null; cents: Cents }[] }
 
-export function monthTotals(txns: Txn[], _accounts: Account[], cat: (t: Txn) => Category | null, month: Month): MonthTotals {
+export function monthTotals(txns: Txn[], cat: (t: Txn) => Category | null, month: Month): MonthTotals {
   let spentCents = 0, incomeCents = 0
   const by = new Map<string | null, { category: Category | null; cents: Cents }>()
   for (const t of txns) {

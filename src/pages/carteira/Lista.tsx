@@ -9,7 +9,8 @@ import { formatCents } from '../../domain/money'
 import { useData } from '../../state/DataProvider'
 import { useViewMode } from '../../ui/mode'
 import { notasDaCarteira } from '../aportar/build'
-import { bySegment, classVar, fold, groupRf, type ClassSummary, type Item } from './build'
+import { fold } from '../../domain/gastos'
+import { bySegment, classVar, groupRf, type ClassSummary, type Item } from './build'
 import { pct } from './fmt'
 
 const tone = (v: number | null) => (v === null || v === 0 ? 'text-muted-foreground' : v > 0 ? 'text-pos' : 'text-destructive')

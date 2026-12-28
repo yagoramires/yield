@@ -59,13 +59,22 @@ describe('notas', () => {
     expect(d.notes.map(n => n.number).sort()).toEqual(['123', '999'])
     expect(d.trades).toHaveLength(4)
   })
-  test('editar nota com falha ao tirar a operação da B3 regrava só a original, sem duplicar', async () => {
+  test('editar nota é um comando só: falha no meio deixa a original e a operação da B3 como estavam', async () => {
     await saveNote(db, { number: 'B3 2024-01-05', broker: 'CLEAR', tradeDate: '2024-01-05', settleDate: '2024-01-09', source: 'sem_nota', sourceKey: 'b3neg:2024-01-05:CLEAR', label: null }, [trades[0]])
     const a = (await saveNote(db, nota, [trades[1]])) as { id: string }
     const before = await loadAll(db)
-    const failing: Db = { ...db, execute: (sql, p) => /^DELETE FROM trades WHERE id IN/.test(sql) ? Promise.reject(new Error('disco cheio')) : db.execute(sql, p) }
-    await expect(replaceNote(failing, a.id, { ...nota, number: '124' }, trades)).rejects.toThrow('disco cheio')
+    await expect(replaceNote(db, a.id, { ...nota, number: '124' }, [trades[0], { ...trades[1], side: 'X' as never }])).rejects.toThrow()
     expect(await loadAll(db)).toEqual(before)
+    let n = 0
+    await replaceNote({ ...db, execute: (sql, p) => { n++; return db.execute(sql, p) } }, a.id, { ...nota, number: '124' }, trades)
+    const d = await loadAll(db)
+    expect([n, d.notes.map(x => x.number), d.trades.length]).toEqual([1, ['124'], 2]) // a da B3 deu lugar à da nota
+  })
+  test('editar nota mantendo número e chave não acusa duplicada', async () => {
+    const a = (await saveNote(db, { ...nota, sourceKey: 'pdf:CLEAR:123' }, trades)) as { id: string }
+    await replaceNote(db, a.id, { ...nota, sourceKey: 'pdf:CLEAR:123' }, [trades[1]])
+    expect((await loadAll(db)).trades.map(t => t.ticker)).toEqual(['HGLG11'])
+    await expect(replaceNote(db, 'nao-existe', nota, trades)).rejects.toThrow('Nota não encontrada')
   })
   test('nota com o mesmo total dividido de outro jeito substitui a da B3, só na corretora dela', async () => {
     const t = (qty: number, seq = 1) => ({ seq, side: 'C' as const, assetType: 'Ação' as const, ticker: 'AAAA3', qty, priceCents: 1000, feesCents: 0, irrfCents: 0 })
@@ -169,6 +178,17 @@ describe('proventos', () => {
     expect((await loadAll(db)).dividends.map(d => d.amountCents)).toEqual([1100])
     expect(await upsertDividends(db, [{ ticker: 'HGLG11', kind: 'Rendimento', payDate: '2024-03-01', amountCents: 1000, broker: null, source: 'planilha', sourceKey: 'planilha:HGLG11:2024-03:Rendimento' }])).toEqual({ inserted: 0, skipped: 1, replaced: 0 })
   })
+})
+
+test('proventos numa lista só: o mesmo dos dois relatórios da B3 entra uma vez e o da planilha cede ao da B3', async () => {
+  const d = (over = {}) => ({ ticker: 'HGLG11', kind: 'Rendimento' as const, payDate: '2024-03-14', amountCents: 1100, broker: 'CLEAR', source: 'b3' as const, sourceKey: 'b3:x', ...over })
+  let n = 0
+  const contador: Db = { ...db, execute: (sql, p) => { n++; return db.execute(sql, p) } }
+  expect(await upsertDividends(contador, [
+    d({ source: 'planilha', sourceKey: 'planilha:1', payDate: '2024-03-01', broker: null }), d(), d({ sourceKey: 'b3prov:x' }), d({ sourceKey: 'b3:y' }), d({ ticker: 'KNRI11', sourceKey: 'b3:z' }),
+  ])).toEqual({ inserted: 4, skipped: 1, replaced: 1 })
+  expect((await loadAll(db)).dividends.map(x => x.sourceKey).sort()).toEqual(['b3:x', 'b3:y', 'b3:z'])
+  expect(n).toBe(1)
 })
 
 describe('eventos, pagamentos, cotações, manuais, aliases', () => {
