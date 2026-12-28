@@ -282,7 +282,7 @@ Quem tem conta de gestor encontra **Pessoas** no menu. Cada cartão mostra a sob
 
 ![Três pessoas acompanhadas, com metas, categorias acima do limite e acesso aos dados](docs/screenshots/pessoas.png)
 
-O gestor envia o convite em **Configurações → Acompanhamento**. A pessoa convidada pode aceitar ou recusar. Com o vínculo ativo, **Abrir** permite ao gestor consultar e editar os dados daquela pessoa. A faixa **Vendo como** identifica a conta em uso. Use **Voltar para mim** para sair dessa visualização.
+O gestor envia o convite em **Configurações → Acompanhamento**. A pessoa convidada vê o convite no topo do app e pode aceitar ou recusar ali ou em **Configurações → Acompanhamento**. Com o vínculo ativo, **Abrir** permite ao gestor consultar e editar os dados daquela pessoa. A faixa **Vendo como** identifica a conta em uso. Use **Voltar para mim** para sair dessa visualização.
 
 A pessoa acompanhada pode encerrar o acesso em **Acompanhamento → Desvincular**. Para retomar o acompanhamento, é preciso um novo convite.
 
