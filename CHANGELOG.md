@@ -6,6 +6,8 @@ O que mudou em cada versão do yield. O app de desktop avisa e se atualiza sozin
 
 O yield foi para a nuvem. A última versão 100% local (0.10.x) continua nas releases.
 
+**Antes de atualizar da 0.10:** a 1.0.0 pede uma conta, e só entra quem foi convidado. Os dados da 0.10 não vão sozinhos para a nuvem; o arquivo local não é apagado.
+
 ### Novidades
 - **Conta e login**: entrada por código de 6 dígitos no e-mail ou por Google, com cadastro fechado (só quem foi convidado entra);
 - **Seus dados em qualquer lugar**: o mesmo app no navegador, no celular (PWA instalável, com o shell offline) e no desktop, sobre um Supabase (Postgres com RLS) e uma Edge Function `data`;
@@ -20,6 +22,13 @@ O yield foi para a nuvem. A última versão 100% local (0.10.x) continua nas rel
 - O banco não é mais um arquivo no computador: os dados ficam no Supabase e são lidos por quem está logado;
 - Cada conta tem o próprio setup inicial e tour, mesmo em aparelhos compartilhados;
 - O service worker só guarda arquivos do próprio app e não confunde mais uma resposta HTML com um arquivo que sumiu.
+
+### Melhorias
+- **Apagar a conta** pede um código novo enviado ao e-mail, conferido também no servidor;
+- Edição feita pelo gestor sempre aparece como "editado por", e o convite explica o que ele vai poder fazer antes do aceite;
+- Extrato, notas, proventos, cripto e plano do mês gravam tudo ou nada: uma queda no meio não deixa dados pela metade;
+- Cancelar duas assinaturas seguidas não desfaz mais a primeira;
+- Cotações e Binance desistem depois de 10 e 30 segundos, em vez de esperar sem limite.
 
 ### Removido
 - Assistente com IA local, perfis e PIN, criptografia local do banco (SQLCipher) e o acesso pelo celular via relay, trocados pela conta na nuvem.
