@@ -5,6 +5,9 @@ import { useSession } from '../cloud/session'
 import { supabase } from '../cloud/supabase'
 import { BANNER } from './Atualizacao'
 
+/** O que a pessoa autoriza ao aceitar um gestor: o mesmo texto aqui e em Configurações › Acompanhamento. */
+export const AVISO_GESTOR = 'Se aceitar, vai poder ver e editar todos os seus dados, inclusive trocar ou apagar as chaves da Pluggy e da Binance.'
+
 /** Convite de acompanhamento esperando resposta: aparece no topo de qualquer tela para quem foi convidado. Desvincular depois fica em Configurações › Acompanhamento. */
 export function ConviteBanner() {
   const me = useSession()?.userId
@@ -46,7 +49,7 @@ export function ConviteBanner() {
         </>
       ) : (
         <>
-          <span><b className="font-semibold text-foreground">{name} quer acompanhar suas finanças.</b> Se aceitar, vai poder ver e editar seus dados.</span>
+          <span><b className="font-semibold text-foreground">{name} quer acompanhar suas finanças.</b> {AVISO_GESTOR}</span>
           <span className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm(true)}>Recusar</Button>
             <Button size="sm" disabled={busy} onClick={() => void answer(true)}>Aceitar</Button>
