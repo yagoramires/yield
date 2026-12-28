@@ -308,7 +308,7 @@ Use a busca para chegar direto a um ajuste. Ela também encontra termos ligados 
 
 ![Configuração de Open Finance, sincronização, Binance e identificação das contas importadas](docs/screenshots/contas-conectadas.png)
 
-**Bancos e cartões.** Em **Contas conectadas → Gerenciar**, abra **Passo a passo** para configurar a Pluggy e o Meu Pluggy. Adicione o banco pelo identificador da conexão (`itemId`), teste a conexão e sincronize. A integração é de leitura e traz contas, saldos, transações e investimentos disponíveis na instituição.
+**Bancos e cartões.** Em **Contas conectadas → Gerenciar**, abra **Passo a passo** e siga os três passos: conecte seus bancos no Pluggy Passport (o antigo Meu Pluggy), crie o acesso via API e cole as chaves. Adicione o banco pelo identificador da conexão (`itemId`), teste a conexão e sincronize. A integração é de leitura e traz contas, saldos, transações e investimentos disponíveis na instituição.
 
 - **Sincronizar agora** busca os dados disponíveis na Pluggy. Marque **Pedir releitura aos bancos** se precisar solicitar uma nova consulta às instituições. A sincronização agendada roda diariamente às 6h de Brasília.
 - Em **Transferências entre suas contas**, informe como seu nome aparece nos extratos. O app também procura uma saída e uma entrada de mesmo valor entre contas próprias em até três dias. Para recebimentos da sua empresa, informe o nome ou CNPJ dela.

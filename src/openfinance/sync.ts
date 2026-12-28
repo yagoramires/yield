@@ -17,17 +17,17 @@ export interface ItemHealth { itemId: string; updatedAt: string | null; problem:
 export interface SyncResult { accounts: number; inserted: number; removed: number; errors: { itemId: string; label: string; message: string }[]; investments: InvestmentCounts[]; items?: ItemHealth[] }
 
 /**
- * O que a situação da conexão pede. `block`: autorização do Meu Pluggy vencida, as listas voltariam vazias e não há o que ler.
+ * O que a situação da conexão pede. `block`: autorização na Pluggy vencida, as listas voltariam vazias e não há o que ler.
  * O resto só avisa: os dados até a última atualização continuam valendo.
  */
 export function itemProblem(item: PluggyItem | null, nowMs: number): { block: boolean; text: string } | null {
   if (!item) return null
   const exp = item.consentExpiresAt && !isNaN(Date.parse(item.consentExpiresAt)) ? Date.parse(item.consentExpiresAt) : null
-  if (exp !== null && exp <= nowMs) return { block: true, text: `a autorização do Meu Pluggy venceu em ${brDate(item.consentExpiresAt!)}: renove em meu.pluggy.ai (o mesmo passo de quando conectou)` }
-  if (item.status === 'LOGIN_ERROR') return { block: false, text: 'o banco pediu login de novo: reconecte ele no Meu Pluggy (os dados até a última atualização continuam aqui)' }
-  if (item.status === 'WAITING_USER_INPUT') return { block: false, text: 'o banco está esperando uma confirmação sua no Meu Pluggy' }
+  if (exp !== null && exp <= nowMs) return { block: true, text: `a autorização na Pluggy venceu em ${brDate(item.consentExpiresAt!)}: renove no Pluggy Passport (ou no dashboard da Pluggy, na Demo, se foi lá que você criou as chaves)` }
+  if (item.status === 'LOGIN_ERROR') return { block: false, text: 'o banco pediu login de novo: reconecte ele no Pluggy Passport (os dados até a última atualização continuam aqui)' }
+  if (item.status === 'WAITING_USER_INPUT') return { block: false, text: 'o banco está esperando uma confirmação sua no Pluggy Passport' }
   if (item.status === 'OUTDATED') return { block: false, text: 'a última atualização na Pluggy falhou; ela tenta de novo sozinha' }
-  if (exp !== null && exp - nowMs < 30 * 864e5) return { block: false, text: `a autorização do Meu Pluggy vence em ${brDate(item.consentExpiresAt!)}: renove em meu.pluggy.ai antes disso` }
+  if (exp !== null && exp - nowMs < 30 * 864e5) return { block: false, text: `a autorização na Pluggy vence em ${brDate(item.consentExpiresAt!)}: renove antes disso no Pluggy Passport (ou no dashboard da Pluggy, na Demo, se foi lá que você criou as chaves)` }
   return null
 }
 const REFRESH_POLL_MS = 3_000

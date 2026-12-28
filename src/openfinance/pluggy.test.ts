@@ -214,6 +214,8 @@ describe('cliente', () => {
     await expect(c.listInvestmentTransactions('../payments')).rejects.toMatchObject({ message: /não permitida/ })
   })
   it('auth 401, rede e JSON fora do formato', async () => {
+    const vencido = client(fake(() => json({ codeDescription: 'CLIENT_SECRET_EXPIRED' }, 401)).fn)
+    await expect(vencido.listAccounts('i')).rejects.toMatchObject({ kind: 'credenciais', message: expect.stringMatching(/^O Client Secret venceu/) })
     const bad = client(fake(() => json({}, 401)).fn)
     await expect(bad.listAccounts('i')).rejects.toMatchObject({ kind: 'credenciais' })
     const net = client((async () => { throw new TypeError('boom') }) as typeof fetch)

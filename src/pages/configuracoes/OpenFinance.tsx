@@ -124,7 +124,7 @@ export function OpenFinance() {
             <div className="min-w-0 flex-1"><b className="text-sm text-foreground">{it.label}</b><div className={cn('text-xs', l.state === 'erro' ? 'text-destructive' : 'text-muted-foreground')}>{l.text}{l.state !== 'erro' && h?.updatedAt ? ` · banco atualizado na Pluggy ${ago(h.updatedAt)}` : ''}</div>
               {h?.problem && l.state !== 'erro' && <div className="text-2xs text-s-duvida">{h.problem}</div>}</div>
             {l.state === 'erro'
-              ? <Button size="sm" variant="outline" onClick={() => setGuide(true)} title="Abra o Meu Pluggy e entre de novo no banco">Reconectar</Button>
+              ? <Button size="sm" variant="outline" onClick={() => setGuide(true)} title="Abra o Pluggy Passport e entre de novo no banco">Reconectar</Button>
               : l.state === 'ok' && <Badge variant="outline" className={OK}>ok</Badge>}
             <Button size="sm" variant="ghost" disabled={busy} aria-label={`Tirar ${it.label}`} onClick={() => setConfirm(it)}>tirar</Button>
           </div>
@@ -150,12 +150,12 @@ export function OpenFinance() {
   )
 
   const configured = saved === true || data.pluggyItems.length > 0
-  const done = [false, false, false, false, saved === true, data.pluggyItems.length > 0]
+  const done = [data.pluggyItems.length > 0, saved === true, data.pluggyItems.length > 0]
 
   return (
     <Card className="gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">Open Finance (Pluggy + Meu Pluggy)</h2>
+        <h2 className="text-sm font-semibold text-foreground">Open Finance (Pluggy Passport)</h2>
         <div className="flex items-center gap-2">
           <Badge variant="outline" className={OK}>{plural(data.pluggyItems.length, 'banco conectado', 'bancos conectados')}</Badge>
           <Button size="sm" variant="outline" onClick={() => setGuide(true)}>Passo a passo</Button>
@@ -164,7 +164,7 @@ export function OpenFinance() {
       <div className={INFO}><b className="text-foreground">O yield só lê seus dados: não move dinheiro nem inicia pagamentos.</b> Ele lista contas, transações e investimentos, e só pede à Pluggy que releia o banco quando você escolhe "Pedir releitura aos bancos".</div>
       {!configured ? (
         <div>
-          <p className="mb-2 text-sm text-muted-foreground">Traga contas e cartões automaticamente, de graça, pelo Meu Pluggy. Leva uns 15 minutos, uma vez só.</p>
+          <p className="mb-2 text-sm text-muted-foreground">Traga contas e cartões automaticamente, de graça, pelo Pluggy Passport. São três passos.</p>
           <Button size="sm" onClick={() => setGuide(true)}>Conectar bancos</Button>
         </div>
       ) : (
@@ -193,7 +193,7 @@ export function OpenFinance() {
             <div className={INFO}>Sincronizado: {plural(lastSyncResult.accounts, 'conta', 'contas')}, {plural(lastSyncResult.inserted, 'lançamento novo', 'lançamentos novos')}.</div>
           )}
           {lastSyncResult && !syncing && lastSyncResult.investments.map(c => <p key={c.itemId} className="text-xs text-muted-foreground">{investmentLine(c)}</p>)}
-          <p className="text-xs text-muted-foreground">Sincroniza sozinho todo dia às 6 h (horário de Brasília). Os bancos atualizam no Meu Pluggy uma vez por dia.</p>
+          <p className="text-xs text-muted-foreground">Sincroniza sozinho todo dia às 6 h (horário de Brasília). Os bancos atualizam na Pluggy uma vez por dia.</p>
           <p className="text-xs text-muted-foreground">As compras e vendas de ações, FIIs, ETFs e BDRs da corretora também vêm da Pluggy, com as taxas. A importação da B3 continua valendo: a mesma operação não entra duas vezes, e a nota em PDF, quando chega, fica no lugar.</p>
           {saved && <>
             <Collapsible open={showCreds} onOpenChange={setShowCreds} className="contents">
@@ -210,7 +210,7 @@ export function OpenFinance() {
         </div>
       )}
       {guide && (
-        <PluggyGuia start={saved ? 5 : 0} done={done} credentials={credentials} addBank={addBank} onClose={() => { setGuide(false); setError(null) }} />
+        <PluggyGuia start={saved ? 2 : 0} done={done} credentials={credentials} addBank={addBank} onClose={() => { setGuide(false); setError(null) }} />
       )}
     </Card>
   )

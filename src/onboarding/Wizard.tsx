@@ -117,7 +117,7 @@ export function Wizard({ step }: { step: number }) {
             <h1 className={H1}>Conecte suas contas</h1>
             <p className={P}>O yield puxa os gastos e os investimentos sozinho, só lendo: nunca movimenta dinheiro. Dá para fazer depois, em Configurações.</p>
             <div>
-              {contaRow('bancos', <Landmark aria-hidden />, 'Bancos e cartões', banks ? `${banks} ${banks === 1 ? 'banco' : 'bancos'} pelo Open Finance` : 'pelo Open Finance (Meu Pluggy), de graça', 'Conectar', banks > 0, <OpenFinance />)}
+              {contaRow('bancos', <Landmark aria-hidden />, 'Bancos e cartões', banks ? `${banks} ${banks === 1 ? 'banco' : 'bancos'} pelo Open Finance` : 'pelo Open Finance (Pluggy Passport), de graça', 'Conectar', banks > 0, <OpenFinance />)}
               {!modules.disabled.includes('investimentos') && <>
                 {contaRow('binance', <Bitcoin aria-hidden />, 'Binance', 'cripto · só leitura', 'Conectar', binanceOk, <Binance />)}
                 {contaRow('b3', <FileSpreadsheet aria-hidden />, 'B3', 'relatórios da Área do Investidor (.xlsx)', 'Importar', false, <ImportarB3 />)}

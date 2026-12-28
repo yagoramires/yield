@@ -1,7 +1,7 @@
 // Sync da Pluggy no servidor: { owner } é o "Sincronizar agora" (quem chamou age pelo dono); { all: true } é o cron diário.
 import type postgres from 'npm:postgres@3'
 import { BRT_OFFSET_MIN } from '../../../src/domain/calendar.ts'
-import { PLUGGY_BASE, PluggyError, type PluggyAuth } from '../../../src/openfinance/pluggy.ts'
+import { authError, PLUGGY_BASE, PluggyError, type PluggyAuth } from '../../../src/openfinance/pluggy.ts'
 import { syncPluggy, type SyncResult } from '../../../src/openfinance/sync.ts'
 import { asUser, bearer, CORS, fail, guard, reply, UUID } from '../_shared/http.ts'
 import { pgDb } from '../_shared/pgDb.ts'
@@ -97,8 +97,8 @@ export function pluggySyncHandler(sql: postgres.Sql, fetchFn: typeof fetch) {
       try { res = await pluggyAuth(owner)() } catch (e) {
         return fail(400, e instanceof PluggyError ? e.message : 'Sem conexão com a Pluggy')
       }
+      if (res.status === 401 || res.status === 403) return fail(400, (await authError(res)).message)
       await res.body?.cancel()
-      if (res.status === 401 || res.status === 403) return fail(400, 'Client ID ou Client Secret inválidos')
       if (!res.ok) return fail(400, `A Pluggy respondeu com erro (HTTP ${res.status})`)
       return reply(200, JSON.stringify({ ok: true }))
     }

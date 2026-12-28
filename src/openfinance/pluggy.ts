@@ -11,7 +11,7 @@ export class PluggyError extends Error {
 }
 export interface PluggyAccount { id: string; type: 'BANK' | 'CREDIT'; subtype: string; name: string; marketingName?: string | null; number?: string | null; itemId: string; balance?: number | null /* em reais: saldo da conta ou fatura do cartão */ }
 export interface PluggyTxn { id: string; date: string; description: string; amount: number; type: 'DEBIT' | 'CREDIT'; status: 'PENDING' | 'POSTED'; operationType?: string | null; category?: string | null; creditCardMetadata?: { installmentNumber?: number; totalInstallments?: number } | null }
-// situação da conexão na Pluggy; consentExpiresAt: quando vence a autorização do Meu Pluggy (depois dela as listas voltam vazias)
+// situação da conexão na Pluggy; consentExpiresAt: quando vence a autorização na Pluggy (depois dela as listas voltam vazias)
 export interface PluggyItem { id: string; status?: string | null; executionStatus?: string | null; lastUpdatedAt?: string | null; consentExpiresAt?: string | null }
 export interface PluggyInvestment { id: string; code?: string | null; name: string; type: string; subtype?: string | null; balance?: number | null /* saldo hoje, em reais */; amountOriginal?: number | null /* aplicado */ }
 export interface PluggyInvestmentTxn { id: string; type: string; quantity?: number | null; value?: number | null; amount?: number | null; tradeDate?: string | null; date: string; expenses?: Record<string, number | null> | null }
@@ -40,6 +40,14 @@ export function pluggyRequest(method: string, url: string): URL {
 /** POST /auth com o Client ID e o Client Secret, feito fora do JavaScript (comando `pluggy_auth` do Rust, com limite próprio de 30 s). */
 export type PluggyAuth = () => Promise<Response>
 
+/** Por que o /auth recusou: o Client Secret vence em 180 dias, e aí as chaves estão certas mas é preciso gerar outra. */
+export async function authError(res: Response): Promise<PluggyError> {
+  const code = (await res.json().catch(() => null))?.codeDescription
+  return new PluggyError(code === 'CLIENT_SECRET_EXPIRED'
+    ? 'O Client Secret venceu: gere outro no Pluggy Passport (ou no dashboard da Pluggy, se foi lá que você criou) e troque em Contas conectadas › Avançado'
+    : 'Client ID ou Client Secret inválidos', 'credenciais')
+}
+
 export function createPluggyClient(authFn: PluggyAuth, fetchFn: typeof fetch) {
   let key: { value: string; at: number } | null = null
 
@@ -57,7 +65,7 @@ export function createPluggyClient(authFn: PluggyAuth, fetchFn: typeof fetch) {
 
   async function auth(): Promise<string> {
     const res = await net(() => authFn())
-    if (res.status === 401 || res.status === 403) throw BAD_CREDS()
+    if (res.status === 401 || res.status === 403) throw await authError(res)
     if (res.status === 429) throw new PluggyError('A Pluggy pediu para esperar; tente mais tarde', 'limite')
     const apiKey = res.ok ? (await res.json().catch(() => null))?.apiKey : null
     if (typeof apiKey !== 'string' || !apiKey) throw new PluggyError('Resposta inesperada da Pluggy', 'resposta')

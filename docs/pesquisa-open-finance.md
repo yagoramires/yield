@@ -7,6 +7,8 @@ Legenda: **[verificado]** = conferi na fonte ou testei a chamada nesta data; **[
 
 ---
 
+> **Atualização de 28/12/2026:** o caminho grátis ficou mais curto. O Pluggy Passport (o antigo Meu Pluggy) cria o Client ID/Secret direto em "Acesso via API", sem dashboard, conector MeuPluggy ou Demo. Passo a passo: `docs/roteiro-pluggy.md`. Onde esta pesquisa fala em Development Application e trial de 15 dias, é o caminho antigo.
+
 ## TL;DR
 
 1. **Open Finance direto: não dá.** Só instituição autorizada pelo Banco Central pode receber dados. Pessoa física é "cliente", nunca participante.

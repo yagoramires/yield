@@ -2,22 +2,28 @@
 
 O Yield só lê seus dados (contas e transações). Não move dinheiro nem inicia pagamentos.
 
-> **Atenção, antes de tudo: faça os passos 1 a 5 dentro dos 15 dias do teste da Pluggy.** Depois do teste as conexões já feitas continuam lendo, mas a lista de conectores deixa de ser editável: não dá mais para adicionar bancos. (Actual Budget, citando o fluxo MeuPluggy: https://actualbudget.org/docs/advanced/bank-sync/pluggyai)
-
 Tenha à mão o app de cada banco, para autorizar o compartilhamento.
 
 ## Passo a passo
 
-1. **Crie sua conta em https://meu.pluggy.ai e conecte cada banco.** Cada banco pede uma autorização própria (uma por banco). Passo a passo oficial: https://github.com/pluggyai/meu-pluggy
-2. **Crie a conta de desenvolvedor em https://dashboard.pluggy.ai** (começa o teste de 15 dias).
-3. **Ligue o conector MeuPluggy:** no dashboard, **Dados Financeiros › Customização**, aba **Conectores**. Busque "MeuPluggy": ele fica em **Conectores Diretos**; deixe a chave ligada e clique em **Salvar**. Se ele não aparecer na Demo depois, desligue "Padrão para todos selecionados", ligue o MeuPluggy e salve de novo.
-4. **Conecte o MeuPluggy na Demo:** em **Visão Geral**, no item "Conecte um item demo", clique em **Conectar**; escolha MeuPluggy, entre com a conta do Meu Pluggy e autorize, uma vez por banco. Com o banco conectado, o menu **⋮** no canto superior direito da Demo tem **Copiar Item ID** (um UUID, parecido com `3f1a2b3c-4d5e-6f70-8192-a3b4c5d69c02`).
-5. **Copie o Client ID e o Client Secret** em **Aplicações**, na sua aplicação. Webhooks, acesso à produção, due diligence e o menu Pagamentos não são necessários.
-6. No Yield, abra **Configurações › Contas conectadas** e clique em **Conectar bancos** (o passo a passo do app repete estes passos):
-   - cole o Client ID e o Client Secret e clique em **Salvar no cofre** (ficam no cofre do sistema, o Yield nunca os mostra de volta);
-   - para cada banco, escreva um nome e cole o itemId, então **Adicionar**.
-7. Clique em **Testar conexão**: cada banco deve mostrar "n contas". Se aparecer erro, veja a seção "Se algo estiver estranho".
-8. Clique em **↻ Sincronizar agora**. O Yield também sincroniza sozinho todo dia às 6 h (horário de Brasília). Os bancos atualizam no Meu Pluggy uma vez por dia, então o dado não é em tempo real.
+Caminho do Pluggy Passport (o antigo Meu Pluggy), conferido em 28/12/2026 no guia oficial: https://passport.pluggy.ai/pt/api-guide. Não precisa de conta no dashboard da Pluggy, nem do conector MeuPluggy, nem da Demo.
+
+1. **Conecte cada banco na Carteira:** https://passport.pluggy.ai/connections. Cada banco pede uma autorização própria. O uso grátis vai até 5 bancos por pessoa.
+2. **Crie o acesso:** em https://passport.pluggy.ai/acesso-api, confirme o CPF e crie um time pessoal, se ele pedir; marque os bancos que o yield vai ler e clique em **Criar acesso**. O Client Secret só aparece uma vez.
+3. No yield, abra **Configurações › Contas conectadas**, clique em **Conectar bancos** (o passo a passo do app repete estes passos), cole o Client ID e o Client Secret e clique em **Salvar no cofre**.
+4. **Copie o itemId de cada banco:** na mesma página do Passport, em **Conexões na API**, embaixo de cada banco **Disponível na API** (um UUID, parecido com `3f1a2b3c-4d5e-6f70-8192-a3b4c5d69c02`). No yield, escreva um nome, cole o itemId e clique em **Adicionar**. Banco novo não é compartilhado sozinho: marque-o no Acesso via API antes.
+5. Clique em **Testar conexão**: o yield confirma que a Pluggy aceitou as chaves. Se aparecer erro, veja a seção "Se algo estiver estranho".
+6. Clique em **↻ Sincronizar agora**. O Yield também sincroniza sozinho todo dia às 6 h (horário de Brasília). Os bancos atualizam na Pluggy uma vez por dia, então o dado não é em tempo real.
+
+### Validade das chaves
+
+O Client Secret vale 180 dias. Os criados antes de 24/11/2026 vencem em 24/11/2027. Quando vencer, a sincronização avisa: gere outro no Acesso via API e troque em **Contas conectadas › Avançado › Trocar**. Fonte: https://docs.pluggy.ai/docs/authentication
+
+### Quem conectou pelo caminho antigo (dashboard + conector MeuPluggy)
+
+- Continua funcionando; não precisa refazer. Trocar para o Passport muda o itemId dos bancos, e os lançamentos podem entrar em dobro.
+- Os itemIds do Passport só funcionam com as chaves do Passport: não misture com as do dashboard.
+- A autorização do MeuPluggy vale um ano. Para renovar: https://dashboard.pluggy.ai › **Aplicações** › sua aplicação › **Demo** › conectar conta › **MeuPluggy**. Confira depois se o itemId continuou o mesmo. Fonte: https://docs.pluggy.ai/en/docs/guides/meu-pluggy-personal-use.md
 
 ## O que conferir depois da primeira sincronização
 
@@ -36,14 +42,16 @@ Abra **Últimos gastos › Lançamentos** e **Configurações › Contas conecta
 
 - Anote o que esperava e o que apareceu, e mande um print da tela onde viu o problema: **Configurações › Contas conectadas** (mensagem de erro, situação de cada banco), **Configurações › Contas conectadas** (conta repetida ou faltando) ou **Lançamentos** (sinal, duplicado, pendente).
 - Conta em dobro (uma da Pluggy e outra de extrato): apague a repetida em **Configurações › Contas conectadas**. Os lançamentos dela também são apagados.
-- "Client ID ou Client Secret inválidos": confira os dois no dashboard e use **Trocar**.
+- "Client ID ou Client Secret inválidos": confira os dois onde você criou (Pluggy Passport ou dashboard) e use **Trocar**.
 - Item não encontrado: o itemId está errado ou a conexão foi removida; tire o banco e adicione de novo.
 
 ## Limites conhecidos (da pesquisa)
 
 Fonte: `docs/pesquisa-open-finance.md`, seções 1.3 a 1.5.
 
-- O MeuPluggy grátis é cortesia da Pluggy: pode mudar sem aviso, sem SLA. Preços e FAQ: https://www.pluggy.ai/precos
+- O acesso pessoal grátis é cortesia da Pluggy: pode mudar sem aviso, sem SLA. Preços e FAQ: https://www.pluggy.ai/precos
+- Só vale para os seus próprios dados: ler dados de outras pessoas ou usar comercialmente exige plano pago.
+- Não confirmado: se os investimentos vêm pelo acesso do Passport como vinham pelo conector MeuPluggy.
 - Os dados ficam armazenados na Pluggy, não só neste computador.
 - A qualidade varia por banco: descrição de cartão truncada, parcelas e categorias.
 - A chave guardada no app lê todos os seus dados financeiros; nunca a compartilhe nem a coloque em arquivo. Autenticação: https://docs.pluggy.ai/docs/authentication

@@ -82,14 +82,14 @@ describe('syncPluggy', () => {
     expect(g.calls.find(c => c.url.includes('/v2/'))!.url).toContain('dateFrom=2025-10-26')
   })
 
-  it('situação do banco vem junto; autorização do Meu Pluggy vencida não lê nada e não apaga nada', async () => {
+  it('situação do banco vem junto; autorização na Pluggy vencida não lê nada e não apaga nada', async () => {
     const db = await setup()
     const r = await sync(db, fake().fn, today)
     expect(r.items).toEqual([{ itemId: ITEM, updatedAt: '2026-10-26T06:00:00.000Z', problem: null }])
     const before = (await loadGastos(db)).txns.length
     const vencida = fake(url => url.pathname.startsWith('/items/') ? json({ id: ITEM, status: 'UPDATED', consentExpiresAt: '2026-10-01T00:00:00.000Z' }) : null)
     const r2 = await sync(db, vencida.fn, today)
-    expect(r2.errors[0].message).toMatch(/autorização do Meu Pluggy venceu em 01\/10\/2026/)
+    expect(r2.errors[0].message).toMatch(/autorização na Pluggy venceu em 01\/10\/2026/)
     expect(vencida.calls.some(c => c.url.includes('/accounts') || c.url.includes('/v2/'))).toBe(false)
     expect((await loadGastos(db)).txns).toHaveLength(before)
   })
