@@ -40,7 +40,7 @@ export function EventForm({ onSave, onCancel }: { onSave(e: NewCorporateEvent): 
         )}
         {f.kind === 'bonificacao' && <Label className={FIELD}>Custo unitário (opcional)<Input className="w-24" inputMode="decimal" placeholder="0,00" value={f.unitCost} onChange={e => setF({ ...f, unitCost: e.target.value })} /></Label>}
       </div>
-      {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+      {error && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
       <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={onCancel}>Cancelar</Button><Button size="sm" onClick={() => void submit()}>Salvar</Button></div>
     </Card>
   )

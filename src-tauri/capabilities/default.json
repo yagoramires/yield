@@ -8,6 +8,7 @@
   "permissions": [
     "core:default",
     "core:window:allow-set-theme",
+    "core:window:allow-set-background-color",
     "updater:default",
     "process:allow-restart",
     { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://www.investidor.b3.com.br/*" }, { "url": "https://passport.pluggy.ai/*" }] }

@@ -1,72 +1,82 @@
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { EyeToggle } from './HideValues'
-import { ThemeToggle } from './theme'
-import { useModules } from './prefs'
-import { SyncStatus } from './SyncStatus'
-import { ModeToggle } from './mode'
-import { visibleRoutes, type Route } from './routes'
-import { useActingOwner } from '../cloud/actingOwner'
+import { useEffect, useRef } from 'react'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import {
-  Sidebar as UISidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
-} from '@/components/ui/sidebar'
+import { useActingOwner } from '../cloud/actingOwner'
+import { EyeToggle } from './HideValues'
+import { ModeToggle } from './mode'
+import { useModules } from './prefs'
+import { visibleRoutes, type Route } from './routes'
+import { SyncStatus } from './SyncStatus'
+import { ThemeToggle } from './theme'
 
-/** "yield." com o ponto na cor da marca; recolhido vira "y.". */
-export function Logo({ mini = false }: { mini?: boolean }) {
-  return <div className="text-base font-bold text-foreground select-none">{mini ? 'y' : 'yield'}<b className="text-primary">.</b></div>
-}
+type Nav = { route: Route; onNavigate: (r: Route) => void }
 
-/** Menu do app (shadcn Sidebar): no desktop recolhe para só ícones (lembra a escolha); no celular abre como Sheet. */
-export function Sidebar({ route, onNavigate }: { route: Route; onNavigate: (r: Route) => void }) {
+/** As áreas de quem está usando e a que está aberta. */
+function useAreas(route: Route) {
   const { enabled } = useModules()
   const { isGestor } = useActingOwner()
-  const { state, isMobile, toggleSidebar, setOpenMobile } = useSidebar()
-  const mini = state === 'collapsed' && !isMobile // o menu aberto no celular é sempre o completo
-  const go = (r: Route) => { setOpenMobile(false); onNavigate(r) }
-  const groups = visibleRoutes(isGestor === true).map(g => ({ ...g, items: g.items.filter(i => enabled(i.module)) })).filter(g => g.items.length)
-  const collapse = !isMobile && (
-    <Button variant="ghost" size="icon-sm" aria-label={mini ? 'Expandir menu' : 'Recolher menu'} title={mini ? 'Expandir menu' : 'Recolher menu'} onClick={toggleSidebar}>
-      {mini ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
-    </Button>
-  )
+  const areas = visibleRoutes(isGestor === true, enabled)
+  return { areas, open: areas.find(a => a.items.some(i => i.route === route)) }
+}
+
+/** "yield." com o ponto na cor da marca; no trilho vira "y.". */
+export function Logo({ mini = false, className }: { mini?: boolean; className?: string }) {
+  return <div className={cn('text-lg font-bold tracking-tight text-foreground select-none', className)}>{mini ? 'y' : 'yield'}<b className="text-primary">.</b></div>
+}
+
+/** Sincronização, modo claro ou escuro, modo simples e olhinho: no pé do trilho ou no cabeçalho do celular. */
+export const Atalhos = () => <><SyncStatus /><ThemeToggle /><ModeToggle /><EyeToggle /></>
+
+/** Trilho à esquerda, com as quatro áreas (a partir de md; no celular é a TabBar). */
+export function Sidebar({ route, onNavigate }: Nav) {
+  const { areas, open } = useAreas(route)
   return (
-    <UISidebar collapsible="icon">
-      <SidebarHeader>
-        {/* aberto: yield. · tema · modo · olho · recolher; recolhido (em coluna): y. · expandir · tema · modo · olho — a ordem do Tab é a da tela */}
-        <div className="flex items-center gap-0.5 px-1.5 pt-1 pb-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1.5 group-data-[collapsible=icon]:px-0">
-          <div className="mr-auto group-data-[collapsible=icon]:mr-0 group-data-[collapsible=icon]:mb-1"><Logo mini={mini} /></div>
-          {mini && collapse}<ThemeToggle /><ModeToggle /><EyeToggle />{!mini && collapse}
-        </div>
-      </SidebarHeader>
-      <SidebarContent>
-        <nav id="app-navigation" aria-label="Navegação principal">
-          {groups.map(({ page, items }) => (
-            <SidebarGroup key={page ?? 'inicio'} className="py-1">
-              {page && <SidebarGroupLabel>{page}</SidebarGroupLabel>}
-              <SidebarMenu>
-                {items.map(({ route: r, label, icon: Icon }) => (
-                  <SidebarMenuItem key={r}>
-                    <SidebarMenuButton
-                      isActive={r === route}
-                      aria-current={r === route ? 'page' : undefined}
-                      tooltip={page ? `${page} · ${label}` : label}
-                      data-tour={r}
-                      className="data-[active=true]:bg-primary/12 data-[active=true]:text-sidebar-accent-foreground data-[active=true]:[&>svg]:text-primary"
-                      onClick={() => go(r)}
-                    >
-                      <Icon aria-hidden /><span>{label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))}
-        </nav>
-      </SidebarContent>
-      <SidebarFooter>
-        <SyncStatus mini={mini} />
-      </SidebarFooter>
-    </UISidebar>
+    <aside data-menu className="hidden w-22 shrink-0 flex-col items-center gap-2.5 overflow-y-auto border-r border-sidebar-border bg-sidebar px-2.5 pt-6 pb-4 md:flex">
+      <Logo mini className="pb-3" />
+      <nav aria-label="Navegação principal" className="flex flex-col gap-0.5">
+        {areas.map(a => (
+          <Button key={a.page} variant="ghost" data-tour={a.page} aria-current={a === open ? 'page' : undefined} onClick={() => onNavigate(a.items[0].route)}
+            className="h-14.5 w-17 flex-col gap-1 px-0 text-2xs text-sidebar-foreground has-[>svg]:px-0 hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent/50 dark:aria-[current=page]:bg-sidebar-accent [&_svg]:size-4.5">
+            <a.icon aria-hidden />{a.page}
+          </Button>
+        ))}
+      </nav>
+      <div className="mt-auto flex flex-col items-center gap-1 pt-4"><Atalhos /></div>
+    </aside>
+  )
+}
+
+/** Barra de vidro solta embaixo, com as mesmas áreas (só no celular). */
+export function TabBar({ route, onNavigate }: Nav) {
+  const { areas, open } = useAreas(route)
+  return (
+    <nav aria-label="Navegação principal" className="vidro fixed inset-x-4 bottom-[calc(--spacing(4.5)+env(safe-area-inset-bottom)/2)] z-20 flex gap-0.5 rounded-full p-1.25 md:hidden">
+      {areas.map(a => (
+        <Button key={a.page} variant="ghost" data-tour={a.page} aria-current={a === open ? 'page' : undefined} onClick={() => onNavigate(a.items[0].route)}
+          className="h-14 min-w-0 flex-1 flex-col gap-0.5 rounded-full px-0 text-2xs text-vidro-foreground has-[>svg]:px-0 hover:bg-transparent hover:text-vidro-foreground aria-[current=page]:bg-vidro-ativo aria-[current=page]:text-vidro-ativo-foreground dark:hover:bg-transparent dark:aria-[current=page]:bg-vidro-ativo [&_svg]:size-4.5">
+          <a.icon aria-hidden />{a.page}
+        </Button>
+      ))}
+    </nav>
+  )
+}
+
+/** Abas da área aberta, no alto da página. Área com uma tela só não tem. */
+export function Abas({ route, onNavigate }: Nav) {
+  const { open } = useAreas(route)
+  const aberta = useRef<HTMLButtonElement>(null)
+  // a aba aberta fica à vista quando a fileira rola; só ao trocar de tela, senão qualquer redesenho puxaria a página para o topo
+  useEffect(() => { aberta.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [route])
+  if (!open || open.items.length < 2) return null
+  return (
+    <nav aria-label={`Telas de ${open.page}`} className="flex gap-5.5 overflow-x-auto border-b">
+      {open.items.map(i => (
+        <Button key={i.route} variant="ghost" aria-current={i.route === route ? 'page' : undefined} onClick={() => onNavigate(i.route)}
+          ref={i.route === route ? aberta : undefined}
+          className="h-auto rounded-none border-b-2 border-transparent px-0 pt-1 pb-2.5 text-sm text-muted-foreground hover:bg-transparent hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground dark:hover:bg-transparent">
+          {i.label}
+        </Button>
+      ))}
+    </nav>
   )
 }

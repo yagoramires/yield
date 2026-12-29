@@ -19,3 +19,4 @@ it('campo mais baixo que o padrão só nos lugares compactos', () => expect(viol
 it('sem valor arbitrário de espaçamento/tipografia', () => expect(viola(ARBITRARIO)).toEqual([]))
 it('elemento HTML cru só nos pendentes, e todo pendente ainda viola', () => expect(viola(RAW)).toEqual([...PENDENTES_ELEMENTOS].sort()))
 it('svg cru só nos pendentes', () => expect(viola(SVG)).toEqual([...PENDENTES_SVG].sort()))
+it('a área que rola segura os textos sr-only (senão a janela inteira rola)', () => expect(fontes['/src/App.tsx']).toMatch(/<main className="relative [^"]*overflow-auto/))

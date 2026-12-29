@@ -3,10 +3,12 @@ import { invite } from '../../cloud/functions'
 import { useSession } from '../../cloud/session'
 import { supabase } from '../../cloud/supabase'
 import { AVISO_GESTOR } from '../../ui/ConviteBanner'
+import { Carregando } from '@/components/Carregando'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
 
 interface Link { user_id: string; gestor_id: string; status: 'pending' | 'active' }
 
@@ -61,10 +63,10 @@ export function Acompanhamento() {
     mine?.status === 'pending' ? 'Não foi possível recusar o convite.' : 'Não foi possível desvincular.')
 
   const MUTED = 'text-sm text-muted-foreground'
-  const ALERT = 'rounded-md border border-sav/40 bg-sav/10 px-3 py-2 text-sm text-foreground'
+  const ALERT = 'rounded-2xl bg-aviso px-4 py-3 text-sm text-s-duvida'
   return (
     <div className="flex flex-col gap-3">
-      {links === null ? <p className={MUTED}>{error ?? '…'}</p> : (
+      {links === null ? error ? <p className={MUTED}>{error}</p> : <Carregando label="Carregando o acompanhamento…" className="flex flex-col gap-2"><Skeleton className="h-4 w-4/5" /><Skeleton className="h-4 w-2/5" /></Carregando> : (
         <>
           {mine ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -98,12 +100,12 @@ export function Acompanhamento() {
               </form>
               {sent && <p className={MUTED}>Convite enviado para {sent}.</p>}
               {invited.length > 0 && (
-                <div className="divide-y rounded-lg border">
+                <div className="divide-y">
                   {invited.map(l => (
-                    <div className="flex items-center gap-2 px-3 py-2" key={l.user_id}>
+                    <div className="flex items-center gap-2 py-2.5" key={l.user_id}>
                       <span className="min-w-0 flex-1 truncate text-sm">{name(l.user_id)}</span>
-                      {l.status === 'active' ? <Badge variant="outline" className="border-primary/40 text-primary">ativo</Badge> : <>
-                        <Badge variant="outline" className="border-sav/40 text-sav">pendente</Badge>
+                      {l.status === 'active' ? <Badge variant="ok">ativo</Badge> : <>
+                        <Badge variant="aviso">pendente</Badge>
                         <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void run(`cancel:${l.user_id}`, () => must(supabase.from('links').delete().eq('user_id', l.user_id)), 'Não foi possível cancelar o convite.')}>Cancelar convite</Button>
                       </>}
                     </div>

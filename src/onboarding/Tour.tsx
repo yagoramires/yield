@@ -3,25 +3,27 @@ import { Button } from '@/components/ui/button'
 
 /** Paradas do tour: o que existe na tela agora (seletores que não acham nada, ou acham algo escondido, saem). */
 export const STOPS = [
-  { sel: '[data-tour="orcamento"]', title: 'Aqui fica o seu orçamento', text: 'Quanto entrou, quanto já foi de cada categoria e quanto vai sobrar no mês. Vermelho é quando passou do plano.' },
-  { sel: '[data-tour="lancamentos"]', title: 'Seus lançamentos', text: 'Tudo que passou nas contas e nos cartões, já com categoria. O que o yield não soube classificar pede você.' },
-  { sel: '[data-tour="carteira"]', title: 'Sua carteira', text: 'Ações, FIIs, renda fixa e cripto pelo preço de hoje, com o custo de cada um.' },
+  { sel: '[data-tour="Início"]', title: 'Início: o seu mês', text: 'Quanto entrou, quanto já foi de cada categoria e quanto vai sobrar. Vermelho é quando passou do plano.' },
+  { sel: '[data-tour="Gastos"]', title: 'Gastos: para onde foi o dinheiro', text: 'O resumo do mês e, nas abas do alto, os lançamentos, as assinaturas e as categorias. O que o yield não soube classificar pede você.' },
+  { sel: '[data-tour="Investir"]', title: 'Investir: a sua carteira', text: 'Ações, FIIs, renda fixa e cripto pelo preço de hoje. Nas abas do alto ficam o aporte, as notas e os proventos.' },
+  { sel: '[data-tour="Mais"]', title: 'Mais: imposto, bens e ajustes', text: 'Imposto de Renda, imóveis e veículos, e as Configurações, onde dá para trocar o tema e as contas conectadas.' },
 ]
 
 type Box = { left: number; top: number; right: number; bottom: number }
 
-/** Retângulo que cobre todos os elementos visíveis; null se nenhum aparece (menu fechado no celular, módulo desligado). */
+/** Retângulo que cobre todos os elementos visíveis; null se nenhum aparece (módulo desligado, ou o menu do outro tamanho de tela). */
 export function union(rects: Box[]): Box | null {
   const vis = rects.filter(r => r.right > r.left && r.bottom > r.top)
   if (!vis.length) return null
   return { left: Math.min(...vis.map(r => r.left)), top: Math.min(...vis.map(r => r.top)), right: Math.max(...vis.map(r => r.right)), bottom: Math.max(...vis.map(r => r.bottom)) }
 }
 
-/** Balão ao lado do destaque; sem espaço à direita, vai para baixo. Sempre dentro da janela. */
+/** Balão ao lado do destaque; sem espaço à direita, vai para baixo ou, se também não couber (barra do celular), para cima. Sempre dentro da janela. */
 export function tipPosition(r: Box, tip: { w: number; h: number }, win: { w: number; h: number }, gap = 14, margin = 12): { left: number; top: number } {
   const clamp = (v: number, max: number) => Math.max(margin, Math.min(v, max - margin))
   if (r.right + gap + tip.w <= win.w - margin) return { left: r.right + gap, top: clamp(r.top, win.h - tip.h) }
-  return { left: clamp(r.left, win.w - tip.w), top: clamp(r.bottom + gap, win.h - tip.h) }
+  const below = r.bottom + gap
+  return { left: clamp(r.left, win.w - tip.w), top: clamp(below + tip.h <= win.h - margin ? below : r.top - gap - tip.h, win.h - tip.h) }
 }
 
 const measure = (): (Box | null)[] => STOPS.map(s => union([...document.querySelectorAll(s.sel)].map(e => e.getBoundingClientRect())))

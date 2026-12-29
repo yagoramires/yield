@@ -27,10 +27,10 @@ export function Inbox({ items, alias, byId, label, accounts, busy, onPick }: {
   const shown = all ? items : items.slice(0, SHOWN)
 
   return (
-    <Card className="mb-4 gap-0 p-4">
+    <Card className="gap-0">
       <div className="mb-1 flex items-center gap-2">
-        <h2 className="text-sm font-semibold">Pra categorizar</h2>
-        <Badge variant="outline" className="border-s-duvida/40 text-s-duvida"><span className="size-1.5 rounded-full bg-s-duvida" aria-hidden />{items.length}</Badge>
+        <h2 className="text-base font-semibold">Pra categorizar</h2>
+        <Badge variant="outline" className="border-transparent bg-aviso text-s-duvida">{items.length}</Badge>
         <span className="ml-auto text-xs text-muted-foreground max-sm:hidden">um clique e pronto{items.length > SHOWN && !all ? ` · mostrando ${SHOWN}` : ''}</span>
       </div>
       <div className="divide-y">
@@ -44,7 +44,7 @@ export function Inbox({ items, alias, byId, label, accounts, busy, onPick }: {
             <div key={t.id} className={cn('flex flex-col gap-2 py-3', transfer && 'my-2 rounded-lg border border-sav/40 bg-sav/5 px-3')}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-medium" title={t.description}>{name}</div>
+                  <div className="truncate text-sm font-semibold" title={t.description}>{name}</div>
                   <div className="truncate text-xs text-muted-foreground">{[weekday(t.date), via, shortAccountLabel(accounts.get(t.accountId))].filter(Boolean).join(' · ')}{transfer && ' → conta sua'}</div>
                   <div className="text-xs text-muted-foreground">{hint}</div>
                 </div>
@@ -54,7 +54,7 @@ export function Inbox({ items, alias, byId, label, accounts, busy, onPick }: {
                 {suggestions.map((s, i) => (
                   <Button key={s.categoryId} variant="outline" size="sm" disabled={busy} className={cn('h-7 px-2', i === 0 && 'border-primary/70 bg-primary/10 dark:border-primary/60 dark:bg-primary/10')}
                     onClick={() => onPick(t, s.categoryId, !transfer && !!always[t.id])}>
-                    <CategoryPill category={byId.get(s.categoryId) ?? null} byId={byId} fallbackSub={s.categoryId === 'transferencia' ? 'Entre contas suas' : undefined} className="bg-transparent px-0" />
+                    <CategoryPill category={byId.get(s.categoryId) ?? null} byId={byId} fallbackSub={s.categoryId === 'transferencia' ? 'Entre contas suas' : undefined} className="px-0 bg-transparent" />
                     {s.last && <span className="text-2xs text-muted-foreground">última</span>}
                   </Button>
                 ))}

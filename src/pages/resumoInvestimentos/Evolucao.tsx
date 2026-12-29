@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
-import { Card } from '@/components/ui/card'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Carregando } from '@/components/Carregando'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { cn } from '@/lib/utils'
 import { valueByMonth } from '../../domain/evolucao'
 import { addMonths } from '../../domain/money'
 import { cdiIndex, closeIndex, indiceDeFluxos, portfolioIndex } from '../../domain/rentabilidade'
@@ -18,13 +20,17 @@ import type { Hist } from './Rentabilidade'
 
 const PERIODOS: [Periodo, string][] = [['3m', '3 meses'], ['12m', '12 meses'], ['5a', '5 anos'], ['inicio', 'Desde o início']]
 const TIPOS: [AssetType, string][] = [['Ação', 'Ações'], ['FII', 'FIIs'], ['ETF', 'ETFs'], ['BDR', 'BDRs']]
+// nome da linha da pessoa na legenda, na frase e no balão: diz que é dela, ao lado do CDI e dos índices
+const MINHA: Record<string, string> = { tudo: 'Sua carteira', bolsa: 'Sua bolsa', Ação: 'Suas ações', FII: 'Seus FIIs', ETF: 'Seus ETFs', BDR: 'Seus BDRs' }
+// alturas (%) das colunas do skeleton
+const COLUNAS = [34, 42, 38, 50, 46, 58, 54, 66, 62, 76, 72, 88]
 const mesAno = (m: Month) => `${monthName(m).slice(0, 3).toLowerCase()}/${m.slice(2, 4)}`
 const idxPct = (v: number | null | undefined) => (v == null ? 'sem dado' : pct((v - 100) / 100))
 // até 5 rótulos no eixo, do primeiro ao último ponto
 const ticksDe = (n: number) => [...new Set([0, 1, 2, 3, 4].map(i => Math.round((i * (n - 1)) / 4)))]
 
-/** Como o patrimônio cresceu, o que foi investido e a rentabilidade, no período escolhido. */
-export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | null; histError: string | null; inicio: Month | null; thisMonth: Month }) {
+/** Como o patrimônio cresceu, o que foi investido e a rentabilidade, no período escolhido: solto na página, com o total (`topo`) em cima. */
+export function Evolucao({ topo, cotacoes, hist, histError, inicio, thisMonth }: { topo: ReactNode; cotacoes: string; hist: Hist | null; histError: string | null; inicio: Month | null; thisMonth: Month }) {
   const { data, derived: { portfolio } } = useData()
   const { brl, short } = useHideValues()
   const simples = useViewMode() === 'simples'
@@ -73,7 +79,7 @@ export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | 
   const aportado = s.aportes.reduce((t, c) => t + c.bolsa + c.rf + c.exterior, 0)
   const valorSeries = [
     ...(s.valor ? [{ label: 'valor', values: s.valor, color: 'var(--primary)', area: true }] : []),
-    { label: 'investido (compras − vendas)', values: s.investido, color: 'var(--muted-foreground)', dashed: true },
+    { label: 'investido (compras menos vendas)', values: s.investido, color: 'var(--muted-foreground)', dashed: true },
   ]
   const resultadoSeries = s.ganho && s.resultado ? [
     { label: 'com proventos e juros', values: s.ganho, color: 'var(--primary)', area: true },
@@ -83,7 +89,7 @@ export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | 
   const tipos = TIPOS.filter(([t]) => portfolio.rows.some(r => r.assetType === t))
   const opcoes: [typeof quais, string][] = [['tudo', 'Tudo'], ...(simples ? [] : [['bolsa', 'Bolsa'] as [typeof quais, string]]), ...tipos]
   const rentSeries = rent ? [
-    { label: opcoes.find(([k]) => k === quais)?.[1] ?? 'Bolsa', values: rent.carteira, color: 'var(--primary)' },
+    { label: MINHA[quais] ?? 'Sua carteira', values: rent.carteira, color: 'var(--primary)' },
     ...(rent.cdi ? [{ label: 'CDI', values: rent.cdi, color: 'var(--chart-2)' }] : []),
     ...(rent.ibov ? [{ label: 'Ibovespa', values: rent.ibov, color: 'var(--muted-foreground)', dashed: true }] : []),
     ...(rent.ifix ? [{ label: 'IFIX', values: rent.ifix, color: 'var(--s-duvida)', dashed: true }] : []),
@@ -93,76 +99,83 @@ export function Evolucao({ hist, histError, inicio, thisMonth }: { hist: Hist | 
     { label: 'renda fixa', values: s.barras.map(b => b.rf), color: 'var(--chart-2)' },
     ...(s.temExterior ? [{ label: 'exterior', values: s.barras.map(b => b.exterior), color: 'var(--s-duvida)' }] : []),
   ]
-  const altura = 'h-56 sm:h-64'
+  const altura = 'h-56 sm:h-77'
+  const grafico = (frase: boolean) => (
+    <Carregando label="Baixando o histórico de preços e dos índices…" className="flex flex-col gap-3">
+      {frase && <Skeleton className="h-5 w-80" />}
+      <div className={cn('flex items-end gap-2 sm:gap-4', altura)}>{COLUNAS.map((h, i) => <Skeleton key={i} className="flex-1 rounded-none" style={{ height: `${h}%` }} />)}</div>
+      <div className="flex gap-4"><Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-44" /></div>
+    </Carregando>
+  )
 
   return (
-    <Card className="mt-4 gap-3 p-4">
-      <Tabs defaultValue="valor" className="gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Evolução</h2>
-          <TabsList><TabsTrigger value="valor">Valor</TabsTrigger><TabsTrigger value="aportes">Aportes</TabsTrigger><TabsTrigger value="resultado">Resultado</TabsTrigger><TabsTrigger value="rent" aria-label="Rentabilidade"><span className="hidden sm:inline">Rentabilidade</span><span className="sm:hidden">× CDI</span></TabsTrigger></TabsList>
+    <Tabs defaultValue="valor" className="gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        {topo}
+        <div className="flex min-w-0 flex-col gap-2 max-sm:w-full sm:items-end">
+          <TabsList aria-label="O que mostrar no gráfico" className="max-sm:w-full"><TabsTrigger value="valor" className="sm:px-3">Valor</TabsTrigger><TabsTrigger value="aportes" className="sm:px-3">Aportes</TabsTrigger><TabsTrigger value="resultado" className="sm:px-3">Resultado</TabsTrigger><TabsTrigger value="rent" aria-label="Rentabilidade" className="sm:px-3"><span className="hidden sm:inline">Rentabilidade</span><span className="sm:hidden">× CDI</span></TabsTrigger></TabsList>
+          <ToggleGroup type="single" variant="outline" size="sm" aria-label="Período" value={periodo} onValueChange={v => v && setPeriodo(v as Periodo)} className="max-sm:w-full">
+            {PERIODOS.map(([k, l]) => <ToggleGroupItem key={k} value={k} aria-label={l} className="max-sm:flex-1 max-sm:px-1">{k === 'inicio' ? <><span className="sm:hidden">Início</span><span className="hidden sm:inline">{l}</span></> : l}</ToggleGroupItem>)}
+          </ToggleGroup>
         </div>
-        <ToggleGroup type="single" variant="outline" size="sm" aria-label="Período" value={periodo} onValueChange={v => v && setPeriodo(v as Periodo)}>
-          {PERIODOS.map(([k, l]) => <ToggleGroupItem key={k} value={k} aria-label={l}>{k === 'inicio' ? <><span className="sm:hidden">Início</span><span className="hidden sm:inline">{l}</span></> : l}</ToggleGroupItem>)}
-        </ToggleGroup>
-        <TabsContent value="valor" className="flex flex-col gap-2">
-          <p className="text-sm">
-            {doInicio ? <>Desde {labels[0]}, você investiu {brl(s.investido[n - 1])}{s.valor && <> e hoje isso vale <b>{brl(linha[n - 1])}</b></>}.</> : <>
-              {s.valor && <>De {brl(linha[0])} em {labels[0]} para {brl(linha[n - 1])} hoje: <b>{sign(cresceu, brl(Math.abs(cresceu)))}</b>. </>}
-              <span className="text-muted-foreground">Investido no período: {sign(investidoNoPeriodo, brl(Math.abs(investidoNoPeriodo)))}.</span>
-            </>}
-          </p>
+      </div>
+      <TabsContent value="valor" className="flex flex-col gap-3">
+        {!hist && !histError ? grafico(false) : <>
           <Linhas className={altura} series={valorSeries} labels={labels} ticks={ticks} format={brl} tickFormat={short}
             ariaLabel={`Hoje: ${s.valor ? `valor ${brl(linha[n - 1])}; ` : ''}investido ${brl(s.investido[n - 1])}`} />
           <Legenda series={valorSeries} />
-          <p className="text-xs text-muted-foreground">
-            {simples ? 'Só bolsa, renda fixa e exterior com data de compra (os dois pelo valor aplicado). Previdência, cripto e dólar não têm histórico e entram só no Patrimônio.'
-              : 'Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa e o exterior com data de compra, pelo valor aplicado. Previdência, cripto e dólar não têm histórico no yield e só entram no patrimônio de hoje.'}
-            {!hist && !histError && ' Baixando os fechamentos…'}{histError && ` Sem os fechamentos agora (${histError}): só a linha do investido.`}
-          </p>
-        </TabsContent>
-        <TabsContent value="aportes" className="flex flex-col gap-2">
-          <p className="text-sm">
-            {aportado < 0 ? <>Você vendeu <b>{brl(-aportado)}</b> a mais do que comprou no período.</>
-              : <>Você investiu <b>{brl(aportado)}</b> no período, <span className="text-muted-foreground">já sem o que vendeu. Média de {brl(Math.round(aportado / s.aportes.length))} por mês.</span></>}
-          </p>
-          <Barras className={altura} series={aportesSeries} labels={s.barras.map(b => b.label)} format={brl} tickFormat={short}
-            ariaLabel={`Aportes por ${n > 24 ? 'ano' : 'mês'}: ${s.barras.map(b => `${b.label} ${brl(b.bolsa + b.rf + b.exterior)}`).join('; ')}`} />
-          <Legenda series={aportesSeries} />
-          <p className="text-xs text-muted-foreground">Cada barra é o total {n > 24 ? 'do ano' : 'do mês'}: compras e aplicações menos vendas e resgates, pelo valor recebido. Abaixo de zero, você vendeu mais do que comprou.{s.temExterior && ' Exterior pelo dólar de hoje.'}</p>
-          {s.semDataCents > 0 && <p className="text-xs text-muted-foreground">Faltam {brl(s.semDataCents)} do exterior sem data de compra. Para entrar aqui, edite o ativo na Carteira e informe a data.</p>}
-        </TabsContent>
-        <TabsContent value="resultado" className="flex flex-col gap-2">
-          {histError ? <p className="text-sm text-muted-foreground">Não foi possível baixar o histórico: {histError}</p>
-            : !s.ganho || !s.resultado ? <p className="text-sm text-muted-foreground">Baixando os fechamentos…</p> : <>
-              <p className="text-sm">
-                Ganho total até hoje: <b>{comSinal(s.ganho[n - 1])}</b>. <span className="text-muted-foreground">São {comSinal(s.resultado[n - 1])} entre compras, vendas e valor de hoje, e {comSinal(s.recebido[n - 1])} de proventos e juros.{!doInicio && ` No período: ${comSinal(s.ganho[n - 1] - s.ganho[0])}.`}</span>
-              </p>
-              <Linhas className={altura} series={resultadoSeries} labels={labels} ticks={ticks} format={brl} tickFormat={short}
-                ariaLabel={`Ganho total hoje: ${comSinal(s.ganho[n - 1])}; sem os proventos ${comSinal(s.resultado[n - 1])}`} />
-              <Legenda series={resultadoSeries} />
-              <p className="text-xs text-muted-foreground">Cada ponto é o ganho acumulado desde a primeira compra. A bolsa usa os fechamentos do mês; o rendimento da renda fixa e do exterior só é conhecido hoje, então nos meses anteriores é uma estimativa.</p>
-            </>}
-        </TabsContent>
-        <TabsContent value="rent" className="flex flex-col gap-2">
-          {tipos.length > 0 && <ToggleGroup type="single" variant="outline" size="sm" aria-label="Tipo de ativo" value={quais} onValueChange={v => v && setQuais(v as typeof quais)}>
-            {opcoes.map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}
-          </ToggleGroup>}
-          {histError ? <p className="text-sm text-muted-foreground">Não foi possível baixar o histórico: {histError}</p>
-            : !hist ? <p className="text-sm text-muted-foreground">Baixando o histórico de preços e dos índices…</p>
-            : !rent ? <p className="text-sm text-muted-foreground">Ainda não há dois meses de posição neste período.</p> : <>
-              <p className="text-sm">{rent.months.length < n && <span className="text-muted-foreground">Desde {mesAno(rent.months[0])}: </span>}{rentSeries.map((r, i) => i === 0 ? <b key={r.label}>{r.label} {r.fim}</b> : <span key={r.label} className="text-muted-foreground"> · {r.label} {r.fim}</span>)}</p>
-              <Linhas className={altura} series={rentSeries} labels={rent.months.map(mesAno)} ticks={ticksDe(rent.months.length)} format={v => idxPct(v)}
-                ariaLabel={`Rentabilidade no período: ${rentSeries.map(r => `${r.label} ${r.fim}`).join('; ')}`} />
-              <Legenda series={rentSeries} />
-              <p className="text-xs text-muted-foreground">
-                Com proventos e sem contar compras e vendas como ganho, sobre os fechamentos do mês. {quais === 'tudo' && 'Em Tudo, o rendimento da renda fixa e do exterior nos meses anteriores é uma estimativa. '}IFIX pelo ETF XFIX11, que segue o índice. CDI até o último mês fechado.
-                {(!hist.ibov.size || !hist.ifix.size) && ` ${[!hist.ibov.size && 'Ibovespa', !hist.ifix.size && 'IFIX'].filter(Boolean).join(' e ')} indisponível agora: o Yahoo não respondeu.`}
-                {hist.missing.length > 0 && ` Sem histórico para ${hist.missing.join(', ')}: entram pelo preço médio.`}
-              </p>
-            </>}
-        </TabsContent>
-      </Tabs>
-    </Card>
+        </>}
+        <p className="text-xs text-muted-foreground">
+          {doInicio ? <>Desde {labels[0]}, você investiu {brl(s.investido[n - 1])}{s.valor && <> e hoje isso vale <b>{brl(linha[n - 1])}</b></>}. </> : <>
+            {s.valor && <>De {brl(linha[0])} em {labels[0]} para {brl(linha[n - 1])} hoje: <b className="text-foreground">{sign(cresceu, brl(Math.abs(cresceu)))}</b>. </>}
+            Investido no período: {sign(investidoNoPeriodo, brl(Math.abs(investidoNoPeriodo)))}.{' '}
+          </>}
+          {simples ? 'Só bolsa, renda fixa e exterior com data de compra (os dois pelo valor aplicado). Previdência, cripto e dólar não têm histórico e entram só no Patrimônio.'
+            : 'Bolsa (ações, FIIs, ETFs e BDRs) pelos fechamentos do mês, mais a renda fixa e o exterior com data de compra, pelo valor aplicado. Previdência, cripto e dólar não têm histórico no yield e só entram no patrimônio de hoje.'}
+          {histError && ` Sem os fechamentos agora (${histError}): só a linha do investido.`} {cotacoes}
+        </p>
+      </TabsContent>
+      <TabsContent value="aportes" className="flex flex-col gap-3">
+        <p className="text-sm">
+          {aportado < 0 ? <>Você vendeu <b>{brl(-aportado)}</b> a mais do que comprou no período.</>
+            : <>Você investiu <b>{brl(aportado)}</b> no período, <span className="text-muted-foreground">já sem o que vendeu. Média de {brl(Math.round(aportado / s.aportes.length))} por mês.</span></>}
+        </p>
+        <Barras className={altura} series={aportesSeries} labels={s.barras.map(b => b.label)} format={brl} tickFormat={short}
+          ariaLabel={`Aportes por ${n > 24 ? 'ano' : 'mês'}: ${s.barras.map(b => `${b.label} ${brl(b.bolsa + b.rf + b.exterior)}`).join('; ')}`} />
+        <Legenda series={aportesSeries} />
+        <p className="text-xs text-muted-foreground">Cada barra é o total {n > 24 ? 'do ano' : 'do mês'}: compras e aplicações menos vendas e resgates, pelo valor recebido. Abaixo de zero, você vendeu mais do que comprou.{s.temExterior && ' Exterior pelo dólar de hoje.'}</p>
+        {s.semDataCents > 0 && <p className="text-xs text-muted-foreground">Faltam {brl(s.semDataCents)} do exterior sem data de compra. Para entrar aqui, edite o ativo na Carteira e informe a data.</p>}
+      </TabsContent>
+      <TabsContent value="resultado" className="flex flex-col gap-3">
+        {histError ? <p className="text-sm text-muted-foreground">Não foi possível baixar o histórico: {histError}</p>
+          : !s.ganho || !s.resultado ? grafico(true) : <>
+            <p className="text-sm">
+              Ganho total até hoje: <b>{comSinal(s.ganho[n - 1])}</b>. <span className="text-muted-foreground">São {comSinal(s.resultado[n - 1])} entre compras, vendas e valor de hoje, e {comSinal(s.recebido[n - 1])} de proventos e juros.{!doInicio && ` No período: ${comSinal(s.ganho[n - 1] - s.ganho[0])}.`}</span>
+            </p>
+            <Linhas className={altura} series={resultadoSeries} labels={labels} ticks={ticks} format={brl} tickFormat={short}
+              ariaLabel={`Ganho total hoje: ${comSinal(s.ganho[n - 1])}; sem os proventos ${comSinal(s.resultado[n - 1])}`} />
+            <Legenda series={resultadoSeries} />
+            <p className="text-xs text-muted-foreground">Cada ponto é o ganho acumulado desde a primeira compra. A bolsa usa os fechamentos do mês; o rendimento da renda fixa e do exterior só é conhecido hoje, então nos meses anteriores é uma estimativa.</p>
+          </>}
+      </TabsContent>
+      <TabsContent value="rent" className="flex flex-col gap-3">
+        {tipos.length > 0 && <ToggleGroup type="single" variant="outline" size="sm" aria-label="Tipo de ativo" value={quais} onValueChange={v => v && setQuais(v as typeof quais)} className="max-w-full overflow-x-auto">
+          {opcoes.map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}
+        </ToggleGroup>}
+        {histError ? <p className="text-sm text-muted-foreground">Não foi possível baixar o histórico: {histError}</p>
+          : !hist ? grafico(true)
+          : !rent ? <p className="text-sm text-muted-foreground">Ainda não há dois meses de posição neste período.</p> : <>
+            <p className="text-sm">{rent.months.length < n && <span className="text-muted-foreground">Desde {mesAno(rent.months[0])}: </span>}{rentSeries.map((r, i) => i === 0 ? <b key={r.label}>{r.label} {r.fim}</b> : <span key={r.label} className="text-muted-foreground"> · {r.label} {r.fim}</span>)}</p>
+            <Linhas className={altura} series={rentSeries} labels={rent.months.map(mesAno)} ticks={ticksDe(rent.months.length)} format={v => idxPct(v)}
+              ariaLabel={`Rentabilidade no período: ${rentSeries.map(r => `${r.label} ${r.fim}`).join('; ')}`} />
+            <Legenda series={rentSeries} />
+            <p className="text-xs text-muted-foreground">
+              Com proventos e sem contar compras e vendas como ganho, sobre os fechamentos do mês. {quais === 'tudo' && 'Em Tudo, o rendimento da renda fixa e do exterior nos meses anteriores é uma estimativa. '}IFIX pelo ETF XFIX11, que segue o índice. CDI até o último mês fechado.
+              {(!hist.ibov.size || !hist.ifix.size) && ` ${[!hist.ibov.size && 'Ibovespa', !hist.ifix.size && 'IFIX'].filter(Boolean).join(' e ')} indisponível agora: o Yahoo não respondeu.`}
+              {hist.missing.length > 0 && ` Sem histórico para ${hist.missing.join(', ')}: entram pelo preço médio.`}
+            </p>
+          </>}
+      </TabsContent>
+    </Tabs>
   )
 }

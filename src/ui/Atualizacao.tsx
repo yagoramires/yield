@@ -88,7 +88,7 @@ function Banner() {
   )
 }
 
-export const BANNER = 'mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground'
+export const BANNER = 'mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-muted px-4 py-3 text-xs text-muted-foreground'
 
 /** Cartão de Configurações: versão atual e busca manual. */
 export function AtualizacaoCard() {
@@ -110,7 +110,7 @@ function UpdateCard() {
           : <Button size="sm" variant="outline" disabled={state.checking} onClick={() => void procurar(true)}>{state.checking ? 'Procurando…' : 'Procurar atualização'}</Button>}
       </div>
       {state.upToDate && <p className="text-xs text-muted-foreground">Você está na versão mais recente.</p>}
-      {state.error && <p className="rounded-lg border border-sav/40 bg-sav/10 px-2.5 py-2 text-xs text-sav">{state.error}</p>}
+      {state.error && <p className="rounded-2xl bg-aviso px-4 py-3 text-sm text-s-duvida">{state.error}</p>}
     </Card>
   )
 }

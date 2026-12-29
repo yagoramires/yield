@@ -22,7 +22,7 @@ const STEPS: { title: string; url: string; open: string; body: ReactNode }[] = [
     body: <>
       <p>Em <b>Acesso via API</b>, confirme seu CPF e crie um time pessoal, se ele pedir. Marque os bancos que o yield vai ler e clique em <b>Criar acesso</b>.</p>
       <p>Copie o <b>Client ID</b> e o <b>Client Secret</b> e cole aqui embaixo.</p>
-      <div className="mb-2 rounded-md border border-s-duvida/30 bg-s-duvida/10 px-3 py-2 text-sm text-s-duvida">O Client Secret só aparece uma vez e vale 180 dias. Quando vencer, gere outro na mesma página e troque aqui.</div>
+      <div className="mb-2 rounded-2xl bg-aviso px-4 py-3 text-sm text-s-duvida">O Client Secret só aparece uma vez e vale 180 dias. Quando vencer, gere outro na mesma página e troque aqui.</div>
       <p className="text-muted-foreground">Eles ficam no cofre e o yield nunca os mostra de volta. Não compartilhe: eles leem todos os seus dados.</p>
     </>,
   },

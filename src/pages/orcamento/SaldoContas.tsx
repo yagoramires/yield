@@ -1,4 +1,3 @@
-import { Landmark } from 'lucide-react'
 import type { GastosData } from '../../db/gastosRepo'
 import type { Account } from '../../domain/records'
 import { Money } from '@/components/Money'
@@ -22,7 +21,7 @@ function Bancos({ contas, onGerenciar }: { contas: Account[]; onGerenciar(): voi
   const bancos = [...new Set(contas.map(a => a.institution))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   return (
     <Dialog>
-      <DialogTrigger asChild><Button variant="outline" size="sm">Ver bancos</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant="secondary" size="sm" className="shrink-0">Ver bancos</Button></DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Seus bancos</DialogTitle>
@@ -47,20 +46,20 @@ function Bancos({ contas, onGerenciar }: { contas: Account[]; onGerenciar(): voi
   )
 }
 
-/** Card "Nas contas hoje": o saldo das contas e a fatura em aberto dos cartões. */
-export function SaldoContas({ data, onGerenciar }: { data: GastosData; onGerenciar(): void }) {
+/** Rodapé das contas do bloco: quantas contas, quando foram lidas e o botão que abre os bancos. `mostrarSaldo`: quando o total não está nas linhas de cima. */
+export function SaldoContas({ data, mostrarSaldo, onGerenciar }: { data: GastosData; mostrarSaldo: boolean; onGerenciar(): void }) {
   const { contas, withBal, cartoes, totalCents, faturaCents } = liveAccounts(data)
   const at = withBal.map(a => a.balanceAt).filter(Boolean).sort().at(-1)
+  const tem = contas.length + cartoes.length > 0
   return (
-    <div className="flex h-full min-w-0 flex-col rounded-lg border bg-card p-4">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><Landmark className="size-3.5" />Nas contas hoje</div>
-      {withBal.length || cartoes.length ? <>
-        <div className="mt-1 truncate text-2xl leading-tight font-semibold tracking-tight"><Money cents={totalCents} /></div>
-        <div className="truncate text-xs text-muted-foreground">
-          {plural(withBal.length, 'conta', 'contas')}{cartoes.length > 0 && <> · fatura aberta <Money cents={faturaCents} /></>}{at && ` · ${localStamp(at)}`}
-        </div>
-      </> : <div className="mt-1 text-xs text-muted-foreground">Conecte um banco para ver o saldo aqui.</div>}
-      <div className="mt-auto pt-3">{contas.length || cartoes.length ? <Bancos contas={[...contas, ...cartoes]} onGerenciar={onGerenciar} /> : <Button variant="outline" size="sm" onClick={onGerenciar}>Conectar banco</Button>}</div>
+    <div className="mt-4 flex items-center justify-between gap-4 text-xs text-muted-foreground">
+      <span className="min-w-0">
+        {!withBal.length && !cartoes.length ? 'Conecte um banco para ver o saldo aqui.' : <>
+          {mostrarSaldo && <>Nas contas hoje <Money cents={totalCents} />{cartoes.length > 0 && <>, fatura aberta <Money cents={faturaCents} /></>}<br /></>}
+          {plural(withBal.length, 'conta', 'contas')}{at && `, ${withBal.length === 1 ? 'lida' : 'lidas'} em ${localStamp(at)}`}
+        </>}
+      </span>
+      {tem ? <Bancos contas={[...contas, ...cartoes]} onGerenciar={onGerenciar} /> : <Button variant="secondary" size="sm" onClick={onGerenciar}>Conectar banco</Button>}
     </div>
   )
 }

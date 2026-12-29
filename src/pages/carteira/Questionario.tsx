@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Barra } from '@/components/Barra'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -11,7 +12,7 @@ import { aplicarRespostas } from '../aportar/build'
 export function Questionario({ ticker, modelo, open, onOpenChange }: { ticker: string; modelo: Modelo; open: boolean; onOpenChange(open: boolean): void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-160">
         <Corpo ticker={ticker} modelo={modelo} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
@@ -45,31 +46,37 @@ function Corpo({ ticker, modelo, onClose }: { ticker: string; modelo: Modelo; on
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Nota de {ticker}</DialogTitle>
-        <DialogDescription>Cada “sim” soma 1 e cada “não” tira 1. “Pular” não conta.</DialogDescription>
-      </DialogHeader>
+      <div className="flex items-end justify-between gap-4 pr-8">
+        <DialogHeader className="gap-1 text-left">
+          <DialogTitle className="text-xl">Nota de {ticker}</DialogTitle>
+          <DialogDescription>{respondidas} de {total} respondidas. Cada “sim” soma 1 e cada “não” tira 1.</DialogDescription>
+        </DialogHeader>
+        <span className="shrink-0 text-heroi leading-none font-semibold tracking-tight tabular-nums" aria-live="polite"><span className="sr-only">Nota </span>{nota ?? '–'}</span>
+      </div>
+      <Barra real={respondidas} plan={total} label={`${respondidas} de ${total} respondidas`} />
       {/* altura fixa: a área de rolagem do Radix não rola só com max-height */}
-      <ScrollArea className="h-96 max-h-[50vh]">
-        <div className="flex flex-col gap-4 pr-3">
+      <ScrollArea className="h-160 max-h-[56dvh]">
+        <div className="divide-y pr-3">
           {perguntas.map(q => (
-            <div key={q.id} className="flex flex-col gap-1.5 text-sm">
-              <p><strong>{q.criterio}</strong></p>
-              <p className="text-muted-foreground">{q.texto}</p>
-              <ToggleGroup type="single" variant="outline" size="sm" aria-label={q.criterio}
+            <div key={q.id} className="flex items-center justify-between gap-x-6 gap-y-2 py-3 text-sm max-sm:flex-col max-sm:items-start">
+              <div className="min-w-0">
+                <p className="font-semibold">{q.criterio}</p>
+                <p className="text-xs text-muted-foreground">{q.texto}</p>
+              </div>
+              <ToggleGroup type="single" variant="outline" aria-label={q.criterio} className="shrink-0"
                 value={resp[q.id] === undefined ? 'pular' : resp[q.id] ? 'sim' : 'nao'} onValueChange={v => responder(q.id, v)}>
-                <ToggleGroupItem value="sim">Sim</ToggleGroupItem>
-                <ToggleGroupItem value="nao">Não</ToggleGroupItem>
-                <ToggleGroupItem value="pular">Pular</ToggleGroupItem>
+                <ToggleGroupItem value="sim" className="h-7.5">Sim</ToggleGroupItem>
+                <ToggleGroupItem value="nao" className="h-7.5">Não</ToggleGroupItem>
+                <ToggleGroupItem value="pular" className="h-7.5">Pular</ToggleGroupItem>
               </ToggleGroup>
             </div>
           ))}
         </div>
       </ScrollArea>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <DialogFooter className="items-center">
-        <span className="mr-auto text-sm tabular-nums" aria-live="polite">{nota === null ? 'sem nota' : `Nota ${nota} · ${respondidas}/${total}`}</span>
-        <Button disabled={saving} onClick={() => void salvar()}>Salvar</Button>
+      <DialogFooter>
+        <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+        <Button disabled={saving} onClick={() => void salvar()}>Salvar nota</Button>
       </DialogFooter>
     </>
   )

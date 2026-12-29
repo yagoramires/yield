@@ -12,7 +12,7 @@ export function Barras({ series, labels, format, tickFormat, className, ariaLabe
   return (
     <ChartContainer config={{}} role="img" aria-label={ariaLabel} className={cn('aspect-auto w-full', className)}>
       <BarChart data={data} stackOffset="sign" margin={{ top: 8, right: 8, bottom: 0, left: 8 }} accessibilityLayer={false}>
-        <CartesianGrid vertical={false} strokeDasharray="2 4" />
+        <CartesianGrid vertical={false} />
         <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={8} />
         <YAxis tickCount={3} tickFormatter={tickFormat} width="auto" tickLine={false} axisLine={false} />
         <ChartTooltip cursor={{ fillOpacity: 0.15 }} content={<ChartTooltipContent formatter={(v, name, item, i) => <div className="grid w-full gap-1.5">

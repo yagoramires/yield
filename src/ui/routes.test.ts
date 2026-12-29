@@ -1,10 +1,11 @@
-import { gestorOnly, labelsOf, moduleOf, ROUTES, routeAfterLoad, visibleRoutes } from './routes'
+import { gestorOnly, moduleOf, ROUTES, routeAfterLoad, visibleRoutes } from './routes'
 
+const on = () => true
 const routesOf = (g: ReturnType<typeof visibleRoutes>) => g.flatMap(p => p.items.map(i => i.route))
 
-test('menu em grupos: Início · Gastos · Investimentos · Mais', () => {
-  expect(ROUTES.map(g => g.page)).toEqual([null, 'Gastos', 'Investimentos', 'Mais'])
-  expect(ROUTES[0].items.map(({ icon: _, ...i }) => i)).toEqual([{ route: 'inicio', label: 'Início', module: null }, { route: 'orcamento', label: 'Início', module: 'orcamento' }])
+test('quatro áreas: Início · Gastos · Investir · Mais', () => {
+  expect(ROUTES.map(g => g.page)).toEqual(['Início', 'Gastos', 'Investir', 'Mais'])
+  expect(ROUTES[0].items).toEqual([{ route: 'inicio', label: 'Início', module: null }, { route: 'orcamento', label: 'Início', module: 'orcamento' }])
   expect(ROUTES[1].items.map(i => [i.route, i.label])).toEqual([
     ['gastos-resumo', 'Resumo'], ['lancamentos', 'Lançamentos'], ['assinaturas', 'Assinaturas'], ['categorias', 'Categorias'],
   ])
@@ -17,7 +18,6 @@ test('menu em grupos: Início · Gastos · Investimentos · Mais', () => {
 
 test('cada tela pertence a um módulo; Configurações a nenhum (fica sempre)', () => {
   expect([moduleOf('lancamentos'), moduleOf('orcamento'), moduleOf('carteira'), moduleOf('bens'), moduleOf('configuracoes')]).toEqual(['gastos', 'orcamento', 'investimentos', 'bens', null])
-  expect(labelsOf('bens')).toEqual(['Bens'])
 })
 
 it('Pessoas é só do gestor', () => {
@@ -25,16 +25,21 @@ it('Pessoas é só do gestor', () => {
 })
 
 test('o menu é o mesmo nos dois modos, com o Orçamento como Início; Pessoas só para gestor', () => {
-  expect(visibleRoutes(false)[0].items.map(i => i.label)).toEqual(['Início'])
-  expect(routesOf(visibleRoutes(false))[0]).toBe('orcamento')
-  expect(routesOf(visibleRoutes(false))).not.toContain('inicio')
-  expect(routesOf(visibleRoutes(false))).not.toContain('pessoas')
-  expect(routesOf(visibleRoutes(true))).toContain('pessoas')
-  expect(routesOf(visibleRoutes(true))).toContain('pessoas')
+  expect(visibleRoutes(false, on)[0].items.map(i => i.label)).toEqual(['Início'])
+  expect(routesOf(visibleRoutes(false, on))[0]).toBe('orcamento')
+  expect(routesOf(visibleRoutes(false, on))).not.toContain('inicio')
+  expect(routesOf(visibleRoutes(false, on))).not.toContain('pessoas')
+  expect(routesOf(visibleRoutes(true, on))).toContain('pessoas')
+})
+
+test('módulo desligado tira as telas dele; área sem tela some e Mais fica com Configurações', () => {
+  expect(visibleRoutes(false, m => m !== 'gastos').map(g => g.page)).toEqual(['Início', 'Investir', 'Mais'])
+  const soGastos = visibleRoutes(false, m => m === null || m === 'gastos')
+  expect(soGastos.map(g => g.page)).toEqual(['Gastos', 'Mais'])
+  expect(soGastos[1].items.map(i => i.route)).toEqual(['configuracoes'])
 })
 
 test('redirecionamento só depois de saber modo e gestor', () => {
-  const on = () => true
   expect(routeAfterLoad('bens', null, true, on)).toBeNull()
   expect(routeAfterLoad('bens', 'avancado', false, on)).toBeNull()
   expect(routeAfterLoad('bens', 'simples', false, on)).toBeNull()

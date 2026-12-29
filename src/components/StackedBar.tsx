@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)']
@@ -10,13 +11,17 @@ export type StackedSegment = {
   value: number
   /** cor CSS; sem ela usa as --chart-1..5 em ordem */
   color?: string
+  /** apoio embaixo do valor na legenda */
+  sub?: ReactNode
+  /** abre o detalhe: a legenda vira botão */
+  onClick?(): void
 }
 
-/** Barra empilhada em HTML com legenda (nome, % e valor). Ex.: "Pra onde foi o dinheiro". */
+/** Barra única repartida, com a legenda em colunas (nome, % e valor). Ex.: "Onde está". */
 export function StackedBar({ segments, format, legend = true, className }: {
   /** pedaços da barra, na ordem */
   segments: StackedSegment[]
-  /** formata o valor na legenda (ex.: c => <Money cents={c}/>); sem ele mostra só a % */
+  /** formata o valor na legenda (ex.: c => <Money cents={c} plain />); sem ele mostra só a % */
   format?: (value: number) => ReactNode
   /** mostra a legenda embaixo (padrão: sim) */
   legend?: boolean
@@ -27,20 +32,30 @@ export function StackedBar({ segments, format, legend = true, className }: {
   const total = shown.reduce((t, s) => t + s.value, 0)
   const pct = (v: number) => (total ? (v / total) * 100 : 0)
   return (
-    <div className={cn('flex flex-col gap-3', className)}>
-      <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={shown.map(s => `${s.label} ${Math.round(pct(s.value))}%`).join(', ')}>
-        {shown.map(s => <div key={s.label} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${pct(s.value)}%`, background: s.color }} />)}
+    <div className={cn('flex flex-col gap-4', className)}>
+      <div className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-sm" role="img" aria-label={shown.map(s => `${s.label} ${Math.round(pct(s.value))}%`).join(', ')}>
+        {shown.map((s, i) => <div key={i} className="h-full min-w-0.5" style={{ width: `${pct(s.value)}%`, background: s.color }} />)}
       </div>
       {legend && (
-        <ul className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
-          {shown.map(s => (
-            <li key={s.label} className="flex min-w-0 items-center gap-2">
-              <span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden />
-              <span className="truncate text-foreground">{s.label}</span>
-              <span className="ml-auto text-muted-foreground tabular-nums">{Math.round(pct(s.value))}%</span>
-              {format && <span className="text-foreground tabular-nums">{format(s.value)}</span>}
-            </li>
-          ))}
+        <ul className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
+          {shown.map((s, i) => {
+            const corpo = (
+              <>
+                <span className="flex min-w-0 items-center gap-2 text-sm">
+                  <span className="size-2.5 shrink-0 rounded-xs" style={{ background: s.color }} aria-hidden />
+                  <span className="truncate">{s.label}</span>
+                  <span className="text-muted-foreground tabular-nums">{Math.round(pct(s.value))}%</span>
+                </span>
+                {format && <span className="block truncate text-lg leading-tight font-semibold tabular-nums sm:text-kpi">{format(s.value)}</span>}
+                {s.sub && <span className="mt-0.5 block text-xs whitespace-normal text-muted-foreground">{s.sub}</span>}
+              </>
+            )
+            return (
+              <li key={i} className="min-w-0">
+                {s.onClick ? <Button variant="ghost" onClick={s.onClick} title={`Ver ${s.label}`} className="-m-2 block h-auto w-[calc(100%+1rem)] rounded-xl p-2 text-left font-normal">{corpo}</Button> : corpo}
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>

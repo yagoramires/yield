@@ -9,6 +9,7 @@ import { ASSET_TYPES, DUP_MSG, draftToSave, FEE_FIELDS, noteNet, type Built } fr
 import { Select } from '../../ui/Select'
 import { brDate, errText } from '../../domain/text'
 import { cn } from '@/lib/utils'
+import { CarregandoLinhas } from '@/components/Carregando'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,8 +17,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
-const ERR = 'rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive'
-const INFO = 'rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground'
+const ERR = 'rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive'
+const INFO = 'rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground'
 const NUM = 'text-right font-mono tabular-nums'
 
 interface Entry { draft: NoteDraft; askBroker: boolean; dup: boolean; resolved: { ticker: string; assetType: AssetType | '' }[]; remember: boolean[]; done: boolean }
@@ -91,7 +92,7 @@ export function PdfImport({ api, notes, files, onSave, onClose }: Props) {
         </div>
       )}
       {error && <div role="alert" className={ERR}>{error}</div>}
-      {busy && <p className="text-sm text-muted-foreground">Lendo…</p>}
+      {busy && <CarregandoLinhas label="Lendo o PDF…" />}
       {cur && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">

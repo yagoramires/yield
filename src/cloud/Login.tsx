@@ -3,7 +3,6 @@ import { authErrorText } from './session'
 import { supabase } from './supabase'
 import { Logo } from '../ui/Sidebar'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
@@ -40,41 +39,46 @@ export function Login() {
   }
 
   return (
-    <main className="grid min-h-svh place-items-center bg-background p-4">
-      <Card className="w-full max-w-sm gap-4 p-6">
-        <div className="flex flex-col items-center gap-1 text-center">
-          <Logo />
-          <h1 className="text-lg font-semibold text-foreground">Entrar no yield</h1>
+    <main className="grid min-h-svh bg-background max-md:grid-rows-[auto_1fr] md:grid-cols-[minmax(0,10fr)_minmax(0,11fr)]">
+      <div data-bloco className="flex flex-col justify-between gap-8 bg-bloco px-6 pt-[calc(env(safe-area-inset-top)+3rem)] pb-7 text-foreground md:p-12">
+        <Logo className="text-3xl" />
+        <div>
+          <p className="max-w-md text-titulo leading-tight text-balance font-semibold tracking-tight md:text-4xl">Seu dinheiro do mês e seus investimentos, no mesmo lugar.</p>
+          <p className="mt-4 text-sm text-muted-foreground">Só leitura: o yield nunca movimenta dinheiro.</p>
         </div>
-        {!IS_TAURI && (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void run(() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }))}>
-            Entrar com Google
-          </Button>
-        )}
-        {sentTo === null ? (
-          <form className="flex flex-col gap-3" onSubmit={sendCode}>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="login-email">E-mail</Label>
-              <Input id="login-email" type="email" autoComplete="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} />
-            </div>
-            <Button disabled={busy}>Enviar código</Button>
-          </form>
-        ) : (
-          <form className="flex flex-col gap-3" onSubmit={verify}>
-            <p className="text-sm text-muted-foreground">Enviamos um código para {sentTo}.</p>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="login-code">Código de 6 dígitos</Label>
-              <Input id="login-code" className="font-mono tabular-nums" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus
-                value={token} onChange={e => setToken(e.target.value.replace(/\D/g, ''))} />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+      </div>
+      <div className="flex justify-center px-6 pt-8 pb-10 md:items-center">
+        <div className="flex w-full max-w-sm flex-col gap-4">
+          <h1 className="text-kpi font-semibold tracking-tight">Entrar no yield</h1>
+          {sentTo === null ? <>
+            {!IS_TAURI && <>
+              <Button type="button" variant="outline" size="lg" disabled={busy} onClick={() => void run(() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }))}>
+                Entrar com Google
+              </Button>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">ou</div>
+            </>}
+            <form className="flex flex-col gap-3.5" onSubmit={sendCode}>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="login-email">E-mail</Label>
+                <Input id="login-email" type="email" autoComplete="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} />
+              </div>
+              <Button size="lg" disabled={busy}>Enviar código</Button>
+            </form>
+          </> : (
+            <form className="flex flex-col gap-3.5" onSubmit={verify}>
+              <p className="text-sm text-muted-foreground">Enviamos um código para {sentTo}.</p>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="login-code">Código de 6 dígitos</Label>
+                <Input id="login-code" className="tracking-widest tabular-nums" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus
+                  value={token} onChange={e => setToken(e.target.value.replace(/\D/g, ''))} />
+              </div>
+              <Button size="lg" disabled={busy}>Entrar</Button>
               <Button type="button" variant="ghost" disabled={busy} onClick={() => { setSentTo(null); setError(null) }}>Trocar e-mail</Button>
-              <Button disabled={busy}>Entrar</Button>
-            </div>
-          </form>
-        )}
-        {error && <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</div>}
-      </Card>
+            </form>
+          )}
+          {error && <div className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">{error}</div>}
+        </div>
+      </div>
     </main>
   )
 }

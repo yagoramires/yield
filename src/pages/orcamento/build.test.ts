@@ -3,7 +3,7 @@ import type { GastosData } from '../../db/gastosRepo'
 import type { OrcamentoData } from '../../db/orcamentoRepo'
 import { potesDoMes } from '../../domain/potes'
 import type { BudgetLine, Txn } from '../../domain/records'
-import { contaDaSobra, contaDoSaldo, modeloDoMes, monthProgress, pace, planLines } from './build'
+import { contaDaSobra, contaDoSaldo, modeloDoMes, monthProgress, pace, planLines, resultadoDoMes } from './build'
 
 describe('monthProgress', () => {
   it('dia 15 de um mês de 30 é metade', () => expect(monthProgress('2026-09', '2026-09-15')).toBeCloseTo(0.5))
@@ -12,6 +12,9 @@ describe('monthProgress', () => {
     expect(monthProgress('2026-10', '2026-09-15')).toBe(0)
   })
 })
+
+it('resultado do mês: sobra dos gastos e o que fica depois de guardar', () =>
+  expect(resultadoDoMes({ ent: 10000, fix: 2000, var: 5000, guard: 9000 })).toEqual({ antes: 3000, fim: -6000 }))
 
 describe('contaDoSaldo', () => {
   const plan = { ent: 10000, fix: 3000, var: 2000, guard: 1000 }

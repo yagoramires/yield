@@ -5,6 +5,7 @@ import { authErrorText } from '../../cloud/session'
 import { supabase } from '../../cloud/supabase'
 import { BRT_OFFSET_MIN } from '../../domain/calendar'
 import { useData } from '../../state/DataProvider'
+import { SettingItem } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -59,14 +60,11 @@ export function MeusDados() {
 
   if (!isSelf) return <p className="text-sm text-muted-foreground">Volte para a sua conta para baixar ou apagar os seus dados.</p>
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">Os dados são seus: baixe uma cópia completa ou apague a conta.</p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void download()}>{busy === 'export' ? 'Baixando…' : 'Baixar meus dados (JSON)'}</Button>
-        {!asking && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setAsking(true)}>Apagar minha conta</Button>}
-      </div>
+    <div className="flex flex-col gap-5">
+      <SettingItem title="Baixar uma cópia" sub="Tudo que é seu, em um arquivo JSON"><Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void download()}>{busy === 'export' ? 'Baixando…' : 'Baixar'}</Button></SettingItem>
+      <SettingItem title="Apagar minha conta" sub="Apaga tudo e não tem volta">{!asking && <Button size="sm" variant="outline" className="text-destructive" disabled={busy !== null} onClick={() => setAsking(true)}>Apagar conta</Button>}</SettingItem>
       {asking && (
-        <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3">
+        <div className="flex flex-col gap-2 rounded-2xl bg-destructive/10 px-4 py-3">
           <p className="text-sm text-foreground">Isso apaga a sua conta e todos os seus dados, sem volta. {sentTo === null ? `Para continuar, digite ${CONFIRM}: vamos enviar um código para o seu e-mail.` : `Enviamos um código para ${sentTo}. Digite os 6 números para confirmar.`}</p>
           <div className="flex flex-wrap gap-2">
             {sentTo === null ? (
@@ -85,7 +83,7 @@ export function MeusDados() {
           </div>
         </div>
       )}
-      {error && <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+      {error && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
     </div>
   )
 }

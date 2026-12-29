@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { proxyFetch } from '../../cloud/functions'
@@ -62,6 +63,7 @@ export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: 
   const { metaCents, taxaAnual } = data.projecao
   const [descontar, setDescontar] = useDescontarInflacao()
   const { ipca, error: ipcaError } = useIpca(descontar)
+  const carregando = descontar && ipca === null && !ipcaError // sem o IPCA, os prazos seriam os de sem descontar
   const media = aporteMedio(aportes)
   let ajustado: Cents | null = null, aporteError: string | null = null
   if (!simples && aporteText !== null) {
@@ -92,9 +94,9 @@ export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: 
   }
 
   return (
-    <Card className="mt-4 gap-3 p-4">
+    <Card className="gap-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Primeiro milhão</h2>
+        <h2 className="text-base font-semibold">Primeiro milhão</h2>
         {!simples && <Popover open={open} onOpenChange={openChange}>
           <PopoverTrigger asChild><Button variant="outline" size="sm">Ajustar</Button></PopoverTrigger>
           <PopoverContent align="end" className="flex w-72 flex-col gap-3">
@@ -117,9 +119,11 @@ export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: 
       </div>
       <p className="text-sm">
         {resultado.tipo === 'atingida' && `Você já passou de ${brl(metaCents)}.`}
+        {carregando && resultado.tipo !== 'atingida' ? <Skeleton className="h-5 w-4/5" /> : <>
         {resultado.tipo === 'chega' && <>Nesse ritmo você chega em {brl(metaCents)}{ipca !== null && ' em dinheiro de hoje'} em <b>{prazo(resultado.meses)}</b> ({monthName(chegada!).toLowerCase()}/{chegada!.slice(0, 4)}).</>}
         {resultado.tipo === 'limite' && 'Mais de 100 anos nesse ritmo.'}
         {resultado.tipo === 'nunca' && 'Sem aporte nem rendimento, não chega.'}
+        </>}
       </p>
       {!simples && (
         <p className="text-xs text-muted-foreground">
@@ -127,12 +131,12 @@ export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: 
         </p>
       )}
       <div className="flex flex-col gap-1.5">
-        <Progress value={feito * 100} className="h-2.5" aria-label={`${Math.floor(feito * 100)}% do caminho até ${brl(metaCents)}`} />
+        <Progress value={feito * 100} className="h-2" aria-label={`${Math.floor(feito * 100)}% do caminho até ${brl(metaCents)}`} />
         <ul className="grid grid-cols-4 text-right text-xs">
           {marcos.map(m => (
             <li key={m.cents} className="flex flex-col border-r pr-1.5 last:border-0 last:pr-0">
               <span className={cn('font-medium', m.r.tipo === 'atingida' && 'text-primary')}>{short(m.cents)}</span>
-              <span className="text-muted-foreground">{m.r.tipo === 'atingida' ? 'já passou' : m.r.tipo === 'chega' ? mesAno(m.r.meses) : '—'}</span>
+              <span className="text-muted-foreground">{m.r.tipo === 'atingida' ? 'já passou' : carregando ? <Skeleton className="my-0.5 ml-auto h-3 w-12" /> : m.r.tipo === 'chega' ? mesAno(m.r.meses) : '—'}</span>
             </li>
           ))}
         </ul>
@@ -141,7 +145,7 @@ export function PrimeiroMilhao({ patrimonioCents, aportes }: { patrimonioCents: 
       {ipcaError ? <p role="alert" className="text-xs text-destructive">Não foi possível buscar a inflação: {ipcaError}. Os valores estão sem descontar.</p> : (
         <p className="text-xs text-muted-foreground">
           {ipca !== null ? `Valores em dinheiro de hoje, com IPCA de ${pct(ipca)} ao ano (média dos últimos ${ANOS_IPCA} anos) e o aporte subindo junto com a inflação.`
-            : descontar ? 'Buscando o IPCA no Banco Central…' : 'Valores sem descontar a inflação.'}
+            : carregando ? <><span role="status" className="sr-only">Buscando o IPCA no Banco Central…</span><Skeleton className="my-1 h-3 w-full" /></> : 'Valores sem descontar a inflação.'}
         </p>
       )}
     </Card>

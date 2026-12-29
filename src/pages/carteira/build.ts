@@ -54,8 +54,8 @@ export function pickClass(list: ClassSummary[], wanted: string | null): ClassKey
 
 // cor de cada classe nos tokens do tema (bolinha da lista, barra do Resumo)
 const CLASS_VAR: Record<string, string> = {
-  Ação: 'var(--chart-2)', FII: 'var(--chart-1)', ETF: 'var(--chart-5)', BDR: 'var(--chart-3)', 'ETF RF': 'var(--pos)', renda_fixa: 'var(--pos)',
-  previdencia: 'color-mix(in oklab, var(--chart-4), var(--chart-3))', cripto: 'var(--chart-4)', exterior: 'var(--s-duvida)', dolar: 'var(--sav)', outro: 'var(--muted-foreground)',
+  Ação: 'var(--cls-acao)', FII: 'var(--cls-fii)', ETF: 'var(--cls-etf)', BDR: 'var(--cls-bdr)', 'ETF RF': 'var(--cls-rf)', renda_fixa: 'var(--cls-rf)',
+  previdencia: 'var(--cls-prev)', cripto: 'var(--cls-cripto)', exterior: 'var(--cls-exterior)', dolar: 'var(--cls-dolar)', outro: 'var(--muted-foreground)',
 }
 export const classVar = (k: string) => CLASS_VAR[k] ?? CLASS_VAR.outro
 

@@ -24,6 +24,9 @@ export function monthProgress(month: Month, today: ISODate): number {
 export const pace = (realCents: Cents, progress: number): Cents | null => (progress > 0 && progress < 1 ? Math.round(realCents / progress) : null)
 
 type Totais = { ent: Cents; fix: Cents; var: Cents; guard: Cents }
+/** Os dois resultados da tabela do plano, na ordem de uma DRE: o que sobra dos gastos e o que fica depois de guardar. */
+export const resultadoDoMes = (t: Totais) => ({ antes: t.ent - t.fix - t.var, fim: t.ent - t.fix - t.var - t.guard })
+
 /**
  * As parcelas do "Vai sobrar": entradas, fixos e guardado valem o maior entre o plano e o que já aconteceu; os variáveis, onde
  * fecham no ritmo atual (o plano, em mês futuro). Mês fechado é só o que aconteceu (o plano, se não há lançamento nele).

@@ -1,17 +1,16 @@
-import { ChartNoAxesCombined, ChevronRight, HandCoins, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react'
+import { ChevronRight, RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { HeroCard } from '@/components/HeroCard'
-import { KpiCard } from '@/components/KpiCard'
+import { Faixa } from '@/components/Faixa'
+import { HERO_NUMBER } from '@/components/HeroCard'
 import { Money } from '@/components/Money'
 import { PageHeader } from '@/components/PageHeader'
-import { Sparkline } from '@/components/Sparkline'
 import { StackedBar } from '@/components/StackedBar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { DARF_CODE } from '../domain/darf'
-import { valueByMonth } from '../domain/evolucao'
 import { addMonths, monthOf } from '../domain/money'
 import { goalsFor, investido } from '../domain/orcamento'
 import { rfJurosByMonth } from '../domain/rendaFixa'
@@ -20,12 +19,12 @@ import { brDay, monthName } from '../domain/text'
 import { todayISO, useData } from '../state/DataProvider'
 import { useHideValues } from '../ui/HideValues'
 import { useViewMode } from '../ui/mode'
-import { classVar } from './carteira/build'
+import { BOLSA, carteiraClasses, classVar } from './carteira/build'
 import { pct, sign, when } from './carteira/fmt'
 import type { SectionId } from './configuracoes/secoes'
 import { spentByMonth } from './lancamentos/build'
 import { useCats } from './lancamentos/cats'
-import { classLabel, comprasExterior, dividendsByMonth, investidoEResultado, moneyBuckets, passiveCoverage, primeiroMes, recebidoByMonth, serieAportes, topPositions, valorPorMes } from './resumoInvestimentos/build'
+import { classLabel, comprasExterior, dividendsByMonth, investidoEResultado, moneyBuckets, passiveCoverage, primeiroMes, recebidoByMonth, serieAportes, topPositions } from './resumoInvestimentos/build'
 import { Evolucao } from './resumoInvestimentos/Evolucao'
 import { PrimeiroMilhao } from './resumoInvestimentos/PrimeiroMilhao'
 import { useHist } from './resumoInvestimentos/Rentabilidade'
@@ -66,15 +65,16 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   const { hist, error: histError } = useHist(bolsaTrades, data.events, inicio && inicio < months[0] ? inicio : months[0], thisMonth)
   const lastQuote = data.quotes.filter(q => q.source === 'yahoo').map(q => q.fetchedAt).sort().at(-1)
 
+  const cotacoes = lastQuote ? `Cotações do Yahoo de ${when(lastQuote)}, com atraso de uns 15 minutos.` : 'Sem cotações do Yahoo ainda.'
+
   const header = (
-    <PageHeader title="Resumo" subtitle={lastQuote ? `Cotações do Yahoo de ${when(lastQuote)} · atraso de ~15 min` : 'Sem cotações do Yahoo ainda'}
-      actions={<Button variant="outline" size="sm" disabled={refreshing} onClick={() => void refreshQuotesNow()}><RefreshCw className={cn(refreshing && 'animate-spin')} />{refreshing ? 'Atualizando…' : 'Atualizar cotações'}</Button>} />
+    <PageHeader title="Investimentos" actions={<Button variant="outline" title={cotacoes} disabled={refreshing} onClick={() => void refreshQuotesNow()}><RefreshCw className={cn(refreshing && 'animate-spin')} />{refreshing ? 'Atualizando…' : 'Atualizar cotações'}</Button>} />
   )
   if (!data.trades.length && !data.manualAssets.length && !data.bankInvestments.length && !data.dividends.length && !data.rfMoves.length && !data.rfPositions.length && !data.cryptoBalances.length) {
     return (
       <>
         {header}
-        <Card className="gap-2 p-5">
+        <Card className="gap-2">
           <b className="text-foreground">Ainda não há investimentos por aqui</b>
           <p className="text-sm text-muted-foreground">Importe os relatórios da B3 em Configurações ou lance suas compras em Notas.</p>
           <div className="mt-2 flex flex-wrap gap-2"><Button onClick={() => onOpenSettings('importar')}>Ir para Configurações</Button><Button variant="outline" onClick={onOpenNotas}>Abrir Notas</Button></div>
@@ -97,16 +97,13 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   const last12 = idx && { carteira: lastOf(idx.carteira), cdi: lastOf(idx.cdi), ibov: idx.ibov && lastOf(idx.ibov) }
 
   const serie12 = serieAportes({ ...data, exterior }, thisMonth, 13), { total: pocketLine } = serie12
-  const valor12 = hist ? valorPorMes(serie12, valueByMonth(bolsaTrades, data.events, hist.closes, months)) : pocketLine
   const aportado12 = pocketLine[12] - pocketLine[0]
 
   // Onde está
   const buckets = moneyBuckets(p, { cryptoAt: data.cryptoBalances.find(c => c.qty > 0)?.fetchedAt ?? null, dollarCents: data.quotes.find(q => q.symbol === 'BRL=X')?.priceCents ?? null })
-  const maior = [...buckets].sort((a, b) => b.valueCents - a.valueCents)[0]
-  const bucketColor = (k: string) => classVar(k === 'bolsa' ? 'Ação' : k)
-  const bench = (k: string) => (!last12 ? null
-    : k === 'bolsa' ? [last12.carteira !== null && `12m ${idxPct(last12.carteira)}`, last12.ibov != null && `Ibov ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ')
-    : k === 'renda_fixa' && last12.cdi !== null ? `CDI ${idxPct(last12.cdi)}` : null)
+  const classes = carteiraClasses(p).filter(c => c.valueCents > 0)
+  // a bolsa inteira contra o CDI e o Ibovespa já está na faixa de cima
+  const nota = (k: string) => [!BOLSA.includes(k as typeof BOLSA[number]) && buckets.find(b => b.key === k)?.note, !simples && k === 'renda_fixa' && last12?.cdi != null && `CDI ${idxPct(last12.cdi)}`].filter(Boolean).join(' · ')
 
   // Em <mês>
   const goals = goalsFor(orcamento.data.goals, orcamento.data.months, thisMonth, gastos.data.categories)
@@ -128,57 +125,43 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
   return (
     <>
       {header}
-      <HeroCard label="Seu patrimônio investido" value={brl(p.totalValueCents)}
-        side={<div className="w-full shrink-0 sm:w-48">
-          <Sparkline values={valor12} color="var(--primary)" />
-          <div className="flex justify-between text-2xs text-muted-foreground"><span>{monLabel(months[0])}</span><span>{monLabel(thisMonth)}</span></div>
-          <div className="text-2xs text-muted-foreground">{hist ? 'bolsa, renda fixa e exterior' : 'quanto você investiu'}</div>
-        </div>}>
-        Você investiu <b className="text-foreground">{brl(investidoCents)}</b> até hoje{aportado12 !== 0 && <>, <b className={aportado12 > 0 ? 'text-pos' : 'text-destructive'}>{sign(aportado12, brl(Math.abs(aportado12)))}</b> nos últimos 12 meses</>}.
-        {!simples && maior && <> A maior parte está em <b className="text-foreground">{maior.label}</b> ({Math.round(maior.pct * 100)}%).</>}
-        {p.missingQuotes.length > 0 && <> <span className="text-s-duvida">{p.missingQuotes.length} sem cotação.</span></>}
-      </HeroCard>
-      <div className={cn('mt-4 grid auto-rows-fr grid-cols-2 items-stretch gap-4', !simples && 'lg:grid-cols-3')}>
-        <KpiCard about={resultadoCents < 0 ? 'perda' : 'ganho'} icon={resultadoCents < 0 ? <TrendingDown /> : <TrendingUp />} label="Resultado" value={<span className={tone(resultadoCents)}>{sign(resultadoCents, brl(resultadoCents))}</span>}
-          sub={`${investidoCents > 0 ? `${pct(resultadoCents / investidoCents)} · ` : ''}sem os proventos`} />
-        <KpiCard about="proventos" icon={<HandCoins />} label="Proventos e juros" value={brl(recebidoCents)}
-          sub={<>com eles, <b className={tone(comProventos)}>{sign(comProventos, brl(comProventos))}</b>{investidoCents > 0 && ` (${pct(comProventos / investidoCents)})`}</>} />
-        {!simples && <KpiCard about="mercado" icon={<ChartNoAxesCombined />} className="col-span-2 lg:col-span-1" label={<span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>}
-          value={last12?.carteira != null ? <span className={tone(last12.carteira - 100)}>{idxPct(last12.carteira)}</span> : histError ? '—' : '…'}
-          sub={histError ? 'histórico indisponível agora' : !last12 ? 'baixando o histórico…' : [last12.cdi !== null && `CDI ${idxPct(last12.cdi)}`, last12.ibov != null && `Ibovespa ${idxPct(last12.ibov)}`].filter(Boolean).join(' · ') || 'sem índices agora'} />}
-      </div>
+      <Evolucao hist={hist} histError={histError} inicio={inicio} thisMonth={thisMonth} cotacoes={cotacoes} topo={
+        <div className="min-w-0">
+          <p className="text-sm text-muted-foreground">Seu patrimônio investido</p>
+          <Money cents={p.totalValueCents} className={cn('mt-1.5 block', HERO_NUMBER)} />
+          <p className="mt-2.5 text-sm text-muted-foreground">
+            Você colocou {brl(investidoCents)}{aportado12 !== 0 && <>, {sign(aportado12, brl(Math.abs(aportado12)))} nos últimos 12 meses</>}
+            {p.missingQuotes.length > 0 && <span className="text-s-duvida">. {p.missingQuotes.length} sem cotação</span>}
+          </p>
+        </div>} />
 
-      <Evolucao hist={hist} histError={histError} inicio={inicio} thisMonth={thisMonth} />
+      <Faixa items={[
+        { label: 'Resultado', value: <span className={tone(resultadoCents)}>{sign(resultadoCents, brl(resultadoCents))}</span>, sub: `${investidoCents > 0 ? `${pct(resultadoCents / investidoCents)}, ` : ''}sem os proventos` },
+        { label: 'Proventos e juros', value: brl(recebidoCents), sub: <>com eles, {sign(comProventos, brl(comProventos))}{investidoCents > 0 && ` (${pct(comProventos / investidoCents)})`}</> },
+        ...(simples ? [] : [{
+          label: <span title="Ações, FIIs, ETFs e BDRs, com proventos e sem contar compras e vendas como ganho (Dietz modificado)">Bolsa em 12 meses</span>,
+          value: last12?.carteira != null ? <span className={tone(last12.carteira - 100)}>{idxPct(last12.carteira)}</span> : histError || last12 ? '—' : <Skeleton className="my-1 h-6 w-24" />,
+          sub: histError ? 'histórico indisponível agora' : !last12 ? <><span className="sr-only">baixando o histórico…</span><Skeleton className="mt-1.5 h-3 w-36" /></> : [last12.cdi !== null && `CDI ${idxPct(last12.cdi)}`, last12.ibov != null && `Ibovespa ${idxPct(last12.ibov)}`].filter(Boolean).join(', ') || 'sem índices agora',
+        }]),
+      ]} />
 
-      {buckets.length > 0 && (
-        <Card className="mt-4 gap-3 p-4">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold">Onde está</h2>
-            <span className="text-xs text-muted-foreground">{simples ? 'resultado' : 'resultado · índice em 12 meses'}</span>
+      {classes.length > 0 && (
+        <Card className="gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">Onde está</h2>
+            <Button variant="ghost" size="sm" className="-my-1" onClick={() => onOpenCarteira()}>Abrir carteira</Button>
           </div>
-          <StackedBar legend={false} segments={buckets.map(b => ({ label: b.label, value: b.valueCents, color: bucketColor(b.key) }))} />
-          <div className="flex flex-col">
-            {buckets.map(b => (
-              <Button key={b.key} type="button" variant="ghost" onClick={() => onOpenCarteira(b.key)}
-                className={cn('grid h-auto grid-cols-[1fr_auto_auto] items-center justify-start gap-x-4 gap-y-0 rounded-none border-b px-0 py-2.5 text-left font-normal whitespace-normal last:border-0 hover:bg-accent/40 dark:hover:bg-accent/40', simples ? 'sm:grid-cols-[1fr_3rem_8rem_5rem]' : 'sm:grid-cols-[1fr_3rem_8rem_5rem_9rem]')}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="size-2.5 shrink-0 rounded-xs" style={{ background: bucketColor(b.key) }} />
-                  <span className="truncate">{b.label} <span className="text-xs text-muted-foreground">{b.note}</span></span>
-                </span>
-                <span className="hidden text-right text-muted-foreground tabular-nums sm:block">{Math.round(b.pct * 100)}%</span>
-                <Money cents={b.valueCents} className="text-right font-medium" />
-                <span className={cn('text-right tabular-nums', b.gainPct === null ? 'text-muted-foreground' : tone(b.gainPct))}>{b.gainPct === null ? '—' : `${b.usdGain ? 'US$ ' : ''}${pct(b.gainPct)}`}</span>
-                {!simples && <span className="hidden truncate text-right text-xs text-muted-foreground sm:block">{bench(b.key) ?? (b.usdGain ? 'em dólar' : '')}</span>}
-              </Button>
-            ))}
-          </div>
+          <StackedBar format={c => <Money cents={c} plain />} segments={classes.map(c => ({
+            label: c.label, value: c.valueCents, color: classVar(c.key), onClick: () => onOpenCarteira(c.key),
+            sub: <>{c.gainPct !== null && <span className={tone(c.gainPct)}>{c.usdGain ? 'US$ ' : ''}{pct(c.gainPct)}</span>}{c.gainPct !== null && nota(c.key) && ' · '}{nota(c.key)}</>,
+          }))} />
         </Card>
       )}
 
-      <div className="mt-4 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
-        <Card className="h-full min-w-0 gap-1 p-4">
+      <div className="grid grid-cols-1 items-stretch gap-4.5 md:gap-6 lg:grid-cols-2">
+        <Card className="h-full min-w-0 gap-1">
           <div className="mb-1 flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold">Em {monthName(thisMonth).toLowerCase()}</h2>
+            <h2 className="text-base font-semibold">Em {monthName(thisMonth).toLowerCase()}</h2>
             <span className="text-xs text-muted-foreground">o que entrou e saiu</span>
           </div>
           {hasBank ? (
@@ -206,10 +189,10 @@ export function ResumoInvestimentos({ onOpenCarteira, onOpenImposto, onOpenNotas
           )}
         </Card>
 
-        <Card className="h-full min-w-0 gap-1 p-4">
+        <Card className="h-full min-w-0 gap-1">
           <div className="mb-1 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">Maiores posições</h2>
-            <Button variant="ghost" size="xs" onClick={() => onOpenCarteira()}>Carteira<ChevronRight /></Button>
+            <h2 className="text-base font-semibold">Maiores posições</h2>
+            <Button variant="ghost" size="sm" className="-my-1" onClick={() => onOpenCarteira()}>Carteira<ChevronRight /></Button>
           </div>
           {top.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma posição com valor ainda.</p> : top.map(t => (
             <Button key={`${t.manual}-${t.name}`} type="button" variant="ghost" onClick={() => onOpenCarteira(t.clsKey)}

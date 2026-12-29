@@ -1,6 +1,6 @@
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { HeroCard, HeroList } from '@/components/HeroCard'
+import { Faixa } from '@/components/Faixa'
 import { Money } from '@/components/Money'
 import { PageHeader } from '@/components/PageHeader'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Progress } from '@/components/ui/progress'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import { editCents, formatBRL, monthOf } from '../domain/money'
 import { chargesOf, defaultTerms, MANUAL, nextDue, STOPPED_AFTER, termsOf, type ManualSub, type Subscription } from '../domain/assinaturas'
@@ -20,11 +20,10 @@ import { nextCharges, totalsOfSubscriptions } from './categorias/build'
 import { ApelidoDialog, type Alvo } from './lancamentos/ApelidoDialog'
 import { shortAccountLabel, txnName } from './lancamentos/build'
 import { parseMoney } from './notas/build'
-import { useCats } from './lancamentos/cats'
-import { errText, plural } from '../domain/text'
+import { CategoryPill, useCats } from './lancamentos/cats'
+import { brDay, errText, plural } from '../domain/text'
 import { LetterGlyph } from '../ui/CategoryIcon'
 import { DateField } from '../ui/DateField'
-import { ico, ICO_BAR, tintOf } from '../ui/palette'
 import { useViewMode } from '../ui/mode'
 import { Select } from '../ui/Select'
 
@@ -46,7 +45,9 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
   const [error, setError] = useState<string | null>(null)
   const today = todayISO()
   const t = totalsOfSubscriptions(subs)
-  const next = nextCharges(subs, today, 400).list.slice(0, 3)
+  const perto = nextCharges(subs, today).list
+  // sem nenhuma em 30 dias, mostra as que vierem depois
+  const next = (perto.length ? perto : nextCharges(subs, today, 400).list).slice(0, 6)
   const accounts = new Map(data.accounts.map(a => [a.id, a]))
   const nameOf = (s: Subscription) => (s.manual ? s.name : gastos.alias(s.name) ?? txnName(s.name))
   const fresh = subs.find(s => s.active && !s.manual && s.charges <= NEW_UP_TO && !(data.confirmedSubs ?? []).includes(s.merchantKey))
@@ -57,23 +58,33 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
     setBusy(false)
   }
   const openTxns = (s: Subscription) => { setMonth(monthOf(s.lastDate!)); setFilter({ ...NO_FILTER, search: s.manual?.description ?? s.name }); onOpenLancamentos() }
-  const categoryOf = (s: Subscription) => {
-    const c = s.categoryId ? byId.get(s.categoryId) : undefined
-    return c ? label(c) : null
+  const quando = (s: Subscription) => s.active ? `${s.nextDate < today ? 'atrasada, era ' : ''}${brDay(s.nextDate)}`
+    : s.canceledAt ? `cancelada em ${dayMonth(s.canceledAt)}` : s.refundedAt ? `estornada em ${dayMonth(s.refundedAt)}` : s.lastDate && `última em ${dayMonth(s.lastDate)}`
+  // o que esta assinatura tem de diferente das outras
+  const nota = (s: Subscription) => {
+    const anual = s.period === 'anual' && ' · uma vez por ano'
+    if (s.active && !s.lastDate) return <>Adicionada por você · ainda não apareceu no extrato{anual}</>
+    if (s.active && s.informed) return <>Valor informado por você · a última cobrança foi {formatBRL(s.lastCents)}{anual}</>
+    if (s.active && s.previousAmountCents !== null) return <span className="text-s-duvida">Subiu de {formatBRL(s.previousAmountCents)} pra {formatBRL(s.amountCents)} (+{Math.round(((s.amountCents - s.previousAmountCents) / s.previousAmountCents) * 100)}%){anual}</span>
+    return s.period === 'anual' ? `Uma vez por ano, ${formatBRL(s.amountCents)}` : null
   }
 
-  const card = (s: Subscription) => {
-    const name = nameOf(s)
-    const share = s.active && t.yearlyCents > 0 ? Math.round((s.yearlyCents / t.yearlyCents) * 100) : null
-    const where = categoryOf(s)
+  const linha = (s: Subscription) => {
+    const name = nameOf(s), extra = nota(s)
+    const c = s.categoryId ? byId.get(s.categoryId) ?? null : null
+    const share = s.active && !simples && t.yearlyCents > 0 ? `${Math.round((s.yearlyCents / t.yearlyCents) * 100)}% do que você gasta com assinaturas` : undefined
     return (
-      <Card key={s.merchantKey} className={cn('h-full min-w-0 gap-3 p-4', !s.active && 'opacity-70')}>
-        <div className="flex items-start gap-3">
-          <LetterGlyph name={name} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">{name}</div>
-            <div className="truncate text-xs text-muted-foreground">{where ?? shortAccountLabel(accounts.get(s.accountId))}</div>
-          </div>
+      <TableRow key={s.merchantKey}>
+        <TableCell className="w-full max-w-0 sm:w-auto sm:max-w-72">
+          <div className="truncate font-semibold">{name}</div>
+          {extra && <div className="text-xs whitespace-normal text-muted-foreground">{extra}</div>}
+          <div className="truncate text-xs text-muted-foreground lg:hidden">{c ? label(c) : shortAccountLabel(accounts.get(s.accountId))}</div>
+        </TableCell>
+        <TableCell className="max-w-56 max-lg:hidden">{c ? <CategoryPill category={c} byId={byId} /> : <span className="text-muted-foreground">{shortAccountLabel(accounts.get(s.accountId))}</span>}</TableCell>
+        <TableCell className={cn('whitespace-normal text-muted-foreground', s.active && s.nextDate < today && 'text-s-duvida')}>{quando(s)}</TableCell>
+        <TableCell className="text-right text-muted-foreground max-sm:hidden" title={share}><Money cents={s.yearlyCents} plain /></TableCell>
+        <TableCell className="text-right font-semibold"><Money cents={s.period === 'mensal' ? s.amountCents : Math.round(s.yearlyCents / 12)} plain /></TableCell>
+        <TableCell className="w-px pl-0 text-right sm:pl-6">
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Mais ações de ${name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -86,48 +97,42 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
               <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(s)}>Excluir</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-        <div>
-          <div><Money cents={s.yearlyCents} className="text-xl font-semibold" /> <span className="text-xs text-muted-foreground">por ano</span></div>
-          <div className="truncate text-xs text-muted-foreground">
-            {s.period === 'mensal' ? `${formatBRL(s.amountCents)} por mês` : 'uma vez por ano'}
-            {' · '}{s.active ? (s.nextDate < today ? `atrasada (${dayMonth(s.nextDate)})` : `próxima ${dayMonth(s.nextDate)}`) : s.canceledAt ? `cancelada em ${dayMonth(s.canceledAt)}` : s.refundedAt ? `estornada em ${dayMonth(s.refundedAt)}` : s.lastDate && `última em ${dayMonth(s.lastDate)}`}
-          </div>
-        </div>
-        {!simples && share !== null && <div className="flex flex-col gap-1.5"><Progress value={share} style={ico(tintOf(name))} className={cn('h-1.5', ICO_BAR)} aria-label={`${share}% do total`} /><span className="text-xs text-muted-foreground">{share}% do que você gasta com assinaturas</span></div>}
-        {s.active && (!s.lastDate || s.informed || s.previousAmountCents !== null) && (
-          <div className="mt-auto border-t pt-3 text-xs">
-            {!s.lastDate
-              ? <span className="text-muted-foreground">Adicionada por você · ainda não apareceu no extrato</span>
-              : s.informed
-              ? <span className="text-muted-foreground">Valor informado por você · a última cobrança foi {formatBRL(s.lastCents)}</span>
-              : s.previousAmountCents !== null && <span className="text-s-duvida">Subiu de {formatBRL(s.previousAmountCents)} pra {formatBRL(s.amountCents)} (+{Math.round(((s.amountCents - s.previousAmountCents) / s.previousAmountCents) * 100)}%)</span>}
-          </div>
-        )}
-      </Card>
+        </TableCell>
+      </TableRow>
     )
   }
+  const tabela = (list: Subscription[], data: string) => (
+    <Card className="p-2.5 sm:p-3">
+      <Table>
+        <TableHeader><TableRow>
+          <TableHead>Assinatura</TableHead><TableHead className="max-lg:hidden">Categoria</TableHead><TableHead>{data}</TableHead><TableHead className="text-right max-sm:hidden">Por ano</TableHead><TableHead className="text-right">Por mês</TableHead><TableHead><span className="sr-only">Ações</span></TableHead>
+        </TableRow></TableHeader>
+        <TableBody>{list.map(linha)}</TableBody>
+      </Table>
+    </Card>
+  )
 
   const active = subs.filter(s => s.active).sort((a, b) => b.yearlyCents - a.yearlyCents), stopped = subs.filter(s => !s.active)
   return (
     <>
-      <PageHeader title="Assinaturas" subtitle={subs.length ? plural(t.active, 'ativa', 'ativas') : 'Cobranças que se repetem todo mês ou todo ano. Compras parceladas não entram.'}
-        actions={<Button size="sm" onClick={() => setEditing('nova')}><Plus aria-hidden />Adicionar assinatura</Button>} />
+      <PageHeader title="Assinaturas" subtitle={subs.length ? `${plural(t.active, 'ativa', 'ativas')}. As que se repetem nos lançamentos entram sozinhas.` : 'Cobranças que se repetem todo mês ou todo ano. Compras parceladas não entram.'}
+        actions={<Button onClick={() => setEditing('nova')}><Plus aria-hidden />Adicionar</Button>} />
       {editing && <ManualDialog sub={editing === 'nova' ? null : editing} onClose={() => setEditing(null)} />}
       {pricing && <ValorDialog sub={pricing} name={nameOf(pricing)} onClose={() => setPricing(null)} />}
       {renaming && <ApelidoDialog alvo={renaming} onClose={() => setRenaming(null)} />}
-      {error && <div role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">{error}</div>}
+      {error && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-xs">{error}</div>}
       {subs.length === 0 ? (
-        <Card className="p-5 text-sm text-muted-foreground">Nenhuma cobrança repetida encontrada ainda. Elas aparecem depois de 3 meses de lançamentos, ou agora mesmo em "Adicionar assinatura".</Card>
+        <Card className="text-sm text-muted-foreground">Nenhuma cobrança repetida encontrada ainda. Elas aparecem depois de 3 meses de lançamentos, ou agora mesmo em "Adicionar".</Card>
       ) : (
-        <div className="flex flex-col gap-4">
-          <HeroCard label="Por mês, suas assinaturas custam" value={<Money cents={t.monthlyCents} />}
-            side={<HeroList title="Próximas cobranças" items={next.map(n => ({ key: n.merchantKey, name: nameOf(n), detail: n.nextDate < today ? 'atrasada' : dayMonth(n.nextDate), value: <Money cents={n.amountCents} /> }))} />}>
-            <b className="text-foreground">{formatBRL(t.yearlyCents)}</b> por ano{t.active > 1 && !simples && <>. A mais cara é <b className="text-foreground">{nameOf(active[0])}</b>, {Math.round((active[0].yearlyCents / t.yearlyCents) * 100)}% do total</>}.
-          </HeroCard>
+        <>
+          <Faixa items={[
+            { label: 'Por mês', value: <Money cents={t.monthlyCents} />, sub: plural(t.active, 'ativa', 'ativas') },
+            { label: 'Por ano', value: <Money cents={t.yearlyCents} />, sub: 'no ritmo de hoje' },
+            ...(t.active > 1 && !simples ? [{ label: 'Mais cara', value: <Money cents={Math.round(active[0].yearlyCents / 12)} />, sub: `${nameOf(active[0])}, ${Math.round((active[0].yearlyCents / t.yearlyCents) * 100)}%` }] : []),
+          ]} />
 
           {fresh && (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-sav/40 bg-sav/5 p-3">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sav/40 bg-sav/5 px-4 py-3">
               <LetterGlyph name={nameOf(fresh)} />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">{nameOf(fresh)} parece uma assinatura nova</div>
@@ -140,12 +145,32 @@ export function Assinaturas({ onOpenLancamentos }: { onOpenLancamentos(): void }
             </div>
           )}
 
-          {active.length > 0 && <div className="grid items-stretch gap-4 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">{active.map(card)}</div>}
+          {next.length > 0 && (
+            <Card className="gap-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                <h2 className="text-base font-semibold">Próximas cobranças</h2>
+                <span className="text-xs text-muted-foreground">{perto.length ? 'nos próximos 30 dias' : 'nenhuma nos próximos 30 dias'}</span>
+              </div>
+              <ol className="grid grid-cols-3 gap-2 sm:gap-2.5 lg:grid-cols-6">
+                {next.map((n, i) => (
+                  <li key={n.merchantKey} data-bloco={i ? undefined : ''} className={cn('flex min-w-0 flex-col rounded-2xl px-3 py-3 sm:px-3.5', i ? 'bg-muted/60' : 'bg-bloco text-foreground')}>
+                    <span className="truncate text-xs text-muted-foreground">{n.nextDate < today ? 'atrasada' : MONTHS[Number(n.nextDate.slice(5, 7)) - 1]}</span>
+                    <b className="text-kpi leading-tight font-semibold">{n.nextDate.slice(8, 10)}</b>
+                    <span className="mt-2 truncate text-xs font-semibold">{nameOf(n)}</span>
+                    <Money cents={n.amountCents} plain className="text-xs font-semibold" />
+                  </li>
+                ))}
+              </ol>
+              {perto.length > next.length && <p className="text-xs text-muted-foreground">E mais {perto.length - next.length} até lá.</p>}
+            </Card>
+          )}
+
+          {active.length > 0 && tabela(active, 'Próxima')}
           {!simples && stopped.length > 0 && <>
-            <h2 className="mt-2 text-sm font-semibold">Canceladas e paradas · {stopped.length} <span className="font-normal text-muted-foreground">marcadas "cancelei" ou sem cobrança há mais de {STOPPED_AFTER.mensal} dias (mensais) ou {STOPPED_AFTER.anual} dias (anuais)</span></h2>
-            <div className="grid items-stretch gap-4 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">{stopped.map(card)}</div>
+            <h2 className="text-base font-semibold">Canceladas e paradas · {stopped.length} <span className="block text-xs font-normal text-muted-foreground">marcadas "cancelei" ou sem cobrança há mais de {STOPPED_AFTER.mensal} dias (mensais) ou {STOPPED_AFTER.anual} dias (anuais)</span></h2>
+            {tabela(stopped, 'Situação')}
           </>}
-        </div>
+        </>
       )}
 
       <AlertDialog open={!!removing} onOpenChange={o => { if (!o) setRemoving(null) }}>

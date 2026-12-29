@@ -6,12 +6,14 @@ import { Login } from "./cloud/Login";
 import { useSession } from "./cloud/session";
 import { configMissing } from "./cloud/supabase";
 import { UpdateBanner } from "./ui/Atualizacao";
+import { Abrindo } from "./ui/Abrindo";
 import { Bloqueio } from "./ui/Bloqueio";
 import { bindOnboarding } from "./onboarding/state";
 import { ActingOwnerProvider } from "./cloud/actingOwner";
 import "./ui/theme"; // aplica o tema antes da primeira tela
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/instrument-sans";
 import "./index.css"; // Tailwind + tokens do shadcn
 
 // build sem as VITE_SUPABASE_*: aviso claro e a faixa do updater, para o app de mesa ainda receber a versão corrigida
@@ -27,7 +29,7 @@ const ConfigAusente = () => (
 
 function Root() {
   const session = useSession();
-  if (session === undefined) return null; // lendo a sessão guardada: nem Login nem app, sem piscar a tela de entrar
+  if (session === undefined) return <Abrindo />; // lendo a sessão guardada: nem Login nem app, sem piscar a tela de entrar
   if (session) bindOnboarding(session.userId, session.onboarded); // antes do App montar: o wizard depende de quem entrou
   return session ? <Bloqueio key={session.userId} userId={session.userId}><ActingOwnerProvider self={session.userId} selfName={session.name}><DataProvider><App /></DataProvider></ActingOwnerProvider></Bloqueio> : <Login />;
 }

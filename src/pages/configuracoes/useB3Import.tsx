@@ -1,3 +1,4 @@
+import { Upload } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useRef, useState, type ReactNode } from 'react'
 import type { AssetType } from '../../domain/types'
@@ -52,13 +53,13 @@ export function useB3Import(): { button(label: string, variant?: 'default' | 'ou
   return {
     button: (label, variant = 'outline') => (
       <>
-        <Button size="sm" variant={variant} disabled={busy} onClick={() => input.current?.click()}>{label}</Button>
+        <Button variant={variant} disabled={busy} onClick={() => input.current?.click()}><Upload aria-hidden />{label}</Button>
         <Input ref={input} type="file" accept=".xlsx" multiple className="hidden" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void pick(f) }} />
       </>
     ),
     panel: (error || pending || summary) && (
       <div className="mt-2.5 flex flex-col gap-2 text-sm">
-        {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive">{error}</div>}
+        {error && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-destructive">{error}</div>}
         {pending && p && (
           <div className="rounded-md border bg-card px-3 py-2.5">
             {pending.name}: {p.trades.length} operações, {p.dividends.length} proventos, {p.events.length} eventos{p.rfMoves.length + p.rfPositions.length > 0 && `, ${p.rfMoves.length} movimentações e ${p.rfPositions.length} títulos de renda fixa`} e {p.toReview.length} itens para revisar.
@@ -89,7 +90,7 @@ export function useB3Import(): { button(label: string, variant?: 'default' | 'ou
           </div>
         )}
         {summary && (
-          <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-muted-foreground">
+          <div className="rounded-2xl bg-muted/60 px-4 py-3 text-muted-foreground">
             Última importação<br />{summary.counts}
             {summary.applied.length > 0 && <><br />Eventos aplicados: {summary.applied.join(' · ')}</>}
             {summary.toReview.length > 0 && <><br /><span className="text-s-duvida">Não importados, revise e lance à mão se fizer sentido:</span> {summary.toReview.join(' · ')}</>}

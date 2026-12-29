@@ -1,21 +1,22 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { CalendarRange, ChevronLeft, ChevronRight, Percent, Sprout, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { addMonths, formatBRL, formatCents, monthOf } from '../domain/money'
 import type { Month } from '../domain/types'
 import { todayISO, useData } from '../state/DataProvider'
-import { HBars } from '../ui/charts'
+import { HBars, shortBRL } from '../ui/charts'
+import { MonthNav } from '../ui/MonthNav'
 import { useViewMode } from '../ui/mode'
 import { useB3Import } from './configuracoes/useB3Import'
 import { buildDividend, byTicker, filterDividends, groupByMonth, KINDS, summary, yearTable, yieldOnCost, type DividendForm } from './proventos/build'
 import { rfJuros } from '../domain/rendaFixa'
 import { DateField } from '../ui/DateField'
 import { Select } from '../ui/Select'
-import { brDay as brDate, errText, monthName, plural } from '../domain/text'
+import { brDay as brDate, errText, monthName } from '../domain/text'
 import { cn } from '@/lib/utils'
 import { PageHeader } from '@/components/PageHeader'
-import { HeroCard, HeroList } from '@/components/HeroCard'
-import { KpiCard } from '@/components/KpiCard'
+import { Faixa } from '@/components/Faixa'
+import { HeroCard, HeroLinhas } from '@/components/HeroCard'
 import { Money } from '@/components/Money'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,17 +24,14 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 
-const ERR = 'rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive'
-const INFO = 'rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground'
+const ERR = 'rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive'
+const INFO = 'rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground'
 const FIELD = 'grid gap-1.5 text-xs font-normal text-muted-foreground'
-const H2 = 'text-sm font-semibold text-foreground'
+const H2 = 'text-base font-semibold text-foreground'
 const NUM = 'text-right font-mono tabular-nums'
-const KIND_TONE: Record<string, string> = {
-  Rendimento: 'border-primary/30 bg-primary/10 text-primary', Dividendo: 'bg-muted text-muted-foreground', JCP: 'border-s-duvida/30 bg-s-duvida/10 text-s-duvida', 'Juros RF': 'border-sav/30 bg-sav/10 text-sav',
-}
 
 const pct = (p: number) => `${(p * 100).toFixed(1).replace('.', ',')}%`
 const signedPct = (p: number) => `${p >= 0 ? '+' : '−'}${pct(Math.abs(p))}`
@@ -83,13 +81,17 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
   const year = month.slice(0, 4)
   const yearMonths = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}` as Month)
   const max = Math.max(1, ...yearMonths.map(m => totals.get(m) ?? 0))
+  const corridos = yearMonths.filter(m => m >= first && m <= thisMonth)
+  const media = corridos.reduce((t, m) => t + (totals.get(m) ?? 0), 0) / Math.max(1, corridos.length)
+  // a barra mais alta deixa espaço em cima para o número dela
+  const alto = (c: number) => (c / max) * 0.88
   const prev = addMonths(month, -1)
 
   const sm = summary(all, today)
   const yoc = yieldOnCost(sm.last12, derived.portfolio.rows)
   // dividend yield: a mesma conta sobre o valor de mercado de hoje (só quem tem cotação), FII e ação separados porque um mascara o outro
   const dyOf = (type: 'FII' | 'Ação') => yieldOnCost(sm.last12, derived.portfolio.rows.flatMap(r => (r.assetType === type && r.valueCents ? [{ ticker: r.ticker, costCents: r.valueCents }] : []))).total
-  const dy = ([['FIIs', dyOf('FII')], ['ações', dyOf('Ação')]] as const).filter(([, v]) => v !== null)
+  const dy = ([['FIIs', dyOf('FII')], ['Ações', dyOf('Ação')]] as const).filter(([, v]) => v !== null)
   const years = yearTable(all)
   const periodList = period === '12m' ? sm.last12 : period === 'tudo' ? all : all.filter(d => d.payDate.startsWith(period))
   const ranking = byTicker(periodList)
@@ -106,21 +108,22 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
 
   const line = (r: Row) => (
     <TableRow key={r.key}>
-      <TableCell className="w-14 text-muted-foreground">{brDate(r.date)}</TableCell>
-      <TableCell className="max-w-48 truncate font-medium">{r.id && !ticker
-        ? <Button variant="link" size="xs" className="h-auto p-0 font-medium text-foreground" title={`Ver todos os pagamentos de ${r.ticker}`} onClick={() => setTicker(r.ticker)}>{r.ticker}</Button>
-        : r.ticker}</TableCell>
-      <TableCell className="text-muted-foreground max-sm:hidden">{shortBroker(r.broker)}{r.source && r.source !== 'b3' && <> <Badge variant="secondary">{r.source}</Badge></>}</TableCell>
-      <TableCell className="text-right"><Badge variant="outline" className={KIND_TONE[r.kind]}>{r.kind}</Badge></TableCell>
-      <TableCell className={cn(NUM, 'text-pos')}>+{formatCents(r.cents)}</TableCell>
-      <TableCell className="w-10 text-right">{r.id && <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`Excluir ${r.ticker} de ${brDate(r.date)}`} title="Excluir" onClick={() => setConfirm(r.id)}><Trash2 aria-hidden /></Button>}</TableCell>
+      <TableCell className="text-muted-foreground">{brDate(r.date)}</TableCell>
+      <TableCell className="max-w-40 truncate font-semibold">{r.id && !ticker
+        ? <Button variant="link" size="sm" className="h-auto p-0 text-sm font-semibold text-foreground" title={`Ver todos os pagamentos de ${r.ticker}`} onClick={() => setTicker(r.ticker)}>{r.ticker}</Button>
+        : r.ticker}<span className="block text-xs font-normal text-muted-foreground sm:hidden">{r.kind}</span></TableCell>
+      <TableCell className="max-sm:hidden"><Badge variant="secondary">{r.kind}</Badge></TableCell>
+      <TableCell className="text-muted-foreground max-sm:hidden">{shortBroker(r.broker)}{r.source && r.source !== 'b3' && ` (${r.source === 'manual' ? 'à mão' : r.source})`}</TableCell>
+      <TableCell className={cn(NUM, 'font-semibold')}>{formatCents(r.cents)}</TableCell>
+      <TableCell className="w-px pl-0 text-right">{r.id && <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={`Excluir ${r.ticker} de ${brDate(r.date)}`} title="Excluir" onClick={() => setConfirm(r.id)}><Trash2 aria-hidden /></Button>}</TableCell>
     </TableRow>
   )
+  const cabecalho = <TableHeader><TableRow><TableHead>Dia</TableHead><TableHead>Ativo</TableHead><TableHead className="max-sm:hidden">Tipo</TableHead><TableHead className="max-sm:hidden">Corretora</TableHead><TableHead className="text-right">Valor</TableHead><TableHead className="pl-0"><span className="sr-only">Ações</span></TableHead></TableRow></TableHeader>
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title="Proventos" subtitle="dividendos, JCP e rendimentos que caíram na corretora" className="mb-0"
-        actions={<>{b3.button('Importar da B3')}<Button size="sm" onClick={() => { setForm(emptyForm()); setFormError(null) }}>+ Provento</Button></>} />
+    <>
+      <PageHeader title="Proventos"
+        actions={<><MonthNav month={month} onChange={go} min={first} max={thisMonth} />{b3.button('Importar da B3')}<Button onClick={() => { setForm(emptyForm()); setFormError(null) }}><Plus aria-hidden />Provento</Button></>} />
       {error && <div role="alert" className={ERR}>{error}</div>}
       {b3.panel}
       <Dialog open={form !== null} onOpenChange={o => { if (!o) setForm(null) }}>
@@ -143,75 +146,73 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
 
       {all.length === 0 && juros.length === 0 ? <div className={INFO}>Nenhum provento ainda. Lance um provento ou importe os Proventos Recebidos da B3.</div> : (<>
         <HeroCard label={`Em ${monthName(month).toLowerCase()}${year !== thisMonth.slice(0, 4) ? ` de ${year}` : ''} você recebeu`} value={<Money cents={recebeu} />}
-          side={<HeroList title="Quem mais pagou" items={pagadores.map(([name, c]) => ({ key: name, name, value: <Money cents={c} /> }))} />}>
-          {recebeu > 0 && <>{plural(count.get(month) ?? 0, 'pagamento', 'pagamentos')}{month === thisMonth && ' até hoje'}. </>}
-          {antes > 0 && (recebeu >= antes ? <><b className="text-pos">{formatBRL(recebeu - antes)} a mais</b> que {monthName(prev).toLowerCase()}.</>
-            : month === thisMonth ? <>Em {monthName(prev).toLowerCase()} foram <b className="text-foreground">{formatBRL(antes)}</b>.</>
-            : <><b className="text-destructive">{formatBRL(antes - recebeu)} a menos</b> que {monthName(prev).toLowerCase()}.</>)}
+          side={recebeu > 0 && <HeroLinhas items={[
+            { label: `Pagamentos${month === thisMonth ? ' até hoje' : ''}`, value: count.get(month) ?? 0 },
+            { label: 'Quem mais pagou', value: <span className="block max-w-44 truncate" title={pagadores[0][0]}>{pagadores[0][0]}</span>, detail: `${formatBRL(pagadores[0][1])}${pagadores.length > 1 ? `, depois ${pagadores.slice(1).map(x => x[0]).join(' e ')}` : ''}` },
+          ]} />}>
+          {antes > 0 && (recebeu >= antes ? <><b className="text-foreground">{formatBRL(recebeu - antes)} a mais</b> que {monthName(prev).toLowerCase()}</>
+            : month === thisMonth ? <>Em {monthName(prev).toLowerCase()} foram <b className="text-foreground">{formatBRL(antes)}</b></>
+            : <><b className="text-foreground">{formatBRL(antes - recebeu)} a menos</b> que {monthName(prev).toLowerCase()}</>)}
         </HeroCard>
-        <div className="grid grid-cols-2 items-stretch gap-4 lg:grid-cols-3">
-          <KpiCard about="proventos" icon={<CalendarRange />} className="col-span-2 lg:col-span-1" label="Últimos 12 meses" value={<Money cents={sm.last12Cents} />} sub={`${formatBRL(sm.avg12Cents)} por mês`} />
-          <KpiCard about="mercado" icon={<Percent />} label="Dividend yield" sub="12 meses, sobre o valor de hoje"
-            value={dy.length ? <span className="flex flex-wrap items-baseline gap-x-3">{dy.map(([k, v]) => <span key={k}>{pct(v!)}<span className="ml-1 text-xs font-normal text-muted-foreground">{k}</span></span>)}</span> : '—'} />
-          <KpiCard about="rendimento" icon={<Sprout />} label="Rende sobre o custo" value={yoc.total === null ? '—' : pct(yoc.total)} sub="por ano, sobre o que você pagou na carteira atual" />
-        </div>
+        <Faixa items={[
+          { label: 'Em 12 meses', value: <Money cents={sm.last12Cents} />, sub: `média de ${formatBRL(sm.avg12Cents)} por mês` },
+          { label: 'Rende por ano', value: yoc.total === null ? '—' : pct(yoc.total), sub: 'sobre o que você pagou' },
+          ...dy.map(([k, v]) => ({ label: k, value: pct(v!), sub: <span title="12 meses, sobre o valor de hoje">dividend yield</span> })),
+        ]} />
 
-        <Card className="gap-3 p-4">
+        <Card className="gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1">
-              <h2 className={cn(H2, 'mr-2')}>Por mês</h2>
-              <Button variant="ghost" size="icon-sm" aria-label="Ano anterior" disabled={year <= first.slice(0, 4)} onClick={() => go(addMonths(month, -12))}><ChevronLeft aria-hidden /></Button>
-              <span className="min-w-10 text-center font-mono text-sm tabular-nums" aria-live="polite">{year}</span>
-              <Button variant="ghost" size="icon-sm" aria-label="Próximo ano" disabled={year >= thisMonth.slice(0, 4)} onClick={() => go(addMonths(month, 12))}><ChevronRight aria-hidden /></Button>
+              <h2 className={H2} aria-live="polite">Mês a mês em {year}</h2>
+              <Button variant="ghost" size="icon-xs" className="ml-1" aria-label="Ano anterior" disabled={year <= first.slice(0, 4)} onClick={() => go(addMonths(month, -12))}><ChevronLeft aria-hidden /></Button>
+              <Button variant="ghost" size="icon-xs" aria-label="Próximo ano" disabled={year >= thisMonth.slice(0, 4)} onClick={() => go(addMonths(month, 12))}><ChevronRight aria-hidden /></Button>
             </div>
-            <span className="text-xs text-muted-foreground max-sm:hidden">clique num mês pra ver os pagamentos</span>
+            {media > 0 && <span className="text-xs text-muted-foreground max-sm:hidden">a linha é a média, {formatBRL(Math.round(media))}</span>}
           </div>
-          <ToggleGroup type="multiple" value={[month]} rovingFocus={false} spacing={1} className="flex h-44 w-full items-end gap-1 sm:gap-3" aria-label={`Proventos por mês em ${year}`}>
-            {yearMonths.map(m => {
-              const v = totals.get(m) ?? 0, on = m === month, out = m > thisMonth || m < first
-              return (
-                <ToggleGroupItem key={m} value={m} disabled={out} aria-label={`${monthLabel(m)}: ${formatBRL(v)}`} title={`${monthLabel(m)}: ${formatBRL(v)}`}
-                  onClick={() => go(m)}
-                  className="group flex h-full min-w-0 flex-1 shrink flex-col items-center justify-end gap-1 px-0 font-normal hover:bg-transparent data-[state=on]:bg-transparent disabled:pointer-events-auto disabled:cursor-default disabled:opacity-100">
-                  <span className={cn('font-mono text-2xs tabular-nums text-foreground', !on && 'max-sm:invisible text-muted-foreground')}>{formatCents(v)}</span>
-                  <span className={cn('w-full max-w-12 rounded-t-sm transition-colors', out ? 'bg-muted/50' : on ? 'bg-primary' : 'bg-primary/30 group-hover:bg-primary/50')}
-                    style={{ height: `${Math.max(v ? 3 : 1, (v / max) * 100)}%` }} />
-                  <span className={cn('text-2xs sm:text-2xs', on ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{monthName(m).slice(0, 3).toLowerCase()}</span>
-                </ToggleGroupItem>
-              )
-            })}
-          </ToggleGroup>
+          <div className="relative">
+            <ToggleGroup type="multiple" value={[month]} rovingFocus={false} spacing={1} className="flex h-46 w-full items-end gap-1 sm:h-51 sm:gap-2.5" aria-label={`Proventos por mês em ${year}`}>
+              {yearMonths.map(m => {
+                const v = totals.get(m) ?? 0, on = m === month, out = m > thisMonth || m < first
+                return (
+                  <ToggleGroupItem key={m} value={m} disabled={out} aria-label={`${monthLabel(m)}: ${formatBRL(v)}`} title={`${monthLabel(m)}: ${formatBRL(v)}`}
+                    onClick={() => go(m)}
+                    className="group flex h-full min-w-0 flex-1 shrink flex-col items-center gap-0 px-0 font-normal hover:bg-transparent data-[state=on]:bg-transparent disabled:pointer-events-auto disabled:cursor-default disabled:opacity-100">
+                    <span className="flex min-h-0 w-full flex-1 flex-col items-center justify-end">
+                      {v > 0 && <span className={cn('relative z-10 mb-1 bg-card px-1 text-2xs leading-tight font-semibold tabular-nums max-sm:hidden', on ? 'text-foreground' : 'text-muted-foreground')}>{shortBRL(v)}</span>}
+                      <span className={cn('w-full shrink-0 transition-colors', out ? 'bg-muted/50' : on ? 'bg-primary' : 'bg-primary/30 group-hover:bg-primary/50')}
+                        style={{ height: `${Math.max(v ? 3 : 1, alto(v) * 100)}%` }} />
+                    </span>
+                    <span className={cn('h-6 pt-1.5 text-2xs leading-tight', on ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{monthName(m).slice(0, 3).toLowerCase()}</span>
+                  </ToggleGroupItem>
+                )
+              })}
+            </ToggleGroup>
+            {media > 0 && <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-muted-foreground" style={{ bottom: `calc(1.5rem + (100% - 1.5rem) * ${alto(media)})` }} />}
+          </div>
         </Card>
 
-        <Card className="gap-2 p-4">
-          {ticker ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className={H2}>{ticker} · todos os meses</h2>
+        <Card className="gap-1 p-2.5 sm:p-3">
+          {ticker && (
+            <div className="flex flex-wrap items-center gap-2 px-3 pt-2">
+              <h2 className={H2}>{ticker}, todos os meses</h2>
               <Button variant="ghost" size="xs" onClick={() => setTicker('')}><X aria-hidden /> limpar</Button>
               <span className="ml-auto text-xs text-muted-foreground">{formatBRL(tickerGroups.reduce((s, g) => s + g.totalCents, 0))}</span>
             </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1">
-              <Button variant="ghost" size="icon-sm" aria-label="Mês anterior" disabled={month <= first} onClick={() => go(prev)}><ChevronLeft aria-hidden /></Button>
-              <h2 className={cn(H2, 'min-w-32 text-center')} aria-live="polite">{monthLabel(month)}</h2>
-              <Button variant="ghost" size="icon-sm" aria-label="Próximo mês" disabled={month >= thisMonth} onClick={() => go(addMonths(month, 1))}><ChevronRight aria-hidden /></Button>
-              <span className="ml-auto text-xs text-muted-foreground">{formatBRL(totals.get(month) ?? 0)} · {plural(monthRows.length, 'pagamento', 'pagamentos')}</span>
-            </div>
           )}
           {ticker ? (
-            <Table><TableBody>
+            <Table>{cabecalho}<TableBody>
               {tickerGroups.map(g => [
-                <TableRow key={g.month} className="bg-muted/40 font-semibold hover:bg-muted/40"><TableCell colSpan={4}>{monthLabel(g.month)}</TableCell><TableCell className={NUM}>{formatCents(g.totalCents)}</TableCell><TableCell /></TableRow>,
+                <TableRow key={g.month} className="bg-muted/40 font-semibold hover:bg-muted/40"><TableCell colSpan={2}>{monthLabel(g.month)}</TableCell><TableCell colSpan={2} className="max-sm:hidden" /><TableCell className={NUM}>{formatCents(g.totalCents)}</TableCell><TableCell /></TableRow>,
                 ...g.items.map(d => line(divRow(d))),
               ])}
             </TableBody></Table>
-          ) : monthRows.length === 0 ? <p className="py-2 text-sm text-muted-foreground">Nenhum provento em {monthLabel(month).toLowerCase()}.</p> : (
-            <Table><TableBody>{monthRows.map(line)}</TableBody></Table>
+          ) : monthRows.length === 0 ? <p className="p-3 text-sm text-muted-foreground">Nenhum provento em {monthLabel(month).toLowerCase()}.</p> : (
+            <Table>{cabecalho}<TableBody>{monthRows.map(line)}</TableBody></Table>
           )}
         </Card>
 
-        {!simples && <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
-          <Card className="h-full min-w-0 gap-3 p-4">
+        {!simples && <div className="grid grid-cols-1 items-stretch gap-4.5 md:gap-6 lg:grid-cols-2">
+          <Card className="h-full min-w-0 gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className={H2}>Por ativo</h2>
               <Select ariaLabel="Período" value={period} onChange={setPeriod} options={[{ value: '12m', label: 'Últimos 12 meses' }, ...years.map(y => ({ value: y.year, label: y.year })), { value: 'tudo', label: 'Tudo' }]} />
@@ -224,7 +225,7 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
               }))} />
             {ranking.length > 10 && <p className="text-xs text-muted-foreground">+ {ranking.length - 10} ativos com {formatBRL(ranking.slice(10).reduce((s, t) => s + t.totalCents, 0))}</p>}
           </Card>
-          <Card className="h-full min-w-0 gap-2 p-4">
+          <Card className="h-full min-w-0 gap-2">
             <h2 className={H2}>Por ano</h2>
             <Table>
               <TableBody>
@@ -256,6 +257,6 @@ export function Proventos({ initialMonth = '' }: { initialMonth?: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }

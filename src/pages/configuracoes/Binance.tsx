@@ -4,10 +4,12 @@ import { useData } from '../../state/DataProvider'
 import { errText } from '../../domain/text'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
+import { SettingItem } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
 /** Chave só de leitura da Binance, guardada no Vault do Supabase (do dono); o segredo só fica na tela enquanto é digitado. */
@@ -45,26 +47,20 @@ export function Binance() {
 
   return (
     <Card className="gap-3 p-4">
-      <h2 className="text-sm font-semibold text-foreground">Cripto <span className="font-normal text-muted-foreground">· saldos, só leitura</span></h2>
-      <div className="flex items-center gap-3 rounded-md border px-3 py-2.5">
-        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-xs font-bold text-foreground" aria-hidden>B</span>
-        <div className="min-w-0 flex-1">
-          <b className="text-sm text-foreground">Binance</b>
-          <div className={cn('text-xs', saved && binance.error ? 'text-destructive' : 'text-muted-foreground')}>{saved === null ? '…' : saved ? binance.error ?? 'Chave salva no cofre' : leftover ? 'Não conectada · o último saldo lido ainda conta no patrimônio' : 'Não conectada'}</div>
-        </div>
+      <SettingItem title="Binance" sub={<span className={cn(saved && binance.error && 'text-destructive')}>{saved === null ? <><span className="sr-only">Carregando…</span><Skeleton className="mt-1 h-3 w-56" /></> : saved ? binance.error ?? 'Cripto, só leitura. Chave salva no cofre' : leftover ? 'Não conectada: o último saldo lido ainda conta no patrimônio' : 'Cripto, não conectada'}</span>}>
         {saved && (binance.error
-          ? <Badge variant="outline" className="border-destructive/40 text-destructive">erro</Badge>
-          : <Badge variant="outline" className="border-primary/40 text-primary">ok</Badge>)}
+          ? <Badge variant="erro">erro</Badge>
+          : <Badge variant="ok">ok</Badge>)}
         {(saved || leftover) && !confirm && <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>{saved ? 'Remover chave' : 'Remover saldos'}</Button>}
         {saved === false && !connecting && <Button size="sm" variant="outline" onClick={() => setConnecting(true)}>Conectar</Button>}
-      </div>
+      </SettingItem>
       <AlertDialog open={confirm} onOpenChange={o => { if (!o && !busy) setConfirm(false) }}>
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>Remover {leftover ? 'os saldos' : 'a chave'} da Binance?</AlertDialogTitle>
             <AlertDialogDescription>Os saldos saem do patrimônio. Para voltar, é só conectar de novo.</AlertDialogDescription>
           </AlertDialogHeader>
-          {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+          {error && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
           <AlertDialogFooter>
             <AlertDialogCancel size="sm" disabled={busy}>Cancelar</AlertDialogCancel>
             {/* botão comum: o diálogo fica aberto até a remoção terminar */}
@@ -87,7 +83,7 @@ export function Binance() {
           </div>
         </div>
       </>}
-      {error && !confirm && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+      {error && !confirm && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
     </Card>
   )
 }

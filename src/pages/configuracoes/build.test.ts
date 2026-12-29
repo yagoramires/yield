@@ -47,7 +47,7 @@ describe('b3Summary', () => {
       },
       { ignored: 7, toReview: [{ date: '2024-06-10', movimentacao: 'Amortização', produto: 'HGLG11 - CSHG LOGISTICA FII' }] },
     )).toEqual({
-      counts: '38 proventos · 12 substituíram os da planilha · 5 já existiam · 1 evento já existia · 2 leilões de fração lançados como venda · 9 posições conferidas com a B3 · 7 movimentações ignoradas (liquidações e frações; as compras e vendas vêm do relatório de Negociação)',
+      counts: '38 proventos, 12 substituíram os da planilha, 5 já existiam, 1 evento já existia, 2 leilões de fração lançados como venda, 9 posições conferidas com a B3, 7 movimentações ignoradas (liquidações e frações; as compras e vendas vêm do relatório de Negociação)',
       applied: ['ITSA4 bonificação +160 (20/04/2024)', 'MGLU3 grupamento −1000 (02/05/2024)', 'BBAS3 desdobramento +0,5 (02/05/2024)'],
       toReview: ['Amortização HGLG11 (10/06/2024)', 'Atualização WEGE3 (12/06/2024): B3: 125, yield: 100'],
     })
@@ -56,9 +56,9 @@ describe('b3Summary', () => {
 
 describe('refreshLine', () => {
   it('conta ok e falhas, listando as que falharam', () => {
-    expect(refreshLine({ ok: ['ITSA4.SA', 'BBAS3.SA'], failed: [] })).toBe('2 ok · 0 falharam')
-    expect(refreshLine({ ok: ['ITSA4.SA'], failed: ['XXXX3.SA', 'YYYY3.SA'] })).toBe('1 ok · 2 falharam (XXXX3.SA, YYYY3.SA)')
-    expect(refreshLine({ ok: [], failed: ['XXXX3.SA'] })).toBe('0 ok · 1 falhou (XXXX3.SA)')
+    expect(refreshLine({ ok: ['ITSA4.SA', 'BBAS3.SA'], failed: [] })).toBe('2 ok, 0 falharam')
+    expect(refreshLine({ ok: ['ITSA4.SA'], failed: ['XXXX3.SA', 'YYYY3.SA'] })).toBe('1 ok, 2 falharam (XXXX3.SA, YYYY3.SA)')
+    expect(refreshLine({ ok: [], failed: ['XXXX3.SA'] })).toBe('0 ok, 1 falhou (XXXX3.SA)')
   })
 })
 
@@ -104,8 +104,8 @@ describe('validateSource', () => {
 
 describe('orcamentoImportSummary', () => {
   it('contagens e fonte criada', () => {
-    expect(orcamentoImportSummary({ months: 11, lines: 186, skipped: 0 })).toBe('11 meses · 186 linhas · 0 já existiam')
-    expect(orcamentoImportSummary({ months: 1, lines: 1, skipped: 2 })).toBe('1 mês · 1 linha · 2 já existiam')
+    expect(orcamentoImportSummary({ months: 11, lines: 186, skipped: 0 })).toBe('11 meses, 186 linhas, 0 já existiam')
+    expect(orcamentoImportSummary({ months: 1, lines: 1, skipped: 2 })).toBe('1 mês, 1 linha, 2 já existiam')
   })
 })
 
@@ -145,9 +145,9 @@ describe('b3Summary com renda fixa', () => {
   it('conta movimentações e títulos, e o que já existia', () => {
     const base = { notes: 0, notesSkipped: 0, trades: 0, tradesSkipped: 0, dividends: 0, dividendsSkipped: 0, replaced: 0, eventsSkipped: 0, applied: [], sales: 0, checked: 0, review: [], issuers: 0 }
     expect(b3Summary({ ...base, rfMoves: { inserted: 7, skipped: 2 }, rfPositions: { updated: 0, older: 0 } }, { ignored: 0, toReview: [] }).counts)
-      .toBe('0 proventos · 0 já existiam · 7 movimentações de renda fixa · 2 já existiam')
+      .toBe('0 proventos, 0 já existiam, 7 movimentações de renda fixa, 2 já existiam')
     expect(b3Summary({ ...base, rfMoves: { inserted: 0, skipped: 0 }, rfPositions: { updated: 3, older: 1 } }, { ignored: 0, toReview: [] }).counts)
-      .toBe('0 proventos · 0 já existiam · 3 títulos de renda fixa atualizados · 1 de uma Posição mais antiga ignorado')
+      .toBe('0 proventos, 0 já existiam, 3 títulos de renda fixa atualizados, 1 de uma Posição mais antiga ignorado')
   })
 })
 
@@ -156,7 +156,7 @@ describe('b3Summary com operações', () => {
     expect(b3Summary(
       { notes: 3, notesSkipped: 1, trades: 12, tradesSkipped: 2, dividends: 0, dividendsSkipped: 0, replaced: 0, eventsSkipped: 0, applied: [], sales: 0, checked: 0, review: [], rfMoves: { inserted: 0, skipped: 0 }, rfPositions: { updated: 0, older: 0 }, issuers: 0 },
       { ignored: 0, toReview: [] },
-    ).counts).toBe('12 operações em 3 dias · 1 dia já existia · 2 operações já estavam em notas · 0 proventos · 0 já existiam')
+    ).counts).toBe('12 operações em 3 dias, 1 dia já existia, 2 operações já estavam em notas, 0 proventos, 0 já existiam')
   })
 })
 
@@ -184,7 +184,7 @@ describe('bankLine', () => {
   })
   it('conta só as contas do banco e usa a sincronização mais recente', () => {
     const r = bankLine([acc('a', '2026-10-01'), acc('a', '2026-10-03'), acc('b', '2026-10-09')], 'a', null, ago)
-    expect(r).toEqual({ state: 'ok', text: '2 contas · sincronizado em 2026-10-03' })
+    expect(r).toEqual({ state: 'ok', text: '2 contas, sincronizado em 2026-10-03' })
   })
   it('banco recém-adicionado', () => {
     expect(bankLine([], 'a', null, ago).state).toBe('novo')

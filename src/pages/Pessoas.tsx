@@ -1,16 +1,20 @@
+import { Mail } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSession } from '../cloud/session'
 import { invokeData, supabase } from '../cloud/supabase'
 import { createApi } from '../cloud/remote'
 import { personCard } from '../domain/pessoa'
 import { goalsFor } from '../domain/orcamento'
-import { formatBRL, monthOf } from '../domain/money'
+import { monthOf } from '../domain/money'
+import { monthName } from '../domain/text'
 import { categorizer, todayISO } from '../state/DataProvider'
 import { ago } from '../ui/SyncStatus'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { cn } from '@/lib/utils'
+import { Carregando } from '@/components/Carregando'
+import { Money } from '@/components/Money'
+import { Skeleton } from '@/components/ui/skeleton'
 
 interface Person { id: string; name: string; card: ReturnType<typeof personCard> & { estouradasNomes: string[] } | null /* null: não carregou */ }
 
@@ -30,7 +34,7 @@ async function loadPerson(id: string, name: string): Promise<Person> {
 }
 
 /** Gestor: um card por pessoa acompanhada (vínculo ativo); abrir mostra o app como a pessoa. */
-export function Pessoas({ onOpen }: { onOpen(owner: string, name: string): void }) {
+export function Pessoas({ onOpen, onConvidar }: { onOpen(owner: string, name: string): void; onConvidar(): void }) {
   const me = useSession()?.userId
   const [people, setPeople] = useState<Person[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -48,28 +52,46 @@ export function Pessoas({ onOpen }: { onOpen(owner: string, name: string): void 
     return () => { cancelled = true }
   }, [me])
 
-  const MSG = 'text-sm text-muted-foreground'
+  const MSG = 'text-sm text-muted-foreground', GRADE = 'grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-3'
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title="Pessoas" subtitle="quem você acompanha" className="mb-0" />
-      {error ? <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div> : people === null ? <p className={MSG}>Carregando…</p> : people.length === 0 ? (
-        <p className={MSG}>Ninguém aceitou seu convite ainda. Convide em Configurações › Acompanhamento.</p>
-      ) : (
-        <div className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {people.map(p => (
-            <Card key={p.id} className="h-full min-w-0 gap-1 p-4">
-              <h2 className="truncate text-sm font-semibold text-foreground">{p.name}</h2>
-              {p.card === null ? <p className="truncate text-xs text-muted-foreground">Não foi possível carregar os dados.</p> : <>
-                <p className="mt-1.5 text-xs text-muted-foreground">Sobra das metas no mês</p>
-                <p className={cn('truncate font-mono text-lg font-semibold tracking-tight tabular-nums', p.card.sobraCents !== null && p.card.sobraCents < 0 ? 'text-destructive' : 'text-foreground')}>{p.card.sobraCents === null ? 'Sem metas' : formatBRL(p.card.sobraCents)}</p>
-                <p className={cn('truncate text-xs', p.card.estouradasNomes.length ? 'text-destructive' : 'text-muted-foreground')}>{p.card.estouradasNomes.length ? `Estourou: ${p.card.estouradasNomes.join(', ')}` : 'Nenhuma meta estourada'}</p>
-                <p className="truncate text-xs text-muted-foreground">{p.card.lastSync ? `Sincronizado ${ago(p.card.lastSync)}` : 'Ainda não sincronizado'}</p>
-              </>}
-              <Button size="sm" className="mt-auto self-start" onClick={() => onOpen(p.id, p.name)}>Abrir</Button>
+    <>
+      <PageHeader title="Pessoas" subtitle={`Quem você acompanha, com o mês de ${monthName(monthOf(todayISO())).toLowerCase()} de cada um.`} actions={<Button onClick={onConvidar}><Mail aria-hidden />Convidar</Button>} />
+      {error ? <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : people === null ? (
+        <Carregando label="Carregando as pessoas…" className={GRADE}>
+          {[0, 1, 2].map(i => (
+            <Card key={i} className="gap-0">
+              <div className="mb-4.5 flex items-center gap-3"><Skeleton className="size-9 shrink-0 rounded-full" /><Skeleton className="h-4 w-28" /></div>
+              <Skeleton className="h-3 w-36" /><Skeleton className="mt-2 h-8 w-40" />
+              <Skeleton className="mt-3.5 h-3 w-44" /><Skeleton className="mt-2 h-3 w-32" />
+              <Skeleton className="mt-5.5 h-9 w-full rounded-full" />
             </Card>
           ))}
+        </Carregando>
+      ) : people.length === 0 ? (
+        <Card><p className={MSG}>Ninguém aceitou seu convite ainda.</p></Card>
+      ) : (
+        <div className={GRADE}>
+          {people.map(({ id, name, card }) => {
+            const passou = (card?.sobraCents ?? 0) < 0
+            return (
+              <Card key={id} className="min-w-0 gap-0">
+                <div className="mb-4.5 flex items-center gap-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/12 text-sm font-semibold text-primary uppercase" aria-hidden>{name.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('')}</span>
+                  <h2 className="min-w-0 truncate text-sm font-semibold">{name}</h2>
+                </div>
+                {card === null ? <p className="text-xs text-muted-foreground">Não foi possível carregar os dados.</p> : <>
+                  <p className="text-xs text-muted-foreground">{passou ? 'Passou das metas do mês' : 'Sobra das metas do mês'}</p>
+                  {card.sobraCents === null ? <p className="text-2xl font-semibold tracking-tight sm:text-3xl">Sem metas</p>
+                    : <Money cents={card.sobraCents} tone={passou ? 'destructive' : undefined} className="cifra-g text-2xl font-semibold tracking-tight sm:text-3xl" />}
+                  <p className="mt-2 text-xs text-muted-foreground">{card.estouradasNomes.length ? `Passou em ${card.estouradasNomes.join(', ')}` : 'Nenhuma categoria passou da meta'}</p>
+                  <p className="text-xs text-muted-foreground">{card.lastSync ? `Sincronizado ${ago(card.lastSync)}` : 'Ainda não sincronizado'}</p>
+                </>}
+                <div className="mt-auto pt-4.5"><Button variant="secondary" className="w-full" onClick={() => onOpen(id, name)}>Abrir</Button></div>
+              </Card>
+            )
+          })}
         </div>
       )}
-    </div>
+    </>
   )
 }

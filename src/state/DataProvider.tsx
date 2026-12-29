@@ -31,6 +31,7 @@ import { bankAssets, reservaInvestments } from '../domain/bancoInvest'
 import { defaultMonth } from '../domain/orcamento'
 import { errText } from '../domain/text'
 import { useActingOwner, ViewingAs } from '../cloud/actingOwner'
+import { Abrindo } from '../ui/Abrindo'
 
 export interface Gastos {
   data: GastosData
@@ -288,15 +289,6 @@ function OwnerData({ owner, children }: { owner: string; children: ReactNode }) 
     }
   }, [api, owner, data, derived, gastosData, gastosDerived, reload, refreshing, refreshQuotesNow, lastRefresh, syncing, lastSyncResult, syncNow, month, filter, orcData, plano, reloadPlano, autoRemoved, orcMonth, reloadOrcamento, bens, reloadBens, binance, syncBinance, costState, fetchCryptoCost])
 
-  if (error || !value) return (
-    <main className={LOADING}>
-      <ViewingAs />
-      {error
-        ? <><h1 className="text-xl font-bold text-foreground">yield</h1><div className="mt-2.5 rounded-lg border border-sav/40 bg-sav/10 px-2.5 py-2 text-xs text-sav">{error}</div></>
-        : <div className="text-xs text-muted-foreground">Abrindo dados…</div>}
-    </main>
-  )
+  if (error || !value) return <Abrindo topo={<ViewingAs />} erro={error} />
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
-
-const LOADING = 'min-h-0 min-w-0 flex-1 overflow-auto px-3.5 py-4.5 sm:p-5'

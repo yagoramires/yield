@@ -1,3 +1,4 @@
+import { Plus, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { DEFAULT_PJ } from '../../db/orcamentoRepo'
 import type { IncomeSource } from '../../domain/records'
@@ -11,12 +12,11 @@ import { orcamentoImportSummary, saveSourceForm, validateSource, type SourceForm
 import { Select } from '../../ui/Select'
 import { errText } from '../../domain/text'
 import { Money } from '@/components/Money'
-import { Badge } from '@/components/ui/badge'
+import { SettingItem } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 const num = (x: number) => String(x).replace('.', ',')
 const money = (c: number) => (c / 100).toFixed(2).replace('.', ',')
@@ -57,13 +57,13 @@ export function ImportarOrcamento() {
       </div>
       <pre className="rounded-md bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">{ORCAMENTO_CSV_EXEMPLO}</pre>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>Escolher arquivo…</Button>
+        <Button disabled={busy} onClick={() => input.current?.click()}><Upload aria-hidden />Escolher arquivo</Button>
         <CopyButton text={ORCAMENTO_CSV_EXEMPLO} label="Copiar exemplo" what="exemplo de CSV" />
       </div>
       <Input ref={input} type="file" accept=".csv,.txt" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
       {busy && <p className="text-xs text-muted-foreground">Importando…</p>}
-      {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
-      {result && <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">Última importação<br />{result}</div>}
+      {error && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
+      {result && <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">Última importação<br />{result}</div>}
     </Card>
   )
 }
@@ -119,29 +119,22 @@ export function FontesRenda() {
   return (
     <Card className="gap-3 p-4">
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-foreground">Fontes de renda</h2><Button size="sm" variant="ghost" disabled={busy} onClick={() => open(null)}>+ Fonte de renda</Button></div>
+        <h2 className="text-sm font-semibold text-foreground">Fontes de renda</h2>
         <p className="mt-1 text-xs text-muted-foreground">As entradas do orçamento podem usar uma fonte. Mudar uma fonte recalcula este mês e os próximos; meses que já passaram ficam como estão.</p>
       </div>
       {sources.length === 0 ? <p className="text-xs text-muted-foreground">Nenhuma fonte ainda.</p> : (
-        <div className="overflow-hidden rounded-md border" role="region" aria-label="Tabela com rolagem horizontal" tabIndex={0}>
-          <Table className="min-w-[520px] text-sm">
-            <TableHeader><TableRow><TableHead>Fonte</TableHead><TableHead>Tipo</TableHead><TableHead className="text-right">Bruto</TableHead><TableHead className="text-right">Líquido/mês</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>
-              {sources.map(s => (
-                <TableRow key={s.id}>
-                  <TableCell>{s.name}</TableCell>
-                  <TableCell><Badge variant="outline" className="text-muted-foreground">{KIND_LABEL[s.kind]}</Badge></TableCell>
-                  <TableCell className="text-right">{s.grossCents == null ? <span className="text-muted-foreground">—</span> : <Money cents={s.grossCents} />}</TableCell>
-                  <TableCell className="text-right"><Money cents={sourceNet(s, month)} /></TableCell>
-                  <TableCell className="text-right"><span className="inline-flex gap-1"><Button size="xs" variant="ghost" disabled={busy} onClick={() => open(s)}>editar</Button><Button size="xs" variant="ghost" disabled={busy} onClick={() => { setDel(s); setForm(null); setMsg(null) }}>apagar</Button></span></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="flex flex-col gap-4">
+          {sources.map(s => (
+            <SettingItem key={s.id} title={s.name} sub={<>{KIND_LABEL[s.kind]}, <Money cents={sourceNet(s, month)} /> por mês{s.grossCents != null && <>, bruto de <Money cents={s.grossCents} /></>}</>}>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => open(s)}>Editar</Button>
+              <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label={`Apagar ${s.name}`} disabled={busy} onClick={() => { setDel(s); setForm(null); setMsg(null) }}><Trash2 aria-hidden /></Button>
+            </SettingItem>
+          ))}
         </div>
       )}
+      {!form && <Button variant="secondary" className="self-start" disabled={busy} onClick={() => open(null)}><Plus aria-hidden />Fonte de renda</Button>}
       {del && (
-        <div className="rounded-md border border-s-duvida/30 bg-s-duvida/10 px-3 py-2.5 text-sm text-s-duvida">
+        <div className="rounded-2xl bg-aviso px-4 py-3 text-sm text-s-duvida">
           Apagar a fonte "{del.name}"? As entradas que usam essa fonte ficam com o último valor.
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setDel(null)}>Cancelar</Button>
@@ -150,7 +143,7 @@ export function FontesRenda() {
         </div>
       )}
       {form && (
-        <div className="flex flex-col gap-2 rounded-lg border bg-background/50 p-3.5">
+        <div className="flex flex-col gap-2 rounded-2xl border p-4">
           <p className="text-xs text-muted-foreground">{editing ? <>Editando <b className="text-foreground">{editing.name}</b></> : 'Nova fonte de renda'}</p>
           <div className="flex flex-wrap items-end gap-3">
             {field('Nome', 'name', 180)}
@@ -169,8 +162,8 @@ export function FontesRenda() {
                 {field('Outros descontos (R$)', 'outros', 90)}
               </div>
               {preview && (
-                <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-                  Líquido: <b className="text-foreground">R$ {brl(preview.netCents)}</b> (pró-labore {brl(preview.proLaboreCents)} · imposto {brl(preview.irpjCents)} · INSS {brl(preview.inssCents)} · contabilidade {brl(preview.contabilidadeCents)} · outros {brl(preview.outrosCents)})
+                <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+                  Líquido: <b className="text-foreground">R$ {brl(preview.netCents)}</b> (pró-labore {brl(preview.proLaboreCents)}, imposto {brl(preview.irpjCents)}, INSS {brl(preview.inssCents)}, contabilidade {brl(preview.contabilidadeCents)}, outros {brl(preview.outrosCents)})
                 </div>
               )}
               <p className="text-xs text-muted-foreground">Simples Nacional (DAS), lucro presumido ou outro regime: informe a alíquota efetiva sobre o faturamento. Pró-labore 0 se você não retira pró-labore.</p>
@@ -183,8 +176,8 @@ export function FontesRenda() {
                 {field('Outros descontos (R$)', 'outros', 90)}
               </div>
               {preview && (
-                <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-                  Líquido: <b className="text-foreground">R$ {brl(preview.netCents)}</b> (DAS {brl(preview.dasCents)}{preview.outrosCents > 0 && ` · outros ${brl(preview.outrosCents)}`})
+                <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+                  Líquido: <b className="text-foreground">R$ {brl(preview.netCents)}</b> (DAS {brl(preview.dasCents)}{preview.outrosCents > 0 && `, outros ${brl(preview.outrosCents)}`})
                 </div>
               )}
               <p className="text-xs text-muted-foreground">O DAS do MEI é um valor fixo por mês (já inclui o INSS); confira o valor do ano no Portal do Empreendedor.</p>
@@ -197,8 +190,8 @@ export function FontesRenda() {
                 {field('Outros descontos (R$)', 'outros', 110)}
               </div>
               {clt && (
-                <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-                  Líquido: <b className="text-foreground">R$ {brl(clt.netCents)}</b> (INSS {brl(clt.inssCents)} · IRRF {brl(clt.irrfCents)}{clt.outrosCents > 0 && ` · outros ${brl(clt.outrosCents)}`}) · FGTS de {brl(clt.fgtsCents)} depositado pela empresa, fora do líquido
+                <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+                  Líquido: <b className="text-foreground">R$ {brl(clt.netCents)}</b> (INSS {brl(clt.inssCents)}, IRRF {brl(clt.irrfCents)}{clt.outrosCents > 0 && `, outros ${brl(clt.outrosCents)}`}), FGTS de {brl(clt.fgtsCents)} depositado pela empresa, fora do líquido
                 </div>
               )}
               <p className="text-xs text-muted-foreground">
@@ -213,8 +206,8 @@ export function FontesRenda() {
           <p className="text-xs text-muted-foreground">Tipo "valor fixo" pede só o líquido do mês (freela recorrente, aluguel recebido…). Apagar uma fonte mantém as entradas que a usavam, com o último valor.</p>
         </div>
       )}
-      {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
-      {msg && <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">{msg}</div>}
+      {error && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
+      {msg && <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">{msg}</div>}
     </Card>
   )
 }

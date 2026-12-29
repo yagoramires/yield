@@ -1,31 +1,33 @@
 import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
 import { Money } from '@/components/Money'
+import { StackedBar } from '@/components/StackedBar'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { PlanKind } from '../../domain/categoriaPlano'
 import { POTE_LABEL, POTES, potesDoMes, type LinhaPlano, type Pote } from '../../domain/potes'
 import type { Cents } from '../../domain/types'
 import { Select } from '../../ui/Select'
-import { Bar } from './PlanoBloco'
 
 const OPCOES = [{ value: '', label: 'Padrão do bloco' }, ...POTES.map(p => ({ value: p, label: POTE_LABEL[p] }))]
 
-/** Card "Potes": o mesmo plano do mês, agrupado por pote. */
-export function Potes({ linhas, cats, kinds, potes, rendaCents, busy, onSave }: {
+const COR: Record<Pote, string> = { custos_fixos: 'var(--chart-1)', conforto: 'var(--chart-2)', metas: 'var(--chart-5)', prazeres: 'var(--cls-exterior)', liberdade: 'var(--chart-4)', conhecimento: 'var(--cls-dolar)' }
+const cor = (p: Pote | null) => (p ? COR[p] : 'var(--chart-3)')
+const nome = (p: Pote | null) => (p ? POTE_LABEL[p] : 'Sem pote')
+
+/** Card "Para onde foi o que entrou": o que saiu no mês, por pote, e quanto isso é do que entrou. */
+export function Potes({ linhas, cats, kinds, potes, entrouCents, busy, onSave }: {
   linhas: LinhaPlano[]
   cats: { id: string; name: string; parentId: string | null }[]
   kinds: Map<string, PlanKind | 'entrada'>
   potes: Record<string, Pote>
-  rendaCents: Cents
+  entrouCents: Cents
   busy: boolean
   onSave(potes: Record<string, Pote>): void
 }) {
   const [editing, setEditing] = useState(false)
   const rows = potesDoMes(linhas, cats, potes)
-  // "Sem pote" aparece sempre: é por ela que se abre o editor
-  const semPote = rows.find(r => r.pote === null) ?? { pote: null, planejadoCents: null, realizadoCents: 0 }
+  const saiu = rows.reduce((s, r) => s + r.realizadoCents, 0)
   const pais = cats.filter(c => c.parentId === null && ['fixo', 'variavel', 'guardado'].includes(kinds.get(c.id) ?? ''))
     .sort((a, b) => a.name.localeCompare(b.name))
   const atribuir = (id: string, pote: string) => {
@@ -37,33 +39,24 @@ export function Potes({ linhas, cats, kinds, potes, rendaCents, busy, onSave }: 
 
   return (
     <>
-      <Collapsible className="rounded-lg border bg-card">
-        <CollapsibleTrigger className="group flex w-full items-center gap-3 px-4 py-3 text-left">
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-foreground">Potes</span>
-            <span className="block text-xs text-muted-foreground">realizado <Money cents={rows.reduce((s, r) => s + r.realizadoCents, 0)} /> de <Money cents={rows.reduce((s, r) => s + (r.planejadoCents ?? 0), 0)} /> planejado</span>
-          </span>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="border-t px-4 pb-3">
-          {[...rows.filter(r => r.pote !== null), semPote].map(({ pote, planejadoCents, realizadoCents }) => (
-            <div key={pote ?? 'sem'} className="flex flex-col gap-1.5 border-t py-2.5 first:border-t-0">
-              <div className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 truncate font-medium">{pote ? POTE_LABEL[pote] : 'Sem pote'}</span>
-                {!pote && <Button size="xs" variant="link" onClick={() => setEditing(true)}>atribuir</Button>}
-                <span className="text-xs text-muted-foreground">{rendaCents > 0 ? `${Math.round((realizadoCents / rendaCents) * 100)}% da renda` : '—'}</span>
-              </div>
-              {/* sem meta não há o que encher: barra vazia */}
-              <Bar real={planejadoCents === null ? 0 : realizadoCents} plan={planejadoCents ?? 0} tone={pote === 'liberdade' || pote === 'metas' ? 'sav' : undefined} />
-              <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
-                <span>planejado {planejadoCents === null ? 'sem meta' : <Money cents={planejadoCents} />}</span>
-                <span>realizado <Money cents={realizadoCents} /></span>
-                <span>restante {planejadoCents === null ? '—' : <Money cents={planejadoCents - realizadoCents} />}</span>
-              </div>
-            </div>
-          ))}
-        </CollapsibleContent>
-      </Collapsible>
+      <Card className="gap-0">
+        <div className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold">Para onde foi o que entrou</h2>
+          <Button size="sm" variant="ghost" className="-my-1 -mr-3 text-primary" onClick={() => setEditing(true)}>Escolher potes</Button></div>
+        {rows.some(r => r.realizadoCents > 0) ? <>
+          <StackedBar legend={false} className="my-4" segments={rows.map(r => ({ label: nome(r.pote), value: r.realizadoCents, color: cor(r.pote) }))} />
+          <ul className="divide-y text-sm">
+            {rows.map(({ pote, realizadoCents }) => (
+              <li key={pote ?? 'sem'} className="flex items-center gap-3 py-2.5">
+                <span aria-hidden className="size-2.5 shrink-0 rounded-xs" style={{ background: cor(pote) }} />
+                <span className="min-w-0 flex-1 truncate">{nome(pote)}</span>
+                <span className="text-muted-foreground"><Money cents={realizadoCents} sign={realizadoCents < 0 ? '−' : undefined} plain /></span>
+                <span className="w-12 text-right font-semibold tabular-nums">{entrouCents > 0 ? `${Math.round((realizadoCents / entrouCents) * 100)}%` : '—'}</span>
+              </li>
+            ))}
+          </ul>
+          {entrouCents > 0 && saiu > entrouCents && <p className="mt-2 text-xs text-muted-foreground">Dá mais de 100% porque saiu mais do que entrou neste mês.</p>}
+        </> : <p className="mt-2 text-sm text-muted-foreground">Nada saiu neste mês.</p>}
+      </Card>
 
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent className="sm:max-w-md">

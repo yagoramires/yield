@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DarfRow } from '../../domain/darf'
 import type { PotMonth, TaxMonth } from '../../domain/tax'
 import type { WarningKind } from '../../domain/types'
-import { buildOpeningLoss, buildPayment, dayTradeMonths, incompleteWarnings, groupByYear, irrfToDeclare, isEmptyMonth, lastDayOfMonth, lossCarry, openCounts, prejuizoUsado } from './build'
+import { buildOpeningLoss, buildPayment, dayTradeMonths, incompleteWarnings, groupByYear, irrfSaldo, isEmptyMonth, lastDayOfMonth, lossCarry, openCounts, prejuizoUsado } from './build'
 
 const pot = (o: Partial<PotMonth> = {}): PotMonth => ({
   resultCents: 0, exemptProfitCents: 0, lossInCents: 0, baseCents: 0, taxDueCents: 0, irrfMonthCents: 0,
@@ -23,10 +23,10 @@ describe('groupByYear', () => {
   })
 })
 
-describe('irrfToDeclare', () => {
-  it('soma o saldo de IRRF (comum + FII) de dezembro de cada ano, anos desc; ignora ano sem dezembro', () => {
-    const m = [tax('2023-12', { irrfCarryOutCents: 30 }, { irrfCarryOutCents: 5 }), tax('2024-11', { irrfCarryOutCents: 99 }), tax('2024-12'), tax('2025-01', { irrfCarryOutCents: 7 })]
-    expect(irrfToDeclare(m)).toEqual([{ year: '2024', cents: 0 }, { year: '2023', cents: 35 }])
+describe('irrfSaldo', () => {
+  it('soma o que sobrou de IRRF nos dois potes', () => {
+    expect(irrfSaldo(tax('2023-12', { irrfCarryOutCents: 30 }, { irrfCarryOutCents: 5 }))).toBe(35)
+    expect(irrfSaldo(tax('2024-12'))).toBe(0)
   })
 })
 

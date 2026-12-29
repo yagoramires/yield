@@ -1,8 +1,8 @@
-import { Building2, HandCoins, Landmark } from 'lucide-react'
+import { Ellipsis, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Possession, PossessionKind } from '../domain/records'
 import { costsOf, debtOf, installmentOf, irSituacao, isFinanced, KIND, lastInstallment, patrimonio, upcoming, valueOf } from '../domain/bens'
-import { monthOf } from '../domain/money'
+import { formatCents, monthOf } from '../domain/money'
 import { todayISO, useData } from '../state/DataProvider'
 import { IconGlyph } from '../ui/CategoryIcon'
 import { DateField } from '../ui/DateField'
@@ -22,9 +22,13 @@ import { Label } from '@/components/ui/label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { KpiCard } from '@/components/KpiCard'
+import { Barra } from '@/components/Barra'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { HeroCard, HeroLinhas } from '@/components/HeroCard'
+import { Linhas } from '@/components/Linhas'
+import { Money } from '@/components/Money'
+import { StackedBar } from '@/components/StackedBar'
 import { PageHeader } from '@/components/PageHeader'
-import { useViewMode } from '../ui/mode'
 
 const COLOR: Record<PossessionKind, string> = { apartamento: TINT.areia, casa: TINT.areia, terreno: TINT.verde, imovel: TINT.areia, veiculo: TINT.azul, outro: TINT.violeta }
 const FIELD = 'grid gap-1.5 text-xs font-normal text-muted-foreground'
@@ -37,7 +41,6 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
   const [form, setForm] = useState<{ f: BemForm; editing: Possession | null } | null>(null)
   const [del, setDel] = useState<Possession | null>(null)
   const [detail, setDetail] = useState<Possession | null>(null)
-  const simples = useViewMode() === 'simples'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const today = todayISO(), month = monthOf(today), lastYear = Number(today.slice(0, 4)) - 1
@@ -53,137 +56,122 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
   const open = (p: Possession | null) => { setDel(null); setError(null); setForm({ f: p ? toBemForm(p) : newBemForm(), editing: p }) }
   const salvar = (f: BemForm, editing: Possession | null) => void run('Não foi possível salvar o bem', () => api.bensRepo.saveBem({ ...validateBem(f, today, editing ?? undefined), id: editing?.id })).then(ok => ok && setForm(null))
 
-  const tenhoCents = pat.investCents + pat.contasCents + pat.bensCents
+  // conta no vermelho não é algo que a pessoa tem: entra no que falta pagar
+  const vermelhoCents = Math.max(0, -pat.contasCents), devoCents = pat.dividasCents + vermelhoCents
+  const tenhoCents = pat.investCents + Math.max(0, pat.contasCents) + pat.bensCents
   const financed = list.map(p => ({ p, debt: debtOf(p, month) })).filter(x => x.debt.cents > 0)
-  const share = (c: number) => (tenhoCents > 0 ? Math.max(0, Math.min(100, (c / tenhoCents) * 100)) : 0)
-  const tenho: { key: string; label: string; cents: number; bem?: Possession }[] = [
-    { key: 'invest', label: 'Investimentos', cents: pat.investCents },
-    { key: 'contas', label: 'Saldo nas contas', cents: pat.contasCents },
-    ...list.map(p => ({ key: p.id, label: p.name, cents: valueOf(p), bem: p })),
-  ].sort((a, b) => b.cents - a.cents)
-  const ROW = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-t py-2.5 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_7rem_8.5rem]'
-  // linha de um bem abre o detalhe (editar e apagar ficam lá)
-  const listRow = (key: string, label: string, cents: number, of: number, bar: string, bem?: Possession) => {
-    const cells = <>
-      <span className="truncate text-left text-sm text-foreground">{label}</span>
-      <span className="h-1.5 overflow-hidden rounded-full bg-muted max-sm:hidden" aria-hidden><span className={cn('block h-full rounded-full', bar)} style={{ width: `${of > 0 ? Math.max(1, (Math.max(0, cents) / of) * 100) : 0}%` }} /></span>
-      <span className="text-right font-mono text-sm tabular-nums text-foreground">{brl(cents)}</span>
-    </>
-    return bem
-      ? <Button key={key} type="button" variant="ghost" onClick={() => setDetail(bem)} className={cn(ROW, 'h-auto w-full rounded-none px-1 font-normal hover:bg-accent/50')}>{cells}</Button>
-      : <div key={key} className={cn(ROW, 'px-1')}>{cells}</div>
-  }
+  const meu = tenhoCents > 0 ? Math.max(0, Math.min(100, Math.round((pat.totalCents / tenhoCents) * 100))) : 0
+  const tenho = [
+    { label: 'Investimentos', value: pat.investCents },
+    { label: 'Saldo nas contas', value: Math.max(0, pat.contasCents) },
+    ...list.map(p => ({ label: p.name, value: valueOf(p), onClick: () => setDetail(p) })),
+  ].filter(t => t.value > 0).sort((a, b) => b.value - a.value).map((t, i) => ({ ...t, color: `var(--chart-${(i % 5) + 1})` }))
 
   const bemDetail = (p: Possession) => {
     const value = valueOf(p), gain = p.valueCents != null && p.costCents > 0 ? (p.valueCents - p.costCents) / p.costCents : null
     const n = installmentOf(p, month), debt = debtOf(p, month), end = lastInstallment(p)
     const c = costsOf(p, gastos.data.txns, gastos.categorize, today)
     const ir = irSituacao(p, lastYear)
-    const line = (k: string, v: ReactNode, cls?: string) => (
-      <div className="flex gap-3 border-t py-2 text-sm"><span className="w-24 shrink-0 text-muted-foreground">{k}</span><span className={cn('min-w-0 flex-1 text-right text-foreground', cls)}>{v}</span></div>
-    )
     const d2 = (t: ReactNode) => <div className="text-xs text-muted-foreground">{t}</div>
     return (
       <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex items-start justify-between gap-2 pr-6">
-          <span className="flex min-w-0 items-center gap-2.5">
-            <IconGlyph name={KIND[p.kind].icon} color={COLOR[p.kind]} size={32} />
-            <span className="flex min-w-0 flex-col"><b className="truncate text-sm text-foreground">{p.name}</b><small className={cn(MUTED, 'truncate')}>{KIND[p.kind].label}{p.details ? ` · ${p.details}` : ''}</small></span>
-          </span>
-          <span className="flex shrink-0 gap-1"><Button size="sm" variant="ghost" disabled={busy} onClick={() => { setDetail(null); open(p) }}>editar</Button><Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => { setDetail(null); setDel(p); setForm(null) }}>apagar</Button></span>
+        <div className="flex min-w-0 items-center gap-3 pr-6">
+          <IconGlyph name={KIND[p.kind].icon} color={COLOR[p.kind]} size={36} />
+          <span className="flex min-w-0 flex-col"><b className="truncate text-base font-semibold">{p.name}</b><small className={cn(MUTED, 'truncate')}>{KIND[p.kind].label}{p.details ? `, ${p.details}` : ''}</small></span>
         </div>
         <div>
-          <div className="font-mono text-kpi font-semibold tracking-tight tabular-nums text-foreground">{brl(value)}</div>
+          <Money cents={value} className="cifra-g text-3xl font-semibold tracking-tight" />
           <div className={MUTED}>{p.valueCents != null ? `vale hoje${p.valueAt ? `, atualizado em ${brDate(p.valueAt)}` : ''}` : 'valor da compra (informe quanto vale hoje no editar)'}
             {gain !== null && <span className={cn('ml-1.5', gain >= 0 ? 'text-pos' : 'text-destructive')}>{gain >= 0 ? '+' : '−'}{Math.abs(gain * 100).toFixed(1).replace('.', ',')}% sobre a compra</span>}</div>
         </div>
-        <div>
-          {line('Compra', `${brl(p.costCents)} em ${brDate(p.boughtAt)}`)}
-          {isFinanced(p) && <>
-            {line('Financiamento', n !== null ? `parcela ${n} de ${p.installmentsTotal} · ${brl(p.installmentCents!)}/mês até ${mmYYYY(end!)}` : end! < month ? `quitado em ${mmYYYY(end!)}` : `${p.installmentsTotal} parcelas de ${brl(p.installmentCents!)} a partir de ${mmYYYY(p.firstInstallment!)}`)}
-            {debt.cents > 0 && line('Falta pagar', <><span className="text-destructive">{brl(debt.cents)}</span>{d2(debt.estimated ? 'parcela × parcelas restantes, com juros' : 'saldo devedor informado')}</>)}
-          </>}
-          {line('Custos', p.categoryIds.length === 0 ? <span className="text-muted-foreground">escolha as categorias de custo no editar</span> : <>
-            {c.months ? `${brl(c.avgCents)}/mês em média` : 'sem meses fechados ainda'}{c.thisMonthCents > 0 && ` · ${brl(c.thisMonthCents)} este mês`}
-            {d2(<>{p.categoryIds.map(id => catName.get(id) ?? 'categoria apagada').join(', ')}{c.months ? ` · ${brl(c.totalCents)} em ${c.months} ${c.months === 1 ? 'mês' : 'meses'}` : ''}</>)}
-          </>)}
-          {line('IR', <>Grupo {KIND[p.kind].grupo} · Código {KIND[p.kind].codigo}{ir && d2(`em 31/12/${lastYear}: ${brl(ir.cents)} · discriminação em Declaração IR`)}</>)}
+        <Linhas items={[
+          ['Compra', `${brl(p.costCents)} em ${brDate(p.boughtAt)}`],
+          isFinanced(p) && ['Financiamento', n !== null ? `parcela ${n} de ${p.installmentsTotal}, ${brl(p.installmentCents!)} por mês até ${mmYYYY(end!)}` : end! < month ? `quitado em ${mmYYYY(end!)}` : `${p.installmentsTotal} parcelas de ${brl(p.installmentCents!)} a partir de ${mmYYYY(p.firstInstallment!)}`],
+          debt.cents > 0 && ['Falta pagar', <>{brl(debt.cents)}{d2(debt.estimated ? 'parcela × parcelas restantes, com juros' : 'saldo devedor informado')}</>],
+          ['Custos', p.categoryIds.length === 0 ? <span className="text-muted-foreground">escolha as categorias de custo no editar</span> : <>
+            {c.months ? `${brl(c.avgCents)} por mês em média` : 'sem meses fechados ainda'}{c.thisMonthCents > 0 && `, ${brl(c.thisMonthCents)} este mês`}
+            {d2(<>{p.categoryIds.map(id => catName.get(id) ?? 'categoria apagada').join(', ')}{c.months ? `, ${brl(c.totalCents)} em ${c.months} ${c.months === 1 ? 'mês' : 'meses'}` : ''}</>)}
+          </>],
+          ['Imposto de Renda', <>Grupo {KIND[p.kind].grupo}, código {KIND[p.kind].codigo}{ir && d2(`em 31/12/${lastYear}: ${brl(ir.cents)}. A discriminação está na Pré-declaração.`)}</>],
+        ]} />
+        <div className="flex flex-wrap gap-2.5">
+          <Button disabled={busy} onClick={() => { setDetail(null); open(p) }}>Editar</Button>
+          <Button variant="outline" className="text-destructive" disabled={busy} onClick={() => { setDetail(null); setDel(p); setForm(null) }}>Apagar</Button>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title="Bens" subtitle="imóveis, carro e o que ainda falta pagar" className="mb-0" actions={<Button size="sm" onClick={() => open(null)}>+ Adicionar bem</Button>} />
-      {error && !form && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+    <>
+      <PageHeader title="Bens" actions={<Button onClick={() => open(null)}><Plus aria-hidden />Adicionar bem</Button>} />
+      {error && !form && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
 
-      {!simples && <div className="grid grid-cols-1 sm:auto-rows-fr items-stretch gap-4 sm:grid-cols-3">
-        <KpiCard about="patrimonio" icon={<Landmark />} label="Patrimônio total" value={<span className={cn(pat.totalCents < 0 ? 'text-destructive' : 'text-primary')}>{brl(pat.totalCents)}</span>} sub="o que eu tenho − o que eu devo" />
-        <KpiCard about="mercado" icon={<Building2 />} label="Bens" value={brl(pat.bensCents)} sub={list.length ? `${list.length} ${list.length === 1 ? 'bem' : 'bens'} pelo valor de hoje` : 'nenhum cadastrado'} />
-        <KpiCard about="divida" icon={<HandCoins />} label="Falta pagar" value={<span className={cn(pat.dividasCents > 0 && 'text-destructive')}>{brl(pat.dividasCents)}</span>} sub={financed.length ? 'financiamentos em aberto' : 'nada financiado'} />
-      </div>}
+      <HeroCard label="Seu patrimônio, já sem as dívidas" value={<Money cents={pat.totalCents} />}
+        side={<HeroLinhas items={[{ label: 'Tudo que você tem', value: <Money cents={tenhoCents} /> }, { label: 'Falta pagar', value: <Money cents={devoCents} sign={devoCents > 0 ? '−' : undefined} /> }]} />}>
+        {devoCents > 0 ? `${meu}% do que você tem já é seu` : 'Nada financiado: tudo que você tem já é seu'}
+      </HeroCard>
 
-      <Card className="gap-2.5 p-4">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-sm tabular-nums">
-          <span className="font-sans text-muted-foreground">Tenho</span> <b className="font-semibold text-foreground">{brl(tenhoCents)}</b>
-          <span className="text-muted-foreground" aria-label="menos">−</span>
-          <span className="font-sans text-muted-foreground">devo</span> <b className="font-semibold text-foreground">{brl(pat.dividasCents)}</b>
-          <span className="text-muted-foreground" aria-label="igual a">=</span>
-          <b className={cn('font-semibold', pat.totalCents < 0 ? 'text-destructive' : 'text-primary')}>{brl(pat.totalCents)}</b>
-        </div>
-        <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${Math.round(share(pat.totalCents))}% é seu, ${Math.round(share(pat.dividasCents))}% ainda é do banco`}>
-          <span className="h-full rounded-l-full bg-pos" style={{ width: `${share(pat.totalCents)}%` }} />
-          <span className="h-full rounded-r-full bg-destructive" style={{ width: `${share(pat.dividasCents)}%` }} />
-        </div>
-        <div className="flex justify-between gap-2 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><span className="size-2 rounded-xs bg-pos" aria-hidden />{Math.round(share(pat.totalCents))}% é seu</span>
-          <span className="flex items-center gap-1.5"><span className="size-2 rounded-xs bg-destructive" aria-hidden />{Math.round(share(pat.dividasCents))}% ainda é do banco</span>
-        </div>
-      </Card>
-
-      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
-        <Card className="h-full min-w-0 gap-1 p-4">
-          <div className="mb-1 flex items-baseline justify-between gap-2"><h2 className="text-sm font-semibold text-foreground">Tenho</h2><span className="font-mono text-xs tabular-nums text-muted-foreground">{brl(tenhoCents)}</span></div>
-          {tenho.map(t => listRow(t.key, t.label, t.cents, tenhoCents, 'bg-pos', t.bem))}
-        </Card>
-        <Card className="h-full min-w-0 gap-1 p-4">
-          <div className="mb-1 flex items-baseline justify-between gap-2"><h2 className="text-sm font-semibold text-foreground">Devo</h2><span className="font-mono text-xs tabular-nums text-muted-foreground">{brl(pat.dividasCents)}</span></div>
-          {financed.length === 0 ? <p className="py-2.5 text-sm text-muted-foreground">Nada financiado.</p>
-            : financed.map(({ p, debt }) => listRow(p.id, `Financiamento ${p.name}`, debt.cents, pat.dividasCents, 'bg-destructive', p))}
-          <p className={cn(MUTED, 'mt-auto pt-2')}>Fatura do cartão fica em Gastos: ela não entra aqui.</p>
-        </Card>
-      </div>
+      {tenho.length > 0 && <Card>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3"><h2 className="text-base font-semibold">Do que é feito</h2><span className={MUTED}>você tem {brl(tenhoCents)}</span></div>
+        <StackedBar segments={tenho} format={formatCents} />
+        {devoCents > 0 && <div className="flex flex-col gap-2 border-t pt-4 text-sm">
+          {financed.map(({ p, debt }) => <div key={p.id} className="flex items-baseline justify-between gap-3"><span className="min-w-0">Falta pagar: {p.name}</span><Money cents={debt.cents} sign="−" className="cifra-m shrink-0 font-semibold" /></div>)}
+          {vermelhoCents > 0 && <div className="flex items-baseline justify-between gap-3"><span className="min-w-0">Contas no vermelho</span><Money cents={vermelhoCents} sign="−" className="cifra-m shrink-0 font-semibold" /></div>}
+        </div>}
+        <p className={MUTED}>{list.length > 1 && <>Só os bens somam {brl(pat.bensCents)}. </>}A fatura do cartão fica em Gastos e não entra aqui.</p>
+      </Card>}
 
       {soon.length > 0 && (
-        <Card className="gap-2 p-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-sm font-semibold text-foreground">Próximos vencimentos</h2><span className={MUTED}>nos próximos 60 dias</span></div>
-          {soon.map(u => (
-            <div key={`${u.bem.id}|${u.reminder.name}`} className="flex items-center gap-3 border-t py-2 first:border-t-0">
-              <IconGlyph name={KIND[u.bem.kind].icon} color={COLOR[u.bem.kind]} size={26} />
-              <span className="flex min-w-0 flex-1 flex-col"><b className="truncate text-sm text-foreground">{u.reminder.name} · {u.bem.name}</b><small className={MUTED}>{brDate(u.date)} · {u.inDays === 0 ? 'hoje' : u.inDays === 1 ? 'amanhã' : `em ${u.inDays} dias`}</small></span>
-              <span className="text-right font-mono text-sm tabular-nums">{u.reminder.amountCents != null ? brl(u.reminder.amountCents) : <span className="font-sans text-muted-foreground">sem valor</span>}</span>
-            </div>
-          ))}
+        <Card className="gap-0">
+          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-base font-semibold">Vence logo</h2><span className={MUTED}>nos próximos 60 dias</span></div>
+          <div className="divide-y">
+            {soon.map(u => (
+              <div key={`${u.bem.id}|${u.reminder.name}`} className="flex items-center gap-3 py-2.5 last:pb-0">
+                <span className="min-w-0 flex-1"><b className="block truncate text-sm font-semibold">{u.reminder.name}, {u.bem.name}</b><small className={MUTED}>{brDate(u.date).slice(0, 5)}, {u.inDays === 0 ? 'hoje' : u.inDays === 1 ? 'amanhã' : `em ${u.inDays} dias`}</small></span>
+                {u.reminder.amountCents != null ? <Money plain cents={u.reminder.amountCents} className="text-sm font-semibold" /> : <span className={MUTED}>sem valor</span>}
+              </div>
+            ))}
+          </div>
         </Card>
       )}
 
       {list.length === 0 ? (
-        <Card className="items-center gap-3 p-7 text-center">
+        <Card className="items-center gap-3 py-10 text-center">
           <IconGlyph name="house" color={TINT.areia} size={40} />
-          <h2 className="text-sm font-semibold text-foreground">Nenhum bem cadastrado</h2>
+          <h2 className="text-base font-semibold">Nenhum bem cadastrado</h2>
           <p className="max-w-[520px] text-sm text-muted-foreground">
             Imóvel, carro, moto ou outro bem: quanto custou e quanto vale hoje, o financiamento (a parcela vira sugestão no Orçamento), quanto ele custa por mês pelos seus lançamentos,
             os vencimentos do ano (IPVA, IPTU, seguro) e os dados para a ficha Bens e Direitos do IR.
           </p>
-          <Button size="sm" onClick={() => open(null)}>+ Adicionar bem</Button>
+          <Button onClick={() => open(null)}><Plus aria-hidden />Adicionar bem</Button>
         </Card>
-      ) : !simples ? (<>
-        <h2 className="mt-2 text-sm font-semibold text-foreground">Seus bens</h2>
-        <div className="grid grid-cols-1 lg:auto-rows-fr items-stretch gap-4 lg:grid-cols-2">
-          {list.map(p => <Card key={p.id} className="h-full min-w-0 p-4">{bemDetail(p)}</Card>)}
+      ) : (
+        <div className="grid items-start gap-4.5 md:grid-cols-2 md:gap-6">
+          {list.map(p => {
+            const value = valueOf(p), debt = debtOf(p, month).cents, seu = value > 0 ? Math.max(0, Math.round((1 - debt / value) * 100)) : 0
+            return (
+              <Card key={p.id} className="min-w-0 gap-3">
+                <div className="flex items-center gap-2.5">
+                  <IconGlyph name={KIND[p.kind].icon} color={COLOR[p.kind]} size={36} />
+                  <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-semibold">{p.name}</h2><p className={cn(MUTED, 'truncate')}>{KIND[p.kind].label}, {p.valueCents != null && p.valueAt ? `valor de ${brDate(p.valueAt)}` : `comprado em ${p.boughtAt.slice(0, 4)}`}</p></div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Opções de ${p.name}`}><Ellipsis aria-hidden /></Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setDetail(p)}>Ver detalhes</DropdownMenuItem>
+                      <DropdownMenuItem disabled={busy} onSelect={() => open(p)}>Editar</DropdownMenuItem>
+                      <DropdownMenuItem disabled={busy} variant="destructive" onSelect={() => { setDel(p); setForm(null) }}>Apagar</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                <Money cents={value} className="cifra-g text-2xl font-semibold tracking-tight sm:text-3xl" />
+                <Barra boa real={value - debt} plan={value} label={`Quanto de ${p.name} já é seu`} />
+                <p className={MUTED}>{debt > 0 ? `${seu}% já é seu, falta pagar ${brl(debt)}` : 'Quitado, é todo seu'}</p>
+              </Card>
+            )
+          })}
         </div>
-      </>) : null}
+      )}
 
       {form && <FormDialog key={form.editing?.id ?? 'novo'} initial={form.f} editing={form.editing} busy={busy} error={error} today={today} categories={gastos.data.categories.filter(c => c.countsAsSpending)}
         onCancel={() => { setForm(null); setError(null) }} onSave={salvar} onOpenCategorias={onOpenCategorias} />}
@@ -208,7 +196,7 @@ export function Bens({ onOpenCategorias }: { onOpenCategorias(): void }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }
 
@@ -236,7 +224,7 @@ function FormDialog({ initial, editing, busy, error, today, categories, onCancel
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{editing ? `Editar ${editing.name}` : 'Novo bem'}</DialogTitle>
-          <DialogDescription>Passo {step + 1} de 2 · {STEPS[step]}</DialogDescription>
+          <DialogDescription>Passo {step + 1} de 2: {STEPS[step].toLowerCase()}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-1.5" aria-hidden>{STEPS.map((s, i) => <span key={s} className={cn('h-1 rounded-full', i <= step ? 'bg-primary' : 'bg-muted')} />)}</div>
         {step === 0 ? (
@@ -280,18 +268,18 @@ function FormDialog({ initial, editing, busy, error, today, categories, onCancel
                   <Input className="w-40" aria-label="Nome do vencimento" placeholder="IPVA, Seguro…" value={r.name} onChange={e => setReminder(i, 'name', e.target.value)} />
                   <Input className="w-20" aria-label="Dia e mês" placeholder="dd/mm" value={r.date} onChange={e => setReminder(i, 'date', e.target.value)} />
                   <Input className="w-28" aria-label="Valor (opcional)" placeholder="valor (opcional)" value={r.amount} onChange={e => setReminder(i, 'amount', e.target.value)} />
-                  <Button type="button" variant="ghost" aria-label={`Tirar ${r.name || 'vencimento'}`} onClick={() => setF({ ...f, reminders: f.reminders.filter((_, j) => j !== i) })}>tirar</Button>
+                  <Button type="button" variant="ghost" aria-label={`Tirar ${r.name || 'vencimento'}`} onClick={() => setF({ ...f, reminders: f.reminders.filter((_, j) => j !== i) })}>Tirar</Button>
                 </div>
               ))}
-              <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => setF({ ...f, reminders: [...f.reminders, { name: '', date: '', amount: '' }] })}>+ vencimento</Button>
+              <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => setF({ ...f, reminders: [...f.reminders, { name: '', date: '', amount: '' }] })}>Adicionar vencimento</Button>
             </div>
           </div>
         )}
-        {shownError && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{shownError}</div>}
+        {shownError && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{shownError}</div>}
         <DialogFooter>
           {step === 0
-            ? <><Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Cancelar</Button><Button size="sm" onClick={next}>Próximo</Button></>
-            : <><Button size="sm" variant="ghost" disabled={busy} onClick={() => setStep(0)}>Voltar</Button><Button size="sm" disabled={busy} onClick={() => onSave(f, editing)}>{busy ? 'Salvando…' : 'Salvar'}</Button></>}
+            ? <><Button variant="ghost" disabled={busy} onClick={onCancel}>Cancelar</Button><Button onClick={next}>Próximo</Button></>
+            : <><Button variant="ghost" disabled={busy} onClick={() => setStep(0)}>Voltar</Button><Button disabled={busy} onClick={() => onSave(f, editing)}>{busy ? 'Salvando…' : 'Salvar'}</Button></>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

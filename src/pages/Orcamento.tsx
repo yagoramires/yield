@@ -1,7 +1,6 @@
 import { Label } from '@/components/ui/label'
-import { Fragment, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, ArrowDownLeft, Lock, PiggyBank, Receipt, ShoppingCart, Undo2 } from 'lucide-react'
-import { KpiCard } from '@/components/KpiCard'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { AlertCircle, Check, Lock, Pencil, Undo2 } from 'lucide-react'
 import { Money } from '@/components/Money'
 import { PageHeader } from '@/components/PageHeader'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
@@ -24,8 +23,9 @@ import type { Option } from '../ui/Select'
 import type { SectionId } from './configuracoes/secoes'
 import { ApelidoDialog, type Alvo } from './lancamentos/ApelidoDialog'
 import { parseMoney } from './notas/build'
-import { contaDaSobra, contaDoSaldo, modeloDoMes, monthProgress } from './orcamento/build'
-import { Bar, PlanoBloco, StatusBadge, type ItemView, type Patch } from './orcamento/PlanoBloco'
+import { contaDaSobra, contaDoSaldo, modeloDoMes, monthProgress, resultadoDoMes } from './orcamento/build'
+import { Extrato, type LinhaExtrato } from './orcamento/Extrato'
+import { CabecalhoDoPlano, ForaDoPlano, PlanoBloco, ResultadoDoPlano, StatusBadge, type ItemView, type Patch } from './orcamento/PlanoBloco'
 import { Potes } from './orcamento/Potes'
 import { QuitarParcelas } from './orcamento/QuitarParcelas'
 import { liveAccounts, SaldoContas } from './orcamento/SaldoContas'
@@ -45,6 +45,18 @@ function Compras({ txns, nome = ['compra', 'compras'] }: { txns: Txn[]; nome?: [
     </div>
   ))}{txns.length > 8 && <p className="py-1 text-xs text-muted-foreground">+ {plural(txns.length - 8, ...nome)} · ver em Lançamentos</p>}</>
 }
+
+/** Uma pendência do card "Precisa de você". No celular o prazo desce para a linha de baixo. */
+const Aviso = ({ titulo, detalhe, selo, acao }: { titulo: string; detalhe: ReactNode; selo?: string; acao?: ReactNode }) => (
+  <div className="flex items-center gap-3.5 border-t py-2.5 first-of-type:border-t-0">
+    <div className="min-w-0 flex-1">
+      <div className="truncate font-semibold">{titulo}</div>
+      <div className="text-xs text-muted-foreground">{selo && <span className="text-s-duvida sm:hidden">{selo}, </span>}{detalhe}</div>
+    </div>
+    {selo && <span className="max-sm:hidden"><StatusBadge tone="warn">{selo}</StatusBadge></span>}
+    {acao}
+  </div>
+)
 
 export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: { onOpenLancamentos(): void; onOpenSettings(at?: SectionId): void; onOpenImposto?(): void }) {
   const { api, gastos, orcamento, bens, derived, reload } = useData()
@@ -73,7 +85,6 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
 
   const progress = monthProgress(month, today)
   const gastou = m.real$.fix + m.real$.var, previsto = m.plan$.fix + m.plan$.var
-  const renda = m.entradas.length ? m.plan$.ent : m.real$.ent // sem renda prevista no plano, vale a que entrou
   const planoTotal = m.plan$.fix + m.plan$.var + m.plan$.guard
   const past = progress >= 1
   const restam = month === monthOf(today) ? daysIn(month) - Number(today.slice(8, 10)) : null
@@ -88,14 +99,16 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
     ? contaDoSaldo(saldo, faturaCents, sumItems(aPagar), m.plan$, m.real$, progress)
     : contaDaSobra(m.plan$, m.real$, progress)
   const { sobra } = conta
-  const jaFoi = (cents: Cents, real: Cents, verbo: string) => cents !== real && <> · {verbo} <Money cents={real} />{!past && ' até agora'}</>
+  // mês passado sem nenhum lançamento (banco conectado depois): a conta é só a do plano, nada aconteceu de verdade
+  const semNada = past && !Object.values(m.real$).some(Boolean)
+  const jaFoi = (cents: Cents, real: Cents, verbo: string) => progress > 0 && !semNada && cents !== real && <>{verbo} <Money cents={real} />{!past && ' até agora'}</>
   const devendo = cartoes.filter(a => a.balanceCents! > 0)
-  const parcelas = peloSaldo ? [
-    { nome: 'Nas contas hoje', cents: saldo, nota: null },
-    { nome: 'Fatura aberta do cartão', cents: -faturaCents, nota: devendo.length > 1 && devendo.map(a => <Fragment key={a.id}> · {a.institution} <Money cents={a.balanceCents!} /></Fragment>) },
-    { nome: 'Ainda vai entrar', cents: conta.ent, nota: null },
-    { nome: 'Fixos a pagar', cents: -conta.fix, nota: <> · {aPagar.slice(0, 3).map(i => i.name).join(', ')}{aPagar.length > 3 && ` e mais ${aPagar.length - 3}`}</> },
-    { nome: 'Falta guardar', cents: -conta.guard, nota: null },
+  const parcelas: LinhaExtrato[] = peloSaldo ? [
+    { nome: 'Nas contas hoje', cents: saldo },
+    { nome: 'Fatura aberta do cartão', cents: -faturaCents, partes: devendo.length > 1 ? devendo.map(a => ({ id: a.id, nome: a.institution, cents: a.balanceCents! })) : [] },
+    { nome: 'Ainda vai entrar', cents: conta.ent },
+    { nome: aPagar.length === 1 ? 'Conta que falta pagar' : 'Contas que faltam pagar', cents: -conta.fix, nota: <>{aPagar.slice(0, 3).map(i => i.name).join(', ')}{aPagar.length > 3 && ` e mais ${aPagar.length - 3}`}</> },
+    { nome: 'Falta guardar', cents: -conta.guard },
   ].filter((p, i) => i === 0 || p.cents !== 0) : [
     { nome: 'Entradas', cents: conta.ent, nota: jaFoi(conta.ent, m.real$.ent, 'entrou') },
     { nome: 'Custos fixos', cents: -conta.fix, nota: jaFoi(conta.fix, m.real$.fix, 'pagou') },
@@ -103,7 +116,25 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
     { nome: 'Guardado', cents: -conta.guard, nota: jaFoi(conta.guard, m.real$.guard, 'guardou') },
   ]
   const titulo = peloSaldo ? (sobra < 0 ? 'Falta para pagar as contas do mês' : 'Sobra depois de pagar as contas do mês')
+    : semNada ? `Pelo plano, ${sobra < 0 ? 'faltaria' : 'sobraria'}`
     : past ? (sobra < 0 ? 'Saiu mais do que entrou' : 'Sobrou') : `${sobra < 0 ? 'Vai faltar' : 'Vai sobrar'}, no ritmo atual`
+
+  // a tabela do plano, na ordem de uma DRE; em mês futuro nada aconteceu, e sem renda prevista não há resultado planejado
+  const futuro = progress <= 0
+  const real = (cents: Cents) => (futuro || semNada ? null : cents)
+  const res = resultadoDoMes(m.real$), planRes = m.entradas.length ? resultadoDoMes(m.plan$) : null
+  const difGasto = gastou - previsto, difGuardado = m.real$.guard - m.plan$.guard
+  const frase = futuro ? <><Money cents={planoTotal} /> no plano de {lower(month)}</>
+    : semNada ? `Nenhum lançamento em ${lower(month)}`
+    : !previsto ? <>Você gastou <Money cents={gastou} />{!past && ' até agora'}</>
+    : !difGasto ? 'Você gastou o que planejou'
+    : <>{past ? 'Você' : 'Até agora você'} gastou <Money cents={Math.abs(difGasto)} tone={difGasto > 0 ? 'destructive' : undefined} /> a {difGasto > 0 ? 'mais' : 'menos'} que o planejado</>
+  const guardou = futuro || semNada || (!m.plan$.guard && !m.real$.guard) ? null
+    : m.real$.guard < 0 ? <>Você resgatou <Money cents={-m.real$.guard} /> a mais do que guardou.</>
+    : !m.plan$.guard ? <>Guardou <Money cents={m.real$.guard} />.</>
+    : difGuardado > 0 ? <>{difGasto > 0 ? 'Mas guardou' : 'Guardou'} <Money cents={difGuardado} /> a mais que a meta.</>
+    : difGuardado < 0 ? <>{past ? 'Faltaram' : 'Faltam'} <Money cents={-difGuardado} /> para a meta de guardar.</> : 'Bateu a meta de guardar.'
+  const apoio = (guardou || restam !== null) && <>{guardou} {restam !== null && (restam > 1 ? `O mês acaba em ${restam} dias.` : restam ? 'O mês acaba amanhã.' : 'Hoje é o último dia do mês.')}</>
 
   // compras no cartão: as em aberto (o "Quitar tudo") e as que a pessoa quitou antes de o banco mostrar
   const abertas = gastos.purchases.filter(p => p.open && p.members.some(x => x.date <= today)), quitadas = gastos.purchases.filter(p => p.paidOff)
@@ -144,7 +175,7 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
     ...m.cats.filter(c => bloco === 'entrada' || m.kinds.get(c.id) === bloco || (deCompra(it) && m.kinds.get(c.id) === 'variavel') || c.id === it.categoryId)
       .map(c => ({ value: c.id, label: label(c.id) })).sort((a, b) => a.label.localeCompare(b.label)),
   ]
-  const blocoProps = { editing: editing && editable, monthLabel: lower(month), busy, onChange: change, onRemove: remove, onMove: move }
+  const blocoProps = { editing: editing && editable, monthLabel: lower(month), busy, aberto: !past, onChange: change, onRemove: remove, onMove: move }
 
   // linha de cada bloco: status, nota, barra e compras
   const entradaView = (it: PlanItem): ItemView => {
@@ -158,32 +189,30 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
     const norms = normsOfKey(gastos.purchases, l?.sourceKey ?? null)
     return {
       onRename: norms.length ? () => setRenaming({ norms, original: displayName(l!.name), alias: m.aliasOf(it) ?? '' }) : undefined,
+      real: t ? -t.amountCents : null,
       note: parcela ?? (l?.sourceKey?.startsWith('sub:') ? 'assinatura' : undefined),
       status: t ? <StatusBadge tone="ok">Pago {brDay(t.date)}</StatusBadge> : naFatura(it) ? <StatusBadge tone="ok">Na fatura</StatusBadge> : <StatusBadge tone={past ? 'warn' : 'muted'}>{past ? 'Não apareceu' : 'A pagar'}</StatusBadge>,
     }
   }
+  // duas linhas da mesma categoria: o que já aconteceu fica só na primeira, senão a soma do grupo conta duas vezes
+  const primeira = (its: PlanItem[], it: PlanItem) => its.find(i => i.categoryId === it.categoryId) === it
   const varView = (it: PlanItem): ItemView => {
+    if (it.key.startsWith('var:') && !primeira(m.variaveis.filter(i => i.key.startsWith('var:')), it)) return {}
     const r = it.key.startsWith('var:') ? m.varRows.get(it.categoryId) : undefined
-    if (!r && it.key.startsWith('var:')) return { value: <span className="font-mono text-muted-foreground">0 / {editCents(it.amountCents)}</span>, progress: { real: 0, plan: it.amountCents } }
-    if (!r) return { note: 'gasto à mão' }
-    const over = r.realCents > it.amountCents
-    return {
-      value: <span className="font-mono whitespace-nowrap"><Money cents={r.realCents} sign="−" tone="destructive" /> <span className="text-muted-foreground">/ {editCents(it.amountCents)}</span></span>,
-      progress: { real: r.realCents, plan: it.amountCents }, body: <Compras txns={r.txns} />,
-      status: over && it.amountCents > 0 ? <StatusBadge tone="warn">passou</StatusBadge> : undefined,
-    }
+    if (!r) return it.key.startsWith('var:') ? { real: real(0) } : { note: 'gasto à mão' }
+    return { real: real(r.realCents), body: <Compras txns={r.txns} /> }
   }
   const guardView = (it: PlanItem): ItemView => {
     const id = it.categoryId, s = id ? m.gStats.get(id) : undefined, target = id ? plano.targets[id] : undefined
     const paused = isPaused(it)
     const left = target && s && it.amountCents > 0 && s.totalCents < target ? Math.ceil((target - s.totalCents) / it.amountCents) : null
-    const note = paused ? `pausado desde ${lower(it.since!)}` : [it.amountCents > 0 && `meta de ${editCents(it.amountCents)} por mês`, target && s ? `${editCents(Math.max(0, s.totalCents))} de ${editCents(target)}` : null, left && `faltam ${plural(left, 'mês', 'meses')}`].filter(Boolean).join(' · ')
+    const note = paused ? `pausado desde ${lower(it.since!)}` : [target && s ? `${editCents(Math.max(0, s.totalCents))} de ${editCents(target)}` : null, left && `faltam ${plural(left, 'mês', 'meses')}`].filter(Boolean).join(' · ')
     const txnsOf = id ? txns.filter(t => t.date.slice(0, 7) === month && cat(t)?.id === id).sort((a, b) => b.date.localeCompare(a.date)) : []
     return {
       note,
-      status: paused ? <StatusBadge tone="muted">Pausado</StatusBadge> : s && it.amountCents > 0 && s.monthCents >= it.amountCents ? <StatusBadge tone="ok">Meta batida</StatusBadge> : undefined,
-      value: s ? <span className="font-mono whitespace-nowrap"><Money cents={s.monthCents} sign="−" tone="sav" /> <span className="text-muted-foreground">/ {editCents(it.amountCents)}</span></span> : undefined,
-      progress: target && s ? { real: Math.max(0, s.totalCents), plan: target } : !paused && it.amountCents > 0 && s ? { real: s.monthCents, plan: it.amountCents } : undefined,
+      status: paused ? <StatusBadge tone="muted">Pausado</StatusBadge> : undefined,
+      real: s && primeira(m.guardado, it) ? real(s.monthCents) : undefined,
+      progress: target && s ? { real: Math.max(0, s.totalCents), plan: target } : undefined,
       body: id ? <Compras txns={txnsOf} /> : undefined,
       editExtra: id && (
         <div className="mt-2 flex flex-wrap items-center gap-3 pl-1 text-xs text-muted-foreground">
@@ -198,23 +227,21 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
   }
 
   const g = (items: PlanItem[]) => groupItems(items, m.cats)
-  const nParcelas = m.fixos.filter(i => i.line?.installmentTotal != null).length
   const fora = m.real.fixas.filter(r => r.realCents > 0)
   const darfs = derived.darfs.rows.filter(r => r.status === 'a_vencer' || r.status === 'em_aberto')
   const pend = darfs.length + (m.semCat.length ? 1 : 0)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4.5 md:gap-6">
       {renaming && <ApelidoDialog alvo={renaming} onClose={() => setRenaming(null)} />}
       <PageHeader title="Início"
-        subtitle={<>{monthName(month)} {month.slice(0, 4)}{restam !== null && ` · faltam ${plural(restam, 'dia', 'dias')}`} · plano automático de <Money cents={planoTotal} /></>}
         actions={<>
           <MonthNav month={month} onChange={mm => { setEditing(false); setMonth(mm) }} disabled={busy} />
-          {editable ? <Button size="sm" variant={editing ? 'default' : 'outline'} onClick={() => setEditing(!editing)}>{editing ? 'Concluir' : 'Editar plano'}</Button>
+          {editable ? <Button size="sm" variant={editing ? 'default' : 'outline'} aria-label={editing ? 'Concluir' : 'Editar plano'} onClick={() => setEditing(!editing)}>{editing ? <Check className="sm:hidden" /> : <Pencil className="sm:hidden" />}<span className="max-sm:hidden">{editing ? 'Concluir' : 'Editar plano'}</span></Button>
             : <Badge variant="outline" className="gap-1 text-muted-foreground"><Lock className="size-3" />mês fechado</Badge>}
-        </>} className="mb-0" />
+        </>} />
 
-      {error && <div role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"><AlertCircle className="size-4" />{error}</div>}
+      {error && <div role="alert" className="flex items-center gap-2 rounded-2xl bg-destructive/10 px-4 py-3 text-xs text-destructive"><AlertCircle className="size-4" />{error}</div>}
 
       {editing && editable && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
@@ -232,64 +259,32 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
         </div>
       )}
 
-      <div className="grid items-stretch gap-4 lg:grid-cols-3">
-        <Card className="h-full min-w-0 gap-0 p-4 lg:col-span-2">
-          <div className="text-xs text-muted-foreground">{titulo}</div>
-          <div className="mt-1 text-3xl leading-tight font-semibold tracking-tight"><Money cents={sobra} sign={sobra >= 0 ? '+' : '−'} tone={sobra >= 0 ? 'pos' : 'destructive'} /></div>
-          <div className="mt-2 flex flex-col gap-1 text-xs">
-            {parcelas.map(({ nome, cents, nota }) => (
-              <div key={nome} className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 text-muted-foreground">{nome}{nota}</span>
-                <Money cents={Math.abs(cents)} sign={cents > 0 ? '+' : cents < 0 ? '−' : undefined} />
-              </div>
-            ))}
-          </div>
-          <div className="relative mt-4">
-            <Bar real={gastou} plan={previsto} />
-            {!past && progress > 0 && <span aria-hidden className="absolute -top-1 h-3.5 w-0.5 rounded bg-foreground" style={{ left: `${progress * 100}%` }} />}
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Gastou <Money cents={gastou} className="text-foreground" /> de <Money cents={previsto} />{!past && progress > 0 && ' · o traço é onde você deveria estar hoje'}</p>
-        </Card>
-        <SaldoContas data={gastos.data} onGerenciar={() => onOpenSettings('contas')} />
-      </div>
-
-      <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-4 lg:grid-cols-4">
-        <KpiCard label="Entrou" about="entrada" icon={<ArrowDownLeft />} value={<Money cents={m.real$.ent} />} sub={m.entradas.length ? <>de <Money cents={m.plan$.ent} /> previsto</> : plural(m.recebidos.length, 'entrada', 'entradas')} />
-        <KpiCard label="Custos fixos" about="contas" icon={<Receipt />} value={<Money cents={m.real$.fix} />} sub={<>de <Money cents={m.plan$.fix} /> · {past ? plural(aPagar.length, 'não apareceu', 'não apareceram') : `${aPagar.length} a pagar`}</>} />
-        <KpiCard label="Custos variáveis" about="gastos" icon={<ShoppingCart />} value={<Money cents={m.real$.var} />} progress={m.plan$.var ? (m.real$.var / m.plan$.var) * 100 : undefined}
-          sub={m.plan$.var ? <>{Math.round((m.real$.var / m.plan$.var) * 100)}% de <Money cents={m.plan$.var} /></> : 'sem limite'} />
-        <KpiCard label="Guardado" about="guardado" icon={<PiggyBank />} value={<Money cents={m.real$.guard} />} progress={m.plan$.guard ? (m.real$.guard / m.plan$.guard) * 100 : undefined}
-          sub={m.plan$.guard ? <>meta de <Money cents={m.plan$.guard} />{m.real$.guard >= m.plan$.guard && ' batida'}</> : 'sem meta'} />
-      </div>
+      <Extrato titulo={peloSaldo ? 'Seu dinheiro hoje' : `Conta de ${lower(month)}`} linhas={parcelas} resultado={titulo} total={sobra}>
+        <SaldoContas data={gastos.data} mostrarSaldo={!peloSaldo} onGerenciar={() => onOpenSettings('contas')} />
+      </Extrato>
 
       {pend > 0 && (
-        <Card className="gap-0 p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold">Precisa de você <Badge variant="secondary">{pend}</Badge></div>
-          {darfs.map(d => (
-            <div key={d.month} className="flex flex-wrap items-center gap-3 border-t py-2 first:border-t-0">
-              <StatusBadge tone="warn">{d.status === 'em_aberto' ? 'Vencido' : d.dueDate ? `Vence ${brDay(d.dueDate)}` : 'A vencer'}</StatusBadge>
-              <span className="min-w-0 flex-1 text-sm">DARF de {lower(d.month)} <span className="text-xs text-muted-foreground">· <Money cents={d.darfCents} /> · código 6015</span></span>
-              {onOpenImposto && <Button size="sm" variant="outline" onClick={onOpenImposto}>Ver DARF</Button>}
-            </div>
-          ))}
-          {m.semCat.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3 border-t py-2 first:border-t-0">
-              <StatusBadge tone="warn">Sem categoria</StatusBadge>
-              <span className="min-w-0 flex-1 text-sm">{plural(m.semCat.length, 'compra', 'compras')} <span className="text-xs text-muted-foreground">· <Money cents={-m.semCat.reduce((s, t) => s + t.amountCents, 0)} /> fora das suas metas</span></span>
-              <Button size="sm" variant="outline" onClick={() => { gastos.setMonth(month); gastos.setFilter({ ...NO_FILTER, categoryId: 'sem' }); onOpenLancamentos() }}>Categorizar</Button>
-            </div>
-          )}
+        <Card className="gap-0">
+          <h2 className="mb-2 text-base font-semibold">Precisa de você</h2>
+          {darfs.map(d => {
+            const prazo = d.status === 'em_aberto' ? 'vencido' : d.dueDate ? `vence ${brDay(d.dueDate)}` : 'a vencer'
+            return <Aviso key={d.month} titulo={`DARF de ${lower(d.month)}`} selo={prazo} detalhe={<><Money cents={d.darfCents} />, código 6015</>} acao={onOpenImposto && <Button size="sm" variant="outline" onClick={onOpenImposto}>Ver DARF</Button>} />
+          })}
+          {m.semCat.length > 0 && <Aviso titulo={`${plural(m.semCat.length, 'compra', 'compras')} sem categoria`} detalhe={<><Money cents={-m.semCat.reduce((s, t) => s + t.amountCents, 0)} /> fora das suas metas</>}
+            acao={<Button size="sm" variant="outline" onClick={() => { gastos.setMonth(month); gastos.setFilter({ ...NO_FILTER, categoryId: 'sem' }); onOpenLancamentos() }}>Categorizar</Button>} />}
         </Card>
       )}
 
-      <div>
-        <div className="mb-2 flex items-baseline gap-2"><h2 className="text-sm font-semibold">Plano do mês</h2><span className="text-xs text-muted-foreground">abra um bloco ou categoria pra ver o detalhe</span></div>
-        <div className="flex flex-col gap-2.5">
-          <PlanoBloco {...blocoProps} title="Entradas" tone="pos" sign="+" groups={g(m.entradas).map(x => (x.id === SEM ? { ...x, name: 'Renda', subs: x.subs.map(y => ({ ...y, name: 'Renda' })) } : x))} totalCents={renda} view={entradaView} categoryOptions={options('entrada')}
-            sub={m.entradas.length ? <>{plural(m.entradas.length, 'prevista', 'previstas')} · recebeu <Money cents={m.real$.ent} /></> : plural(m.recebidos.length, 'recebida', 'recebidas')} onAdd={() => add('entrada', 'Nova entrada')} addLabel="Adicionar entrada"
+      <Card className="gap-0">
+        <h2 className="text-base font-semibold">Plano do mês</h2>
+        <p className="mt-3 mb-0.5 text-xl leading-snug font-semibold tracking-tight text-balance">{frase}</p>
+        <p className="mb-4 text-sm text-muted-foreground">{apoio}</p>
+        <CabecalhoDoPlano past={past} />
+        <div>
+          <PlanoBloco {...blocoProps} title="Entradas" sign="+" groups={g(m.entradas).map(x => (x.id === SEM ? { ...x, name: 'Renda', subs: x.subs.map(y => ({ ...y, name: 'Renda' })) } : x))} real={real(m.real$.ent)} plan={m.entradas.length ? m.plan$.ent : null} boa view={entradaView} categoryOptions={options('entrada')}
+            onAdd={() => add('entrada', 'Nova entrada')} addLabel="Adicionar entrada"
             extra={m.recebidos.length > 0 && <div className="border-t py-2 first:border-t-0"><div className="py-1 text-sm font-medium">Já entrou</div><Compras txns={m.recebidos} nome={['entrada', 'entradas']} /></div>} />
-          <PlanoBloco {...blocoProps} title="Custos fixos" tone="destructive" sign="−" groups={g(m.fixos)} totalCents={m.plan$.fix} view={fixoView} categoryOptions={options('fixo')}
-            sub={[plural(m.fixos.length - nParcelas, 'conta', 'contas'), nParcelas && plural(nParcelas, 'parcela', 'parcelas'), fora.length && `${fora.length} fora do plano`].filter(Boolean).join(' · ')}
+          <PlanoBloco {...blocoProps} title="Custos fixos" sign="−" groups={g(m.fixos)} real={real(m.real$.fix)} plan={m.plan$.fix} view={fixoView} categoryOptions={options('fixo')}
             onAdd={() => add('fixo', 'Novo custo fixo')} addLabel="Adicionar custo fixo"
             groupAction={gr => gr.id === PARCELAS && month === monthOf(today) && abertas.length > 0 &&
               <QuitarParcelas open={abertas} nameOf={p => gastos.alias(p.name) ?? displayName(p.name)} today={today} busy={busy} onConfirm={() => quitar(abertas, today)} />}
@@ -303,29 +298,28 @@ export function Orcamento({ onOpenLancamentos, onOpenSettings, onOpenImposto }: 
               <div className="border-t py-2">
                 <div className="py-1 text-sm font-medium">Fora do plano</div>
                 {fora.map(r => (
-                  <div key={r.categoryId ?? 'sem'} className="flex flex-wrap items-center gap-2 py-1.5">
-                    <span className="min-w-0 flex-1"><span className="block truncate text-sm">{m.nameOf(r.categoryId)}</span><span className="block text-2xs text-muted-foreground">apareceu no extrato · {plural(r.txns.length, 'lançamento', 'lançamentos')}</span></span>
-                    {editable && <Button size="xs" variant="outline" disabled={busy} onClick={() => void run('Não foi possível pôr no plano', () => api.orcamentoRepo.saveOverride({ key: `manual:${crypto.randomUUID()}`, fromMonth: month, onlyMonth: false, removed: false, amountCents: r.realCents, name: m.nameOf(r.categoryId), categoryId: r.categoryId, bloco: 'fixo' }))}>Pôr no plano</Button>}
-                    <Money cents={r.realCents} sign="−" tone="destructive" className="text-sm" />
-                  </div>
+                  <ForaDoPlano key={r.categoryId ?? 'sem'} nome={m.nameOf(r.categoryId)} nota={`apareceu no extrato · ${plural(r.txns.length, 'lançamento', 'lançamentos')}`} real={r.realCents}
+                    acao={editable && <Button size="xs" variant="outline" disabled={busy} onClick={() => void run('Não foi possível pôr no plano', () => api.orcamentoRepo.saveOverride({ key: `manual:${crypto.randomUUID()}`, fromMonth: month, onlyMonth: false, removed: false, amountCents: r.realCents, name: m.nameOf(r.categoryId), categoryId: r.categoryId, bloco: 'fixo' }))}>Pôr no plano</Button>} />
                 ))}
               </div>
             )} />
-          <PlanoBloco {...blocoProps} title="Custos variáveis" tone="destructive" sign="−" groups={g(m.variaveis)} totalCents={m.plan$.var} view={varView} categoryOptions={options('variavel')}
-            sub={<>limite de <Money cents={m.plan$.var} /> · gastou <Money cents={m.real$.var} /></>} onAdd={() => add('variavel', 'Novo limite')} addLabel="Adicionar gasto variável" />
-          <PlanoBloco {...blocoProps} title="Guardado" tone="sav" sign="−" groups={g(m.guardado)} totalCents={m.plan$.guard} view={guardView} categoryOptions={options('guardado')}
-            sub={<>{plural(m.guardado.length, 'objetivo', 'objetivos')} · guardou <Money cents={m.real$.guard} /></>} onAdd={() => add('guardado', 'Novo objetivo')} addLabel="Nova categoria ou objetivo"
+          <PlanoBloco {...blocoProps} title="Custos variáveis" sign="−" groups={g(m.variaveis)} real={real(m.real$.var)} plan={m.plan$.var} view={varView} categoryOptions={options('variavel')}
+            onAdd={() => add('variavel', 'Novo limite')} addLabel="Adicionar gasto variável" />
+          <ResultadoDoPlano title="Sobra antes de guardar" plan={planRes?.antes ?? null} real={real(res.antes)} aberto={!past} />
+          <PlanoBloco {...blocoProps} title="Guardado" sign="−" groups={g(m.guardado)} real={real(m.real$.guard)} plan={m.plan$.guard} boa view={guardView} categoryOptions={options('guardado')}
+            onAdd={() => add('guardado', 'Novo objetivo')} addLabel="Nova categoria ou objetivo"
             footer={<p className="mt-2 text-2xs text-muted-foreground">Transferência pra uma conta sua (corretora, caixinha) só entra aqui depois que você a categoriza numa categoria de guardado.</p>} />
-          {!simples && <Potes linhas={m.linhas} cats={m.cats} kinds={m.kinds} potes={plano.potes} rendaCents={renda} busy={busy}
-            onSave={p => void run('Não foi possível salvar os potes', () => api.orcamentoRepo.savePotes(p))} />}
+          <ResultadoDoPlano final title="Resultado do mês" sub={!futuro && !semNada && res.fim < 0 && (res.antes >= 0 ? 'você guardou mais do que sobrou' : 'saiu mais do que entrou')} plan={planRes?.fim ?? null} real={real(res.fim)} aberto={!past} />
         </div>
-      </div>
-
-      <p className="rounded-lg border border-dashed px-3 py-2 text-2xs text-muted-foreground">
-        <b className="text-foreground">Esse plano se monta sozinho:</b> custos fixos que se repetem, parcelas, fontes de renda, assinaturas detectadas e a média de 3 meses de cada categoria. {editable
+      <p className="mt-3 text-2xs text-muted-foreground">
+        <b className="font-semibold text-foreground">Esse plano se monta sozinho:</b> custos fixos que se repetem, parcelas, fontes de renda, assinaturas detectadas e a média de 3 meses de cada categoria. {editable
           ? <>O que você muda vale de {lower(month)} em diante; pra mudar só este mês, use "só {lower(month)}" na linha.</>
           : <>{monthName(month)} já passou: o plano dele fica como estava.</>}
       </p>
+      </Card>
+
+      {!simples && <Potes linhas={m.linhas} cats={m.cats} kinds={m.kinds} potes={plano.potes} entrouCents={m.real$.ent} busy={busy}
+        onSave={p => void run('Não foi possível salvar os potes', () => api.orcamentoRepo.savePotes(p))} />}
     </div>
   )
 }

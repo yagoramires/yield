@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Module } from './routes'
 
-// Preferências de tela guardadas no aparelho (módulos desligados, menu recolhido); storage pode falhar e aí vale o padrão.
+// Preferências de tela guardadas no aparelho (módulos desligados); storage pode falhar e aí vale o padrão.
 function store<T>(key: string, fallback: T) {
   let value: T = (() => { try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v) as T } catch { return fallback } })()
   const listeners = new Set<() => void>()
@@ -16,7 +16,6 @@ const off = store<Module[]>('yield.modulosDesligados', [])
 // valor estranho no storage (editado à mão, versão antiga) não pode derrubar o app: fica só o que é módulo conhecido
 const known: Module[] = ['gastos', 'orcamento', 'investimentos', 'bens']
 if (!Array.isArray(off.get()) || off.get().some(m => !known.includes(m))) off.set(Array.isArray(off.get()) ? off.get().filter(m => known.includes(m)).slice(0, known.length - 1) : [])
-const mini = store<boolean>('yield.menuRecolhido', false)
 
 export function useModules() {
   const disabled = useSyncExternalStore(off.subscribe, off.get)
@@ -36,9 +35,4 @@ const semInflacao = store<boolean>('yield.descontarInflacao', false)
 export function useDescontarInflacao() {
   const v = useSyncExternalStore(semInflacao.subscribe, semInflacao.get)
   return [v === true, semInflacao.set] as const
-}
-
-export function useSidebarMini() {
-  const v = useSyncExternalStore(mini.subscribe, mini.get)
-  return { mini: v, toggle: () => mini.set(!v) }
 }

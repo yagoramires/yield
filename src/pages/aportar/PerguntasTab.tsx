@@ -49,26 +49,28 @@ export function PerguntasTab() {
   const abrir = (f: Form | null) => { setError(null); setForm(f) }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <ToggleGroup type="single" variant="outline" size="sm" aria-label="Modelo de perguntas" value={modelo} onValueChange={v => { if (v) { setError(null); setModelo(v as Modelo) } }}>
-          <ToggleGroupItem value="acoes">Ações</ToggleGroupItem>
-          <ToggleGroupItem value="fii">FII</ToggleGroupItem>
+    <div className="flex flex-col gap-4.5 md:gap-6">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <ToggleGroup type="single" variant="outline" aria-label="Modelo de perguntas" value={modelo} onValueChange={v => { if (v) { setError(null); setModelo(v as Modelo) } }}>
+          <ToggleGroupItem value="acoes" className="h-7.5">Ações</ToggleGroupItem>
+          <ToggleGroupItem value="fii" className="h-7.5">FII</ToggleGroupItem>
         </ToggleGroup>
+        <p className="min-w-44 flex-1 text-xs text-muted-foreground">Cada “sim” soma um ponto na nota do ativo e cada “não” tira um.</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => setRestaurar(true)}>Restaurar padrões</Button>
-          <Button size="sm" disabled={busy} onClick={() => abrir({ id: null, criterio: '', texto: '' })}><Plus />Adicionar</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRestaurar(true)}>Restaurar padrões</Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => abrir({ id: null, criterio: '', texto: '' })}><Plus />Adicionar</Button>
         </div>
       </div>
 
       {error && !form && <p className="text-sm text-destructive" role="alert">{error}</p>}
 
-      <Card className="gap-0 divide-y divide-border px-5 py-1">
+      <Card className="gap-0 divide-y">
         {!perguntas.length && <p className="py-3 text-sm text-muted-foreground">Nenhuma pergunta neste modelo.</p>}
-        {perguntas.map(q => (
-          <div key={q.id} className="flex items-start gap-2 py-3">
+        {perguntas.map((q, i) => (
+          <div key={q.id} className="flex items-start gap-3.5 py-3 first:pt-0 last:pb-0">
+            <span className="w-5.5 shrink-0 text-sm font-semibold text-muted-foreground tabular-nums" aria-hidden>{i + 1}</span>
             <div className="min-w-0 flex-1 break-words">
-              <b className="text-sm text-foreground">{q.criterio}</b>
+              <b className="text-sm font-semibold text-foreground">{q.criterio}</b>
               <p className="text-sm text-muted-foreground">{q.texto}</p>
             </div>
             <DropdownMenu>

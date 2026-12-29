@@ -3,18 +3,16 @@ import { useState, type ReactNode } from 'react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Separator } from '@/components/ui/separator'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { PLAN_KINDS, type PlanCategory, type PlanKind } from '../../domain/categoriaPlano'
 import { normalizeDescription } from '../../domain/gastos'
 import { useData } from '../../state/DataProvider'
-import { categoryLook, COLOR_CHOICES, ICON_CHOICES, IconGlyph } from '../../ui/CategoryIcon'
+import { categoryLook, ICON_CHOICES, IconGlyph } from '../../ui/CategoryIcon'
+import { TINT, tom } from '../../ui/palette'
 import { Select } from '../../ui/Select'
 import { useCats } from '../lancamentos/cats'
 import { deleteImpact, validateCategoryName } from './build'
@@ -26,6 +24,7 @@ const KIND_HELP: Record<PlanKind, string> = {
   guardado: 'Guardado: sai dos gastos do mês e entra no Guardado do plano.',
   fora: 'Fora do plano: aparece nos lançamentos, mas não entra no plano nem nos gastos.',
 }
+const COR: Record<keyof typeof TINT, string> = { azul: 'azul', verde: 'verde', rosa: 'rosa', turquesa: 'turquesa', ambar: 'âmbar', violeta: 'violeta', areia: 'areia', coral: 'coral', cinza: 'cinza' }
 type Confirm = { title: string; text: ReactNode; label: string; run(moveTo: string | null): Promise<unknown> }
 
 /** Painel da categoria escolhida na árvore: nome e cor, como entra no plano, subcategorias com regras e excluir. */
@@ -33,6 +32,8 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
   const { api, reload, gastos: { data } } = useData()
   const { kindOf } = useCats()
   const look = categoryLook(category)
+  // as categorias padrão têm cor própria no tema; as criadas pelo usuário começam no cinza
+  const padrao = categoryLook({ ...category, color: null })
   const [name, setName] = useState(category.name)
   const [newSub, setNewSub] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
@@ -65,58 +66,62 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
   }
   const impact = deleteImpact(category.id, data.rules, data.overrides)
 
+  const bolinha = (key: string, label: string, bg: string, on: boolean, value: string | null) => (
+    <Button key={key} variant="ghost" size="icon-xs" className={cn('size-6.5 rounded-full hover:opacity-80', on && 'ring-2 ring-foreground ring-offset-2 ring-offset-card')} style={{ background: bg }} aria-label={label} title={label} aria-pressed={on} disabled={busy} onClick={() => void save({ color: value })} />
+  )
   const ruleRow = (c: PlanCategory, title: ReactNode, menu?: ReactNode) => (
-    <div key={c.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start">
-      <div className="min-w-0 sm:w-40 sm:shrink-0">
-        <div className="truncate text-sm font-medium">{title}</div>
-        <div className="text-xs text-muted-foreground">{plural(counts.get(c.id) ?? 0, 'compra', 'compras')}</div>
+    <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+      <div className="min-w-32 flex-1">
+        <div className="truncate text-sm font-semibold">{title}</div>
+        <div className="text-xs text-muted-foreground">{counts.get(c.id) ? plural(counts.get(c.id)!, 'compra', 'compras') : 'nenhuma compra'}</div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:justify-end">
         {data.rules.filter(r => r.categoryId === c.id).map(r => (
-          <Badge key={r.id} variant="outline" className="gap-1 font-mono text-xs font-normal">
+          <Badge key={r.id} variant="secondary" className="gap-1">
             {r.pattern}
-            <Button variant="ghost" size="icon-xs" className="size-4" aria-label={`Apagar a regra ${r.pattern}`} disabled={busy} onClick={() => void run('Não foi possível apagar a regra', () => api.gastosRepo.deleteRule(r.id))}><X aria-hidden /></Button>
+            <Button variant="ghost" size="icon-xs" className="-mr-1 size-4" aria-label={`Apagar a regra ${r.pattern}`} disabled={busy} onClick={() => void run('Não foi possível apagar a regra', () => api.gastosRepo.deleteRule(r.id))}><X aria-hidden /></Button>
           </Badge>
         ))}
         <AddRule disabled={busy} onAdd={p => run('Não foi possível salvar a regra', () => api.gastosRepo.saveRule(p, c.id))} />
+        {menu}
       </div>
-      {menu}
     </div>
   )
 
   return (
-    <Card className="h-full min-w-0 gap-0 p-4">
-      <ScrollArea className="min-h-0 flex-1">
+    <div className="flex min-w-0 flex-col gap-5">
       <div className="flex items-center gap-3">
-        <IconGlyph name={look.icon} color={look.color} size={32} />
+        <IconGlyph name={look.icon} color={look.tone} />
         <Input aria-label="Nome da categoria" value={name} onChange={e => setName(e.target.value)} disabled={busy}
           onBlur={() => { if (name.trim() !== category.name) void save({ name }).then(ok => { if (!ok) setName(category.name) }) }}
-          onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} className="h-9 border-transparent bg-transparent text-base font-semibold shadow-none dark:bg-transparent" />
-        <Popover>
-          <PopoverTrigger asChild><Button variant="ghost" size="sm" className="shrink-0 text-xs">Cor e ícone</Button></PopoverTrigger>
-          <PopoverContent align="end" className="w-64">
-            <div className="grid grid-cols-7 gap-1">
-              {ICON_CHOICES.map(n => (
-                <Button key={n} variant={n === look.icon ? 'secondary' : 'ghost'} size="icon-sm" aria-label={`Ícone ${n}`} aria-pressed={n === look.icon} onClick={() => void save({ icon: n })}>
-                  <IconGlyph name={n} color={n === look.icon ? look.color : 'currentColor'} size={14} bare />
-                </Button>
-              ))}
-            </div>
-            <Separator className="my-2" />
-            <div className="flex flex-wrap gap-1.5">
-              {COLOR_CHOICES.map(c => (
-                <Button key={c} variant="ghost" size="icon-xs" className={cn('rounded-full', c === look.color && 'ring-2 ring-ring')} style={{ background: c }} aria-label={`Cor ${c}`} aria-pressed={c === look.color} onClick={() => void save({ color: c })} />
-              ))}
-            </div>
-          </PopoverContent>
-        </Popover>
+          onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} className="-ml-2 border-transparent bg-transparent px-2 text-xl font-semibold shadow-none hover:border-input md:text-xl dark:bg-transparent" />
       </div>
 
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5">
+        <span className="text-xs text-muted-foreground">Cor e ícone</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {padrao.tone.startsWith('var(--cat-') && bolinha('padrao', 'Cor padrão', padrao.tone, !category.color, null)}
+          {(Object.keys(TINT) as (keyof typeof TINT)[]).map(k => bolinha(k, `Cor ${COR[k]}`, tom(TINT[k]), category.color ? TINT[k] === look.color : !padrao.tone.startsWith('var(--cat-') && TINT[k] === look.color, TINT[k]))}
+          <Popover>
+            <PopoverTrigger asChild><Button variant="outline" size="sm" className="ml-1.5"><IconGlyph name={look.icon} color="currentColor" size={16} bare />Trocar ícone</Button></PopoverTrigger>
+            <PopoverContent align="start" className="w-64">
+              <div className="grid grid-cols-7 gap-1">
+                {ICON_CHOICES.map(n => (
+                  <Button key={n} variant={n === look.icon ? 'secondary' : 'ghost'} size="icon-sm" aria-label={`Ícone ${n}`} aria-pressed={n === look.icon} onClick={() => void save({ icon: n })}>
+                    <IconGlyph name={n} color={n === look.icon ? look.tone : 'currentColor'} size={14} bare />
+                  </Button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2.5">
         <span className="text-xs text-muted-foreground">No plano do mês entra como</span>
         {kind === 'entrada' ? <p className="text-sm">Entrada: dinheiro que entrou no mês.</p> : <>
-          <ToggleGroup type="single" variant="outline" value={kind} disabled={busy} onValueChange={v => v && v !== kind && void setKind(v as PlanKind)} aria-label="No plano do mês entra como" className="flex w-full flex-wrap sm:w-fit">
-            {PLAN_KINDS.map(k => <ToggleGroupItem key={k.value} value={k.value} className="flex-1 px-3 text-xs data-[state=on]:bg-primary/15 data-[state=on]:font-medium data-[state=on]:text-foreground sm:flex-none">{k.label}</ToggleGroupItem>)}
+          <ToggleGroup type="single" variant="outline" value={kind} disabled={busy} onValueChange={v => v && v !== kind && void setKind(v as PlanKind)} aria-label="No plano do mês entra como" className="max-lg:grid max-lg:w-full max-lg:grid-cols-2 max-lg:rounded-2xl!">
+            {PLAN_KINDS.map(k => <ToggleGroupItem key={k.value} value={k.value} className="h-7.5 px-2.5 sm:px-3.5">{k.label}</ToggleGroupItem>)}
           </ToggleGroup>
           <p className="text-xs text-muted-foreground">
             {KIND_HELP[kind]}{' '}
@@ -125,53 +130,52 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
         </>}
       </div>
 
-      <div className="mt-5 flex items-baseline justify-between gap-2 border-b pb-2">
-        <span className="text-xs font-medium text-muted-foreground">Subcategorias e regras</span>
-        <span className="text-2xs text-muted-foreground max-sm:hidden">a regra procura o texto na descrição da compra</span>
+      <div>
+        <p className="text-xs text-muted-foreground">Subcategorias e regras<span className="max-sm:hidden">: a regra procura o texto na descrição da compra</span></p>
+        <div className="mt-1 divide-y">
+          {(subs.length === 0 || data.rules.some(r => r.categoryId === category.id)) && ruleRow(category, `${category.name}, direto`)}
+          {subs.map(s => ruleRow(s, s.name, (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Mais ações de ${s.name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => void run('Não foi possível mover', () => api.gastosRepo.setCategoryParent(s.id, null))}>Tirar de {category.name}</DropdownMenuItem>
+                {!s.builtin && <DropdownMenuItem variant="destructive" onSelect={() => setConfirm({
+                  title: `Excluir ${s.name}?`, label: 'Excluir',
+                  text: `As compras escolhidas à mão e as regras dela vão para ${category.name}.`,
+                  run: () => api.gastosRepo.deleteCategory(s.id, category.id),
+                })}>Excluir</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )))}
+        </div>
       </div>
-      <div className="divide-y">
-        {(subs.length === 0 || data.rules.some(r => r.categoryId === category.id)) && ruleRow(category, subs.length ? `${category.name} (direto)` : category.name)}
-        {subs.map(s => ruleRow(s, s.name, (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" className="self-end sm:self-auto" aria-label={`Mais ações de ${s.name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => void run('Não foi possível mover', () => api.gastosRepo.setCategoryParent(s.id, null))}>Tirar de {category.name}</DropdownMenuItem>
-              {!s.builtin && <DropdownMenuItem variant="destructive" onSelect={() => setConfirm({
-                title: `Excluir ${s.name}?`, label: 'Excluir',
-                text: `As compras escolhidas à mão e as regras dela vão para ${category.name}.`,
-                run: () => api.gastosRepo.deleteCategory(s.id, category.id),
-              })}>Excluir</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )))}
-      </div>
-      {newSub === null
-        ? <Button variant="ghost" size="sm" className="mt-1 w-fit px-1 text-primary hover:text-primary" disabled={busy} onClick={() => setNewSub('')}><Plus aria-hidden />Nova subcategoria</Button>
-        : (
-          <div className="mt-2 flex gap-2">
-            <Input autoFocus placeholder="Nome da subcategoria" aria-label="Nome da subcategoria" value={newSub} onChange={e => setNewSub(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') void addSub(); if (e.key === 'Escape') setNewSub(null) }} />
-            <Button disabled={busy} onClick={() => void addSub()}>Criar</Button>
-            <Button variant="ghost" onClick={() => setNewSub(null)}>Cancelar</Button>
-          </div>
-        )}
+
       {subs.length === 0 && kind !== 'entrada' && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           Virar subcategoria de
           <Select small ariaLabel="Virar subcategoria de" value="" options={[{ value: '', label: '— nenhuma —' }, ...tops.map(c => ({ value: c.id, label: c.name }))]}
             onChange={v => void run('Não foi possível mover', () => api.gastosRepo.setCategoryParent(category.id, v || null))} />
         </div>
       )}
+      {error && <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-xs">{error}</div>}
 
-      {error && <div role="alert" className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">{error}</div>}
-      <Separator className="mt-4 mb-3" />
-      {category.builtin ? <p className="text-xs text-muted-foreground">Categoria padrão: não pode ser excluída.</p> : (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="ghost" size="sm" className="px-1 text-destructive hover:text-destructive" disabled={busy} onClick={() => setConfirm({
-            title: `Excluir ${category.name}?`, label: 'Excluir', run: to => api.gastosRepo.deleteCategory(category.id, to),
-            text: impact.overrides + impact.rules === 0 ? 'Ela não tem compras escolhidas à mão nem regras.' : 'As compras escolhidas à mão e as regras vão para a categoria escolhida abaixo.',
-          })}>Excluir categoria</Button>
-          <span className="text-xs text-muted-foreground">{subs.length ? 'as subcategorias viram categorias' : `${plural(counts.get(category.id) ?? 0, 'compra volta', 'compras voltam')} pra outra categoria`}</span>
+      {newSub !== null ? (
+        <div className="flex gap-2">
+          <Input autoFocus placeholder="Nome da subcategoria" aria-label="Nome da subcategoria" value={newSub} onChange={e => setNewSub(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') void addSub(); if (e.key === 'Escape') setNewSub(null) }} />
+          <Button disabled={busy} onClick={() => void addSub()}>Criar</Button>
+          <Button variant="ghost" onClick={() => setNewSub(null)}>Cancelar</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => setNewSub('')}><Plus aria-hidden />Nova subcategoria</Button>
+          {category.builtin ? <span className="text-xs text-muted-foreground">Categoria padrão, não pode ser excluída.</span> : <>
+            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setConfirm({
+              title: `Excluir ${category.name}?`, label: 'Excluir', run: to => api.gastosRepo.deleteCategory(category.id, to),
+              text: impact.overrides + impact.rules === 0 ? 'Ela não tem compras escolhidas à mão nem regras.' : 'As compras escolhidas à mão e as regras vão para a categoria escolhida abaixo.',
+            })}>Excluir categoria</Button>
+            <span className="text-xs text-muted-foreground">{subs.length ? 'as subcategorias viram categorias' : `${plural(counts.get(category.id) ?? 0, 'compra volta', 'compras voltam')} pra outra categoria`}</span>
+          </>}
         </div>
       )}
 
@@ -190,8 +194,7 @@ export function CategoriaPanel({ category, counts, onDeleted }: { category: Plan
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      </ScrollArea>
-    </Card>
+    </div>
   )
 }
 
@@ -203,7 +206,7 @@ function AddRule({ disabled, onAdd }: { disabled: boolean; onAdd(pattern: string
   const add = async () => { if (p && await onAdd(p)) { setText(''); setOpen(false) } }
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><Button variant="outline" size="xs" className="h-6 border-dashed text-xs font-normal text-muted-foreground" disabled={disabled}>+ regra</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button variant="ghost" size="sm" disabled={disabled}><Plus aria-hidden />Regra</Button></PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-2">
         <div className="flex gap-2">
           <Input autoFocus placeholder="descrição contém…" aria-label="Descrição contém" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && void add()} className="h-8 font-mono text-xs" />

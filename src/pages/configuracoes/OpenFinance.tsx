@@ -1,5 +1,7 @@
+import { Carregando } from '@/components/Carregando'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Account } from '../../domain/records'
 import { validCompanyNames, validOwnerNames } from '../../domain/transferencias'
@@ -11,19 +13,18 @@ import { ago } from '../../ui/SyncStatus'
 import { PluggyGuia } from './PluggyGuia'
 import { errText, plural } from '../../domain/text'
 import { Badge } from '@/components/ui/badge'
+import { SettingItem } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
 type Status = { ok: boolean; text: string }
 
-const ERR = 'rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive'
-const WARN = 'rounded-md border border-s-duvida/30 bg-s-duvida/10 px-3 py-2.5 text-sm text-s-duvida'
-const INFO = 'rounded-md border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground'
-const OK = 'border-primary/40 text-primary'
+const ERR = 'rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive'
+const WARN = 'rounded-2xl bg-aviso px-4 py-3 text-sm text-s-duvida'
+const INFO = 'rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground'
 
 export function OpenFinance() {
   const { api, owner, reload, gastos: { data, syncNow, syncing, lastSyncResult } } = useData()
@@ -83,7 +84,7 @@ export function OpenFinance() {
   const credsForm = saved === false || editing
   const confirmItem = typeof confirm === 'object' && confirm ? confirm : null
 
-  const credentials = saved === null ? null : credsForm ? (
+  const credentials = saved === null ? <Carregando label="Lendo as credenciais…" className="grid max-w-md gap-2"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></Carregando> : credsForm ? (
     <div className="grid max-w-md gap-2">
       <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Client ID<Input autoComplete="off" value={clientId} onChange={e => setClientId(e.target.value)} /></Label>
       <Label className="grid gap-1.5 text-xs font-normal text-muted-foreground">Client Secret<Input type="password" autoComplete="off" value={clientSecret} onChange={e => setClientSecret(e.target.value)} /></Label>
@@ -113,21 +114,21 @@ export function OpenFinance() {
   )
 
   const banks = data.pluggyItems.length > 0 && (
-    <div className="grid gap-2">
+    <div className="flex flex-col gap-4">
       {data.pluggyItems.map(it => {
         const l = bankLine(data.accounts, it.itemId, status(it.itemId), ago)
         // da última leitura: quando a Pluggy atualizou o banco e o que a conexão pede (login de novo, autorização vencendo)
         const h = lastSyncResult?.items?.find(x => x.itemId === it.itemId)
         return (
-          <div key={it.itemId} className="flex items-center gap-3 rounded-md border px-3 py-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-xs font-bold text-foreground" aria-hidden>{[...it.label.trim()][0]?.toLocaleUpperCase('pt-BR') ?? '?'}</span>
-            <div className="min-w-0 flex-1"><b className="text-sm text-foreground">{it.label}</b><div className={cn('text-xs', l.state === 'erro' ? 'text-destructive' : 'text-muted-foreground')}>{l.text}{l.state !== 'erro' && h?.updatedAt ? ` · banco atualizado na Pluggy ${ago(h.updatedAt)}` : ''}</div>
-              {h?.problem && l.state !== 'erro' && <div className="text-2xs text-s-duvida">{h.problem}</div>}</div>
+          <SettingItem key={it.itemId} title={it.label} sub={<>
+            <span className={cn(l.state === 'erro' && 'text-destructive')}>{l.text}{l.state !== 'erro' && h?.updatedAt ? `, banco atualizado na Pluggy ${ago(h.updatedAt)}` : ''}</span>
+            {h?.problem && l.state !== 'erro' && <span className="block text-s-duvida">{h.problem}</span>}
+          </>}>
             {l.state === 'erro'
               ? <Button size="sm" variant="outline" onClick={() => setGuide(true)} title="Abra o Pluggy Passport e entre de novo no banco">Reconectar</Button>
-              : l.state === 'ok' && <Badge variant="outline" className={OK}>ok</Badge>}
-            <Button size="sm" variant="ghost" disabled={busy} aria-label={`Tirar ${it.label}`} onClick={() => setConfirm(it)}>tirar</Button>
-          </div>
+              : l.state === 'ok' && <Badge variant="ok">ok</Badge>}
+            <Button size="sm" variant="ghost" disabled={busy} aria-label={`Tirar ${it.label}`} onClick={() => setConfirm(it)}>Tirar</Button>
+          </SettingItem>
         )
       })}
     </div>
@@ -157,19 +158,19 @@ export function OpenFinance() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">Open Finance (Pluggy Passport)</h2>
         <div className="flex items-center gap-2">
-          <Badge variant="outline" className={OK}>{plural(data.pluggyItems.length, 'banco conectado', 'bancos conectados')}</Badge>
+          <Badge variant="ok">{plural(data.pluggyItems.length, 'banco conectado', 'bancos conectados')}</Badge>
           <Button size="sm" variant="outline" onClick={() => setGuide(true)}>Passo a passo</Button>
         </div>
       </div>
       <div className={INFO}><b className="text-foreground">O yield só lê seus dados: não move dinheiro nem inicia pagamentos.</b> Ele lista contas, transações e investimentos, e só pede à Pluggy que releia o banco quando você escolhe "Pedir releitura aos bancos".</div>
-      {!configured ? (
+      {saved === null && !configured ? <Carregando label="Carregando os bancos…"><Skeleton className="h-4 w-4/5" /><Skeleton className="mt-3 h-9 w-36 rounded-full" /></Carregando> : !configured ? (
         <div>
           <p className="mb-2 text-sm text-muted-foreground">Traga contas e cartões automaticamente, de graça, pelo Pluggy Passport. São três passos.</p>
-          <Button size="sm" onClick={() => setGuide(true)}>Conectar bancos</Button>
+          <Button onClick={() => setGuide(true)}>Conectar bancos</Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          {banks || <p className="text-xs text-muted-foreground">Nenhum banco ainda: use + Adicionar banco.</p>}
+        <div className="flex flex-col gap-3">
+          {banks || <p className="text-xs text-muted-foreground">Nenhum banco ainda: use Adicionar banco.</p>}
           {confirmItem && (
             <div className={WARN}>
               Tirar {confirmItem.label}? As contas e os lançamentos já baixados continuam no yield; só deixa de sincronizar.
@@ -180,10 +181,10 @@ export function OpenFinance() {
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setGuide(true)}>+ Adicionar banco</Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void test()}>Testar conexão</Button>
-            <Button size="sm" disabled={syncing} onClick={() => void syncNow()}>{syncing ? 'Sincronizando…' : '↻ Sincronizar agora'}</Button>
-            <Button size="sm" variant="outline" disabled={syncing} onClick={() => void syncNow(true)} title="Pede à Pluggy que releia os bancos antes de sincronizar (a Pluggy limita a 1 vez por hora; pode levar até 90 s)">Pedir releitura aos bancos</Button>
+            <Button variant="secondary" onClick={() => setGuide(true)}><Plus aria-hidden />Adicionar banco</Button>
+            <Button variant="outline" disabled={syncing} onClick={() => void syncNow()}><RefreshCw aria-hidden className={cn(syncing && 'animate-spin')} />{syncing ? 'Sincronizando…' : 'Sincronizar'}</Button>
+            <Button variant="outline" disabled={busy} onClick={() => void test()}>Testar conexão</Button>
+            <Button variant="outline" disabled={syncing} onClick={() => void syncNow(true)} title="Pede à Pluggy que releia os bancos antes de sincronizar (a Pluggy limita a 1 vez por hora; pode levar até 90 s)">Pedir releitura aos bancos</Button>
           </div>
           {saved === false && <div className="mt-1">{credentials}</div>}
           {!guide && error && <div role="alert" className={ERR}>{error}</div>}
@@ -201,7 +202,7 @@ export function OpenFinance() {
             <Button type="button" variant="ghost"
               className="h-auto w-fit justify-start gap-1.5 rounded-sm border-t px-0 pt-2 pb-0 text-left font-normal whitespace-normal text-foreground has-[>svg]:px-0 hover:bg-transparent dark:hover:bg-transparent">
               <ChevronRight aria-hidden className={cn('size-3.5 transition-transform', showCreds && 'rotate-90')} />
-              Avançado <span className="text-xs text-muted-foreground">credenciais da Pluggy · só se você usa a sua própria conta</span>
+              Avançado <span className="text-xs text-muted-foreground">credenciais da Pluggy, só se você usa a sua própria conta</span>
             </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="sm:pl-5">{credentials}</CollapsibleContent>
@@ -259,21 +260,12 @@ export function Contas() {
         <p className="mt-1 text-xs text-muted-foreground">Contas e cartões trazidos da Pluggy ou de extratos. Apague uma conta repetida para o saldo não contar em dobro.</p>
       </div>
       {data.accounts.length === 0 ? <p className="text-xs text-muted-foreground">Nenhuma conta ainda.</p> : (
-        <div className="overflow-hidden rounded-md border" role="region" aria-label="Tabela com rolagem horizontal" tabIndex={0}>
-          <Table className="min-w-[520px] text-sm">
-            <TableHeader><TableRow><TableHead>Instituição</TableHead><TableHead>Conta</TableHead><TableHead>Origem</TableHead><TableHead className="text-right">Lançamentos</TableHead><TableHead /></TableRow></TableHeader>
-            <TableBody>
-              {data.accounts.map(a => (
-                <TableRow key={a.id}>
-                  <TableCell>{a.institution}</TableCell>
-                  <TableCell>{a.name}{a.number ? <span className="text-muted-foreground"> ···{a.number.replace(/\D/g, '').slice(-4)}</span> : null}</TableCell>
-                  <TableCell className="text-muted-foreground">{a.source === 'pluggy' ? 'Pluggy' : 'extrato'}</TableCell>
-                  <TableCell className="text-right text-muted-foreground tabular-nums">{count(a.id)}</TableCell>
-                  <TableCell className="text-right"><Button size="xs" variant="ghost" disabled={busy} onClick={() => setDel(a)}>apagar</Button></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="flex flex-col gap-4">
+          {data.accounts.map(a => (
+            <SettingItem key={a.id} title={<>{a.name}{a.number && ` ${a.number.replace(/\D/g, '').slice(-4)}`}</>} sub={`${a.institution}, ${a.source === 'pluggy' ? 'Pluggy' : 'extrato'}, ${plural(count(a.id), 'lançamento', 'lançamentos')}`}>
+              <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label={`Apagar ${a.name}`} disabled={busy} onClick={() => setDel(a)}><Trash2 aria-hidden /></Button>
+            </SettingItem>
+          ))}
         </div>
       )}
       {del && (

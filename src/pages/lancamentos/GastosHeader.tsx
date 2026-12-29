@@ -19,7 +19,7 @@ import { brDay, errText } from '../../domain/text'
 
 const PRESET_LABEL: Record<CsvPreset, string> = { 'nubank-conta': 'Nubank', mercadopago: 'Mercado Pago' }
 
-/** Cabeçalho de Resumo e Lançamentos: o mês como título, um resumo embaixo, Importar extrato e a linha de avisos. */
+/** Cabeçalho de Resumo e Lançamentos: o mês, um resumo embaixo, Importar extrato e a linha de avisos. */
 export function GastosHeader({ title, subtitle }: { title: string; subtitle?: ReactNode }) {
   const { gastos: { data, month, setMonth, lastSyncResult } } = useData()
   const imp = useExtratoImport()
@@ -27,10 +27,9 @@ export function GastosHeader({ title, subtitle }: { title: string; subtitle?: Re
   const avisos = [...(lastSyncResult?.errors ?? []).map(e => `${e.label} não sincronizou (${e.message})`), ...duplicateAccountWarning(data.accounts, data.txns)]
   return (
     <>
-      <PageHeader className="mb-3" title={<span className="flex items-center"><span className="sr-only">{title}: </span><span className="-ml-2 [&_[aria-haspopup=dialog]]:text-kpi [&_[aria-haspopup=dialog]]:font-bold"><MonthNav month={month} onChange={setMonth} /></span></span>}
-        subtitle={subtitle} actions={imp.button} />
+      <PageHeader title={title} subtitle={subtitle} actions={<><MonthNav month={month} onChange={setMonth} />{imp.button}</>} />
       {avisos.length > 0 && (
-        <div role="status" className="mb-3 flex flex-wrap items-start gap-2 rounded-lg border border-s-duvida/40 bg-s-duvida/10 px-3 py-2 text-xs text-foreground">
+        <div role="status" className="flex flex-wrap items-start gap-2 rounded-2xl bg-aviso px-4 py-3 text-xs text-foreground">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-s-duvida" aria-hidden />
           <b>{avisos.length === 1 ? '1 aviso' : `${avisos.length} avisos`}:</b>
           {open ? <ul className="w-full list-disc pl-5">{avisos.map(a => <li key={a}>{a}</li>)}</ul> : <span className="min-w-0 flex-1 truncate">{avisos.join(' · ')}</span>}
@@ -82,10 +81,10 @@ function useExtratoImport() {
       </>
     ),
     panel: (error || csv || mapped || summary) && (
-      <div className="mb-3 flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         {error && <Note tone="error">{error}</Note>}
         {csv && (
-          <Card className="gap-3 p-4 text-sm">
+          <Card className="gap-3 text-sm">
             <p>{csv.file}: extrato do {PRESET_LABEL[csv.preset]}. Dê um nome para a conta (os lançamentos ficam nela).</p>
             <div className="flex flex-wrap items-end gap-2">
               <Field label="Nome da conta"><Input autoFocus value={csv.label} onChange={e => setCsv({ ...csv, label: e.target.value })} /></Field>
@@ -123,7 +122,7 @@ function CsvMapper({ m, busy, onChange, onCancel, onImport }: { m: Mapped; busy:
     try { return { preview: parseMappedCsv(m.text, m.sniff, m.mapping, 'CSV'), problem: null } } catch (e) { return { preview: null, problem: errText(e) } }
   }, [m.text, m.sniff, m.mapping])
   return (
-    <Card className="gap-3 p-4 text-sm">
+    <Card className="gap-3 text-sm">
       <p>{m.file}: escolha as colunas (formatos de data dd/mm/aaaa e aaaa-mm-dd; vírgula ou ponto decimal são detectados sozinhos).</p>
       <div className="flex flex-wrap items-end gap-2">
         {pick('date', 'Data')}{pick('description', 'Descrição')}{pick('amount', 'Valor')}
@@ -149,7 +148,7 @@ function CsvMapper({ m, busy, onChange, onCancel, onImport }: { m: Mapped; busy:
 
 export function GastosVazio({ onOpenSettings }: { onOpenSettings(at?: SectionId): void }) {
   return (
-    <Card className="mt-2 gap-2 p-5 text-sm text-muted-foreground">
+    <Card className="gap-2 text-sm text-muted-foreground">
       <p>Nenhum lançamento ainda.</p>
       <p>Conecte seus bancos em <Button variant="link" className="h-auto p-0" onClick={() => onOpenSettings('contas')}>Configurações › Contas conectadas</Button> ou
         use "Importar extrato" acima (OFX, ou CSV de qualquer banco: você escolhe as colunas).</p>

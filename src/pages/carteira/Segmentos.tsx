@@ -12,7 +12,7 @@ import { useHideValues } from '../../ui/HideValues'
 import { FII_SEGMENTS, segmentSlices } from '../resumoInvestimentos/build'
 import type { ClassKey } from './build'
 
-export const COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--sav)', 'var(--s-duvida)', 'var(--pos)']
+export const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `var(--seg-${n})`)
 export const pctText = (p: number) => `${String(Math.round(p * 10) / 10).replace('.', ',')}%`
 
 /** Sugestões do campo de segmento: os de FII e os que já existem nos ativos. */
@@ -52,8 +52,8 @@ export function Segmentos({ cls }: { cls: ClassKey }) {
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Por segmento</h3>
-        {!draft && <Button variant="ghost" size="xs" onClick={edit}>{hasTargets ? 'Editar metas' : 'Definir metas'}</Button>}
+        <h3 className="text-base font-semibold">Por segmento</h3>
+        {!draft && <Button variant="ghost" size="sm" onClick={edit}>{hasTargets ? 'Editar metas' : 'Definir metas'}</Button>}
       </div>
       {draft ? (
         <div className="flex flex-col gap-2">
@@ -78,7 +78,7 @@ export function Segmentos({ cls }: { cls: ClassKey }) {
         <ul className="flex flex-col text-sm">
           {slices.map(s => (
             <li key={s.segment ?? '-'} className="flex items-center gap-2 border-b py-2 last:border-0">
-              <span className="size-2 shrink-0 rounded-full" style={{ background: color(s.segment) }} />
+              <span className="size-2.5 shrink-0 rounded-xs" style={{ background: color(s.segment) }} />
               <span className="min-w-0 flex-1">{s.segment ?? 'Sem segmento'} <span className="text-xs text-muted-foreground">{pctText(s.pct * 100)}{s.targetPct !== null && ` · meta ${pctText(s.targetPct)}`}</span></span>
               {s.gapCents !== null && <span className={cn('text-xs', s.gapCents > total * 0.005 ? 'text-pos' : 'text-muted-foreground')}>{gapText(s.gapCents)}</span>}
               <Money cents={s.valueCents} className="w-28 text-right" />

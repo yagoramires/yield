@@ -14,7 +14,7 @@ export function Select({ value, onChange, options, ariaLabel, disabled, small }:
 }) {
   return (
     <UISelect value={enc(value)} onValueChange={v => { if (dec(v) !== value) onChange(dec(v)) }} disabled={disabled}>
-      <SelectTrigger size={small ? 'sm' : 'default'} aria-label={ariaLabel} className={cn('max-w-full bg-secondary dark:bg-secondary', small ? 'px-2 text-xs' : 'min-w-30')}>
+      <SelectTrigger size={small ? 'sm' : 'default'} aria-label={ariaLabel} className={cn('max-w-full', small ? 'px-2 text-xs' : 'min-w-30')}>
         <SelectValue placeholder="—" />
       </SelectTrigger>
       <SelectContent position="popper" aria-label={ariaLabel} className="max-h-72">

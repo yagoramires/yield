@@ -59,7 +59,7 @@ export function HBars({ rows, format, ariaLabel }: { rows: HBar[]; format(v: num
         <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 72, bottom: 0, left: 0 }} accessibilityLayer={false}>
           <XAxis type="number" dataKey="cents" hide />
           <YAxis type="category" dataKey="label" width={100} interval={0} tickLine={false} axisLine={false} tickFormatter={cut} />
-          <Bar dataKey="cents" barSize={12} radius={[0, 4, 4, 0]} isAnimationActive={false}>
+          <Bar dataKey="cents" barSize={12} isAnimationActive={false}>
             {/* shortcut: `striped` vira opacidade menor em vez de hachura; ninguém usa hoje, trocar por <pattern> se voltar a usar */}
             {rows.map(r => <Cell key={r.label} fill={fillOf(r)} fillOpacity={algumSelecionado && !r.selected ? 0.5 : r.striped ? 0.4 : 1} />)}
             <LabelList dataKey="cents" position="right" className="fill-foreground" formatter={(v: unknown) => format(Number(v))} />

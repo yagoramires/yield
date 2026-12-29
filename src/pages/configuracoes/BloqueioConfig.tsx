@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { PinPad } from '../../ui/Bloqueio'
 import { bioAvailable, bioName, checkPin, createLock, disableBio, enableBio, MAX_TRIES, PIN_LENGTH, readLock, removeLock } from '../../ui/pin'
+import { SettingItem } from '@/components/SettingRow'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -40,15 +41,15 @@ export function BloqueioConfig({ userId }: { userId: string }) {
 
   const title = step === 'desativar' ? 'Digite seu PIN' : step === 'repetir' ? 'Repita o PIN' : `Escolha um PIN de ${PIN_LENGTH} dígitos`
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">O yield pede o PIN ao abrir e depois de mais de 1 minuto fora dele. Vale só neste aparelho. Se esquecer, entre de novo com seu e-mail.</p>
+    <div className="flex flex-col gap-5">
+      <SettingItem title="Pedir PIN ao abrir" sub="Também depois de 1 minuto fora do app. Vale só neste aparelho. Se esquecer, entre de novo com seu e-mail.">
+        {lock ? <Button size="sm" variant="outline" onClick={() => go('desativar')}>Desativar</Button> : <Button size="sm" variant="outline" onClick={() => go('novo')}>Criar PIN</Button>}
+      </SettingItem>
       {lock && bio && (
-        <div className="flex items-center gap-2">
+        <SettingItem title={<Label htmlFor="bloqueio-bio" className="font-semibold">Desbloquear com {bioName()}</Label>}>
           <Switch id="bloqueio-bio" checked={lock.cred !== null} disabled={busy} onCheckedChange={v => void toggleBio(v)} />
-          <Label htmlFor="bloqueio-bio">Desbloquear com {bioName()}</Label>
-        </div>
+        </SettingItem>
       )}
-      <div>{lock ? <Button size="sm" variant="outline" onClick={() => go('desativar')}>Desativar bloqueio</Button> : <Button size="sm" onClick={() => go('novo')}>Criar PIN</Button>}</div>
       {error && !step && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Dialog open={step !== null} onOpenChange={o => { if (!o) go(null) }}>
         <DialogContent className="sm:max-w-sm">

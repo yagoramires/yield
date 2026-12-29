@@ -20,9 +20,8 @@ export function groupByYear(tax: TaxMonth[], darfs: DarfRow[]): { year: string; 
   return desc([...by].map(([year, rows]) => ({ year, rows: desc(rows, r => r.tax.month) })), g => g.year)
 }
 
-// Saldo de IRRF que sobrou em dezembro (comum + FII): vai para a declaração. Só anos que têm dezembro apurado.
-export const irrfToDeclare = (tax: TaxMonth[]): { year: string; cents: Cents }[] =>
-  desc(tax.filter(t => t.month.endsWith('-12')).map(t => ({ year: t.month.slice(0, 4), cents: t.comum.irrfCarryOutCents + t.fii.irrfCarryOutCents })), x => x.year)
+// Imposto retido na fonte que sobrou depois do mês (comum + FII): abate os próximos; o de dezembro vai para a declaração.
+export const irrfSaldo = (t: TaxMonth): Cents => t.comum.irrfCarryOutCents + t.fii.irrfCarryOutCents
 
 export function lastDayOfMonth(m: Month): ISODate {
   const [y, mo] = m.split('-').map(Number)

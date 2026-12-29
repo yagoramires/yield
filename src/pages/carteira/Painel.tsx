@@ -36,7 +36,7 @@ const ASSET_LABEL: Record<string, string> = { Ação: 'Ação', FII: 'FII', ETF:
 function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b py-2.5 text-sm last:border-0">
-      <span className="min-w-0">{label}{hint && <span className="ml-2 text-xs text-muted-foreground">{hint}</span>}</span>
+      <span className="min-w-0 text-muted-foreground">{label}{hint && <span className="ml-2 text-xs text-muted-foreground">{hint}</span>}</span>
       <span className="shrink-0 text-right tabular-nums">{children}</span>
     </div>
   )
@@ -95,7 +95,7 @@ export function ClassPanel({ c, secoes, dupCount, dupFrom, onOpenSettings, onAdd
   // só a previdência aparece sem nada dentro (comPrevidencia)
   if (!c.count) return (
     <div className="flex flex-col items-start gap-3">
-      <h2 className="text-lg font-semibold">{c.label}</h2>
+      <h2 className="text-xl font-semibold">{c.label}</h2>
       <p className="text-sm text-muted-foreground">Nenhuma previdência ainda. Cadastre o seu PGBL ou VGBL com o valor de hoje e quanto você já aportou: ele entra no patrimônio e o app mostra quanto rendeu.</p>
       <p className="text-sm text-muted-foreground">Se o banco conectado informar a previdência, ela aparece aqui sozinha.</p>
       <Button size="sm" onClick={onAdd}><Plus />Cadastrar previdência</Button>
@@ -105,8 +105,8 @@ export function ClassPanel({ c, secoes, dupCount, dupFrom, onOpenSettings, onAdd
     <div className="flex flex-col gap-4">
       <div>
         <p className="text-xs text-muted-foreground">{c.count} {c.count === 1 ? 'item' : 'itens'} · {Math.round(c.pct * 100)}% do patrimônio</p>
-        <h2 className="text-lg font-semibold">{c.label}</h2>
-        <Money cents={c.valueCents} className="mt-1 block font-sans text-3xl font-bold tracking-tight" />
+        <h2 className="text-xl font-semibold">{c.label}</h2>
+        <Money cents={c.valueCents} className="cifra-m mt-1 block text-3xl leading-tight font-semibold tracking-tight" />
         <p className="mt-1 text-xs text-muted-foreground">
           {c.gainPct === null ? 'sem custo informado' : c.usdGain ? <span className={tone(c.gainPct)}>US$ {pct(c.gainPct)}</span> : <><span className={tone(c.gainCents)}>{sign(c.gainCents!, formatCents(c.gainCents!))} ({pct(c.gainPct)})</span> sobre o custo</>}
         </p>
@@ -186,8 +186,8 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
     <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-xs text-muted-foreground">{top}</p>
-          <h2 className="truncate text-lg font-semibold">{item.name}</h2>
+          <p className="truncate text-sm text-muted-foreground">{top}</p>
+          <h2 className="truncate text-xl font-semibold">{item.name}</h2>
         </div>
         {menu.length > 0 && (
           <DropdownMenu>
@@ -199,12 +199,12 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
 
       <div>
         {item.kind === 'rf' && item.h.closed
-          ? <p className="text-3xl font-bold tracking-tight">{item.h.gainCents === null ? '—' : <>recebido <Money cents={item.h.receivedCents} /></>}</p>
-          : item.valueCents === null ? <p className="text-3xl font-bold tracking-tight text-muted-foreground">sem cotação</p>
-          : <Money cents={item.valueCents} className="block font-sans text-3xl font-bold tracking-tight" />}
-        <p className="mt-1 text-xs text-muted-foreground">
+          ? <p className="text-3xl leading-tight font-semibold tracking-tight">{item.h.gainCents === null ? '—' : <>recebido <Money cents={item.h.receivedCents} /></>}</p>
+          : item.valueCents === null ? <p className="text-3xl leading-tight font-semibold tracking-tight text-muted-foreground">sem cotação</p>
+          : <Money cents={item.valueCents} className="cifra-m block text-3xl leading-tight font-semibold tracking-tight" />}
+        <p className="mt-1 text-sm text-muted-foreground">
           {item.gainCents === null ? (base === null ? 'sem custo informado: fica fora do resultado' : '—')
-            : <><span className={cn('font-medium', tone(item.gainCents))}>{sign(item.gainCents, money(Math.abs(item.gainCents)))}{item.gainPct !== null && ` (${pct(item.gainPct)})`}</span>{base !== null && <> sobre o custo de {money(base)}</>}</>}
+            : <><span className={cn('font-semibold', tone(item.gainCents))}>{sign(item.gainCents, money(Math.abs(item.gainCents)))}{item.gainPct !== null && ` (${pct(item.gainPct)})`}</span>{base !== null && <> sobre os {money(base)} que você pagou</>}</>}
         </p>
       </div>
 
@@ -220,7 +220,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
       {dupFrom && <p className="text-xs text-muted-foreground">Se este dinheiro já vem {dupFrom}, exclua o ativo manual (menu ⋯) para não contar duas vezes.</p>}
 
       {months.length > 1 && (
-        <Linhas className="h-28" series={[{ label: 'fechamento', values: months.map(m => closes!.get(m)!), color: 'var(--primary)' }]}
+        <Linhas className="h-32" series={[{ label: 'fechamento', values: months.map(m => closes!.get(m)!), color: 'var(--primary)', area: true }]}
           labels={months.map(m => `${monthName(m).slice(0, 3).toLowerCase()}/${m.slice(2, 4)}`)} ticks={[0, Math.floor((months.length - 1) / 2), months.length - 1]}
           format={c => (usd ? `US$ ${formatCents(c)}` : perShare(c / 100))} tickFormat={() => ''} ariaLabel={`Fechamentos mensais de ${item.name}`} />
       )}
@@ -275,7 +275,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
           <Row label="Custo">{item.a.costCents === null ? 'não informado' : money(item.a.costCents)}</Row>
           <Row label={fromPluggy ? 'Saldo no banco em' : 'Valor informado em'}>{brDate(item.a.updatedAt)}</Row>
         </>}
-        {!simples && item.valueCents !== null && classValueCents > 0 && <Row label="Na classe">{Math.round((item.valueCents / classValueCents) * 100)}%</Row>}
+        {!simples && item.valueCents !== null && classValueCents > 0 && <Row label="Parte da classe">{Math.round((item.valueCents / classValueCents) * 100)}%</Row>}
       </div>
 
       {item.kind === 'cripto' && <BinanceInfo onOpenSettings={onOpenSettings} />}
@@ -306,7 +306,7 @@ export function ItemPanel({ item, classValueCents, dupFrom, onEdit, onOpenSettin
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction className={cn(confirm === 'asset' && 'bg-destructive text-white hover:bg-destructive/90')} onClick={() => {
+            <AlertDialogAction className={cn(confirm === 'asset' && 'bg-destructive text-destructive-foreground hover:bg-destructive/90')} onClick={() => {
               const what = confirm
               setConfirm(null)
               if (what === 'asset' && item.kind === 'manual') void run(async () => { await api.repo.deleteManualAsset(item.a.id); onGone() })

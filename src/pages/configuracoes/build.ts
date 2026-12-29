@@ -99,14 +99,14 @@ export function b3Summary(r: B3Result, p: Pick<B3Import, 'ignored' | 'toReview'>
     ...(p.ignored ? [`${n(p.ignored, 'movimentação ignorada', 'movimentações ignoradas')} (liquidações e frações; as compras e vendas vêm do relatório de Negociação)`] : []),
   ]
   return {
-    counts: counts.join(' · '),
+    counts: counts.join(', '),
     applied: r.applied.map(e => (e.kind === 'mudanca_ticker' ? `${e.ticker} → ${e.newTicker} (${brDate(e.date)})` : `${e.ticker} ${KIND[e.kind]} ${signed(e.qtyDelta)} (${brDate(e.date)})`)),
     toReview: [...p.toReview, ...r.review].map(t => `${t.movimentacao} ${t.produto.split(' - ')[0]} (${brDate(t.date)})${t.nota ? `: ${t.nota}` : ''}`),
   }
 }
 
 export const refreshLine = (r: { ok: string[]; failed: string[] }) =>
-  `${r.ok.length} ok · ${n(r.failed.length, 'falhou', 'falharam')}${r.failed.length ? ` (${r.failed.join(', ')})` : ''}`
+  `${r.ok.length} ok, ${n(r.failed.length, 'falhou', 'falharam')}${r.failed.length ? ` (${r.failed.join(', ')})` : ''}`
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -123,7 +123,7 @@ export const investmentLine = (c: InvestmentCounts) => c.found
 
 /** Avisos aparecem em lista própria na tela; aqui só as contagens. */
 export function orcamentoImportSummary(r: { months: number; lines: number; goals?: number; skipped: number }): string {
-  return [n(r.months, 'mês', 'meses'), n(r.lines, 'linha', 'linhas'), r.goals ? n(r.goals, 'meta', 'metas') : null, `${r.skipped} já existiam`].filter(Boolean).join(' · ')
+  return [n(r.months, 'mês', 'meses'), n(r.lines, 'linha', 'linhas'), r.goals ? n(r.goals, 'meta', 'metas') : null, `${r.skipped} já existiam`].filter(Boolean).join(', ')
 }
 
 export interface SourceForm { name: string; kind: SourceKind; gross: string; proLabore: string; irpj: string; inss: string; contabilidade: string; outros: string; net: string; dependents: string; das: string }
@@ -172,5 +172,5 @@ export function bankLine(accounts: { itemId: string | null; lastSyncAt: string |
   if (status && !status.ok) return { state: 'erro', text: status.text }
   const at = mine.map(a => a.lastSyncAt).filter((x): x is string => !!x).sort().at(-1)
   if (!at) return status ? { state: 'ok', text: status.text } : { state: 'novo', text: 'Ainda não sincronizado' }
-  return { state: 'ok', text: `${mine.length} ${mine.length === 1 ? 'conta' : 'contas'} · sincronizado ${ago(at)}` }
+  return { state: 'ok', text: `${mine.length} ${mine.length === 1 ? 'conta' : 'contas'}, sincronizado ${ago(at)}` }
 }

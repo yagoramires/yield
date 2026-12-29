@@ -1,13 +1,196 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Tema pelo data-theme do <html> (src/ui/theme.tsx e public/theme-boot.js): escuro é o padrão. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
-@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+/*
+ * Tema (data-paleta: nevoa ou limao) e modo (data-theme: dark ou light) no <html>, postos por src/ui/theme.tsx e public/theme-boot.js.
+ * O Névoa escuro é o padrão: sem os atributos, é ele que aparece. Token novo entra nos dois temas (src/ui/tokens.test.ts confere).
+ * No Névoa, o menu e o bloco colorido são escuros nos dois modos: dentro deles valem as cores do Névoa escuro, inclusive as classes dark:.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, :root:not([data-paleta="limao"]) :is([data-bloco], [data-menu]), :root:not([data-paleta="limao"]) :is([data-bloco], [data-menu]) *));
 
-:root {
+/* Névoa escuro */
+:root,
+[data-paleta="nevoa"],
+:root:not([data-paleta="limao"]) :is([data-bloco], [data-menu]) {
   color-scheme: dark;
-  --radius: 0.625rem;
+  --background: #0f131b;
+  --foreground: #e9edf5;
+  --card: #181d27;
+  --card-foreground: #e9edf5;
+  --popover: #1e2430;
+  --popover-foreground: #e9edf5;
+  --surface: #1e2430;
+  --primary: #8faeff;
+  --primary-foreground: #0d1733;
+  --secondary: #252c3a;
+  --secondary-foreground: #e9edf5;
+  --muted: #252c3a;
+  --muted-foreground: #9aa4b7;
+  --accent: #222938;
+  --accent-foreground: #e9edf5;
+  --destructive: #ff8a7a;
+  --destructive-foreground: #0d1733;
+  --destructive-fill: var(--destructive); /* botão vermelho em repouso */
+  --border: #293143;
+  --input: #38425a;
+  --ring: #8faeff;
+  --pos: #5ccb9c;
+  --sav: #f0b65e;
+  --s-duvida: #f0b65e;
+  --chart-1: #5b86ff;
+  --chart-2: #18b39b;
+  --chart-3: #f0733a;
+  --chart-4: #c667e6;
+  --chart-5: #c08a1e;
+  --sidebar-foreground: #b4c3ee;
+  --sidebar-primary: #8faeff;
+  --sidebar-accent-foreground: #ffffff;
+  --cls-acao: #5b86ff;
+  --cls-fii: #18b39b;
+  --cls-rf: #f0733a;
+  --cls-etf: #c667e6;
+  --cls-cripto: #c08a1e;
+  --cls-exterior: #e0527f;
+  --cls-bdr: #2c93d1;
+  --cls-dolar: #7f9e2e;
+  --cls-prev: color-mix(in oklab, var(--cls-etf), var(--cls-rf));
+  --aviso: color-mix(in oklab, var(--s-duvida) 10%, transparent); /* fundo da caixa de aviso */
+  --tab-foreground: var(--muted-foreground); /* aba fechada */
+  --chart-label: var(--muted-foreground); /* rótulo dos eixos */
+  --faint: var(--muted-foreground); /* detalhe abaixo do texto fraco */
+  /* ícone colorido: quanto da cor fica no traço e na barra, com o que ela mistura, e a força do fundo */
+  --ico-traco: 45%;
+  --ico-forma: 45%;
+  --ico-mistura: #ffffff;
+  --ico-fundo: 30%;
+  --ico-barra: 72%;
+}
+:root,
+[data-paleta="nevoa"] {
+  /* menu e bloco: o fundo muda com o modo, por isso fica fora do escopo escuro acima */
+  --sidebar: #101c40;
+  --sidebar-accent: #22346e;
+  --sidebar-border: #22346e;
+  --bloco: #1a2c62;
+  --bloco-foreground: #ffffff;
+  --bloco-muted: #b4c3ee;
+  /* barra do celular em vidro: legível mesmo sem o desfoque */
+  --vidro: rgb(28 34 47 / 0.72);
+  --vidro-foreground: #f3f6fb;
+  --vidro-ativo: rgb(143 174 255 / 0.18);
+  --vidro-ativo-foreground: #ffffff;
+  --vidro-luz: rgb(255 255 255 / 0.28);
+  --vidro-borda: rgb(255 255 255 / 0.12);
+  /* forma e letra: iguais no claro e no escuro */
+  --radius: 1rem;
+  --r-sm: 0.5rem;
+  --r-card: 1.5rem;
+  --r-ico: 0.875rem;
+  --r-control: 1.25rem; /* pílula até 40px de altura; botão mais alto que isso fica só arredondado */
+  --card-line: transparent;
+  --card-shadow: 0 0 #0000;
+  --letra: "Instrument Sans Variable", -apple-system, "SF Pro Display", Inter, "Segoe UI", sans-serif;
+  --letra-num: var(--letra); /* os dez algarismos têm a mesma largura */
+  /* segmentos de uma classe, na ordem validada para daltonismo */
+  --seg-1: var(--cls-acao);
+  --seg-2: var(--cls-fii);
+  --seg-3: var(--cls-rf);
+  --seg-4: var(--cls-etf);
+  --seg-5: var(--cls-cripto);
+  --seg-6: var(--cls-exterior);
+  --seg-7: var(--cls-bdr);
+  --seg-8: var(--cls-dolar);
+}
+/* tom de cada cor de categoria (src/ui/palette.ts); o Limão não tem: usa o hexadecimal salvo */
+:root:not([data-paleta="limao"]),
+[data-paleta="nevoa"] {
+  --tom-azul: #2f62ee;
+  --tom-verde: #12875a;
+  --tom-rosa: #d6336c;
+  --tom-turquesa: #0b8794;
+  --tom-ambar: #d4570b;
+  --tom-violeta: #8b4de0;
+  --tom-areia: #9a6b00;
+  --tom-coral: #b038bc;
+  --tom-cinza: #64708a;
+  /* categoria padrão sem cor escolhida: cada uma com a sua, sem repetir */
+  --cat-moradia: #2f62ee;
+  --cat-mercado: #12875a;
+  --cat-compras: #d6336c;
+  --cat-saude: #0b8794;
+  --cat-alimentacao: #d4570b;
+  --cat-transporte: #0a7dbe;
+  --cat-lazer: #8b4de0;
+  --cat-contas: #9a6b00;
+  --cat-assinaturas: #b038bc;
+  --cat-educacao: #5850d6;
+  --cat-viagem: #5f7a12;
+  --cat-impostos-e-taxas: #a34a2a;
+  --cat-investimento: #3f6f9f;
+}
+
+/* Névoa claro */
+:root[data-theme="light"]:not([data-paleta="limao"]),
+[data-theme="light"] [data-paleta="nevoa"] {
+  color-scheme: light;
+  --background: #f2f5fa;
+  --foreground: #141a26;
+  --card: #ffffff;
+  --card-foreground: #141a26;
+  --popover: #ffffff;
+  --popover-foreground: #141a26;
+  --surface: #ffffff;
+  --primary: #2456e6;
+  --primary-foreground: #ffffff;
+  --secondary: #e8edf5;
+  --secondary-foreground: #141a26;
+  --muted: #e8edf5;
+  --muted-foreground: #586174;
+  --accent: #e6ecf6;
+  --accent-foreground: #141a26;
+  --destructive: #b52f26;
+  --destructive-foreground: #ffffff;
+  --border: #dee4ee;
+  --input: #cbd3e1;
+  --ring: #2456e6;
+  --pos: #086b49;
+  --sav: #8a5200;
+  --s-duvida: #8a5200;
+  --chart-1: #2456e6;
+  --chart-2: #0fa38b;
+  --chart-3: #f0641e;
+  --chart-4: #b14bd6;
+  --chart-5: #b07a00;
+  --sidebar: #12224f;
+  --sidebar-accent: #24397a;
+  --sidebar-border: #24397a;
+  --cls-acao: #2456e6;
+  --cls-fii: #0fa38b;
+  --cls-rf: #f0641e;
+  --cls-etf: #b14bd6;
+  --cls-cripto: #b07a00;
+  --cls-exterior: #d6336c;
+  --cls-bdr: #0a7dbe;
+  --cls-dolar: #6e8b1e;
+  --aviso: #fbefd9;
+  --ico-traco: 74%;
+  --ico-forma: 100%;
+  --ico-mistura: #000000;
+  --ico-fundo: 14%;
+  --ico-barra: 100%;
+  --bloco: #12224f;
+  --vidro: rgb(255 255 255 / 0.55);
+  --vidro-foreground: #10151f;
+  --vidro-ativo: rgb(226 235 255 / 0.9);
+  --vidro-ativo-foreground: #1f4dd2;
+  --vidro-luz: rgb(255 255 255 / 0.95);
+  --vidro-borda: rgb(18 34 79 / 0.12);
+  --card-shadow: 0 1px 2px rgb(24 44 92 / 0.05), 0 10px 28px -18px rgb(24 44 92 / 0.18);
+}
+
+/* Limão escuro: as cores que o app sempre teve */
+[data-paleta="limao"] {
+  color-scheme: dark;
   --background: #0b0c0d;
   --foreground: #e8eaed;
   --card: #121315;
@@ -37,14 +220,61 @@
   --sidebar: #121315;
   --sidebar-foreground: #b9bcc3;
   --sidebar-primary: #c6ff3d;
-  --sidebar-primary-foreground: #0b0c0d;
   --sidebar-accent: #1c1e22;
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: #232428;
-  --sidebar-ring: #c6ff3d;
+  --surface: var(--card);
+  --destructive-foreground: #ffffff;
+  --destructive-fill: color-mix(in oklab, var(--destructive) 60%, transparent);
+  --cls-acao: var(--chart-2);
+  --cls-fii: var(--chart-1);
+  --cls-rf: var(--pos);
+  --cls-etf: var(--chart-5);
+  --cls-cripto: var(--chart-4);
+  --cls-exterior: var(--s-duvida);
+  --cls-bdr: var(--chart-3);
+  --cls-dolar: var(--sav);
+  --cls-prev: color-mix(in oklab, var(--chart-4), var(--chart-3));
+  --aviso: color-mix(in oklab, var(--s-duvida) 10%, transparent);
+  --tab-foreground: var(--muted-foreground);
+  --chart-label: #666666;
+  --faint: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  --ico-traco: 100%;
+  --ico-forma: 100%;
+  --ico-mistura: #000000;
+  --ico-fundo: 13%;
+  --ico-barra: 100%;
+  --bloco: var(--card);
+  --bloco-foreground: var(--card-foreground);
+  --bloco-muted: var(--muted-foreground);
+  --vidro: rgb(18 19 21 / 0.72);
+  --vidro-foreground: #e8eaed;
+  --vidro-ativo: rgb(198 255 61 / 0.12);
+  --vidro-ativo-foreground: #d6ff75;
+  --vidro-luz: rgb(255 255 255 / 0.28);
+  --vidro-borda: rgb(255 255 255 / 0.12);
+  --radius: 0.625rem;
+  --r-ico: 999px;
+  --r-sm: calc(var(--radius) - 4px);
+  --r-card: var(--radius);
+  --r-control: calc(var(--radius) - 2px);
+  --card-line: var(--border);
+  --card-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --letra: "Geist Variable", -apple-system, "SF Pro Display", Inter, "Segoe UI", sans-serif;
+  --letra-num: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
+  --seg-1: var(--chart-1);
+  --seg-2: var(--chart-2);
+  --seg-3: var(--chart-3);
+  --seg-4: var(--chart-4);
+  --seg-5: var(--chart-5);
+  --seg-6: var(--sav);
+  --seg-7: var(--s-duvida);
+  --seg-8: var(--pos);
 }
 
-:root[data-theme="light"] {
+/* Limão claro */
+[data-theme="light"][data-paleta="limao"],
+[data-theme="light"] [data-paleta="limao"] {
   color-scheme: light;
   --background: #f3f4f1;
   --foreground: #12161d;
@@ -64,9 +294,9 @@
   --border: #e3e5e0;
   --input: #d9dcd5;
   --ring: #4d7c0f;
-  --pos: #13894a;
+  --pos: #0c6e38;
   --sav: #a87800;
-  --s-duvida: #c2570c;
+  --s-duvida: #a14607;
   --chart-1: #5e8f00;
   --chart-2: #2f7cc0;
   --chart-3: #c44b3f;
@@ -75,26 +305,173 @@
   --sidebar: #ffffff;
   --sidebar-foreground: #3b414c;
   --sidebar-primary: #4d7c0f;
-  --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #f0f2ec;
   --sidebar-accent-foreground: #12161d;
   --sidebar-border: #e3e5e0;
-  --sidebar-ring: #4d7c0f;
+  --ico-traco: 58%;
+  --ico-forma: 58%;
+  --ico-fundo: 18%;
+  --ico-barra: 58%;
+  --vidro: rgb(255 255 255 / 0.55);
+  --vidro-foreground: #12161d;
+  --vidro-ativo: rgb(233 239 226 / 0.9);
+  --vidro-ativo-foreground: #3f6a0a;
+  --vidro-luz: rgb(255 255 255 / 0.95);
+  --vidro-borda: rgb(18 22 29 / 0.12);
+  --destructive-fill: var(--destructive);
+  --tab-foreground: color-mix(in oklab, var(--foreground) 60%, transparent);
 }
 
+/* Névoa: dentro do bloco colorido e do menu, só fundo, texto e trilho das barras são próprios */
+:root:not([data-paleta="limao"]) [data-bloco] {
+  --card: var(--bloco);
+  --background: var(--bloco);
+  --foreground: var(--bloco-foreground);
+  --card-foreground: var(--bloco-foreground);
+  --muted-foreground: var(--bloco-muted);
+  --muted: color-mix(in srgb, var(--bloco-foreground) 20%, var(--bloco));
+  --secondary: color-mix(in srgb, var(--bloco-foreground) 15%, var(--bloco));
+  --barra: var(--bloco-foreground);
+  --barra-passou: var(--bloco-foreground);
+  color: var(--bloco-foreground);
+}
+:root:not([data-paleta="limao"]) [data-menu] {
+  --background: var(--sidebar);
+  --foreground: var(--sidebar-accent-foreground);
+  --muted-foreground: var(--sidebar-foreground);
+  --accent: var(--sidebar-accent);
+  --accent-foreground: var(--sidebar-accent-foreground);
+  --border: var(--sidebar-border);
+  color: var(--sidebar-foreground);
+}
+
+/* Cor de um assunto (`ico(...)` em src/ui/palette.ts) desenhada no traço, no fundo do ícone e na barra */
+@utility text-ico {
+  color: color-mix(in oklab, var(--ico) var(--ico-traco), var(--ico-mistura));
+}
+/* o desenho do ícone pede menos contraste que texto: pode ficar na cor viva */
+@utility text-ico-forma {
+  color: color-mix(in oklab, var(--ico) var(--ico-forma), var(--ico-mistura));
+}
+@utility bg-ico-soft {
+  background-color: color-mix(in srgb, var(--ico) var(--ico-fundo), transparent);
+}
+@utility bg-ico-bar {
+  background-color: color-mix(in oklab, var(--ico) var(--ico-barra), var(--ico-mistura));
+}
+
+/* O "R$" de um valor em destaque: menor e mais leve que o número. Em frase, fica do tamanho do texto. */
+@utility cifra {
+  font-size: var(--cifra, 1em);
+  opacity: var(--cifra-forca, 1);
+}
+@utility cifra-m {
+  --cifra: 0.86em;
+  --cifra-forca: 0.75;
+}
+@utility cifra-g {
+  --cifra: 0.6em;
+  --cifra-forca: 0.65;
+}
+/* Barra do celular: cápsula de vidro solta sobre o conteúdo */
+@utility vidro {
+  color: var(--vidro-foreground);
+  background: var(--card);
+  box-shadow:
+    inset 0 1px 1px var(--vidro-luz),
+    inset 0 -1px 1px color-mix(in srgb, var(--vidro-luz) 45%, transparent),
+    inset 0 0 14px color-mix(in srgb, var(--vidro-luz) 22%, transparent),
+    0 0 0 0.5px var(--vidro-borda),
+    0 12px 32px -10px rgb(12 22 54 / 0.42);
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    @media not (prefers-reduced-transparency: reduce) {
+      background: var(--vidro);
+      -webkit-backdrop-filter: blur(9px) saturate(190%);
+      backdrop-filter: blur(9px) saturate(190%);
+    }
+  }
+}
+
+/* Tela de abertura (src/ui/Abrindo.tsx): a linha se desenha com o ponto na frente, e as frases trocam embaixo.
+   Sem animação (movimento reduzido), fica a linha pronta, o ponto no fim e só a primeira frase. */
+.abrindo { overflow: visible; }
+.abrindo-grade { stroke: var(--foreground); stroke-width: 1.5; opacity: 0.14; }
+.abrindo-area { fill: var(--primary); opacity: 0.2; }
+.abrindo-linha { fill: none; stroke: var(--primary); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1.1; }
+.abrindo-anel { fill: none; stroke: var(--primary); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.abrindo-ponto { fill: var(--foreground); offset-rotate: 0deg; offset-distance: 100%; }
+.abrindo-frases { display: grid; }
+.abrindo-frases > p { grid-area: 1 / 1; }
+.abrindo-frases > p + p { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .abrindo-area { animation: abrindo-area 3.2s infinite; }
+  .abrindo-linha { animation: abrindo-linha 3.2s infinite; }
+  .abrindo-anel { animation: abrindo-anel 3.2s infinite; }
+  .abrindo-ponto { animation: abrindo-ponto 3.2s infinite; }
+  .abrindo-frases > p { animation: abrindo-frase 7.5s infinite backwards; }
+  .abrindo-frases > p:nth-child(2) { animation-delay: 2.5s; }
+  .abrindo-frases > p:nth-child(3) { animation-delay: 5s; }
+}
+@keyframes abrindo-linha {
+  0% { stroke-dashoffset: 1; opacity: 1; animation-timing-function: cubic-bezier(0.5, 0.1, 0.3, 1); }
+  55%, 84% { stroke-dashoffset: 0; opacity: 1; }
+  94%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes abrindo-ponto {
+  0% { offset-distance: 0%; opacity: 1; animation-timing-function: cubic-bezier(0.5, 0.1, 0.3, 1); }
+  55%, 84% { offset-distance: 100%; opacity: 1; }
+  94%, 100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes abrindo-area {
+  0%, 40% { opacity: 0; }
+  62%, 84% { opacity: 0.2; }
+  94%, 100% { opacity: 0; }
+}
+@keyframes abrindo-anel {
+  0%, 54% { transform: scale(0.4); opacity: 0; }
+  55% { transform: scale(0.4); opacity: 0.9; }
+  84%, 100% { transform: scale(3); opacity: 0; }
+}
+@keyframes abrindo-frase {
+  0% { opacity: 0; transform: translateY(40%); }
+  5%, 29% { opacity: 1; transform: none; }
+  34%, 100% { opacity: 0; transform: translateY(-40%); }
+}
+
+/* skeleton e tela de abertura: só aparecem depois de 0,15 s, para não piscarem quando o dado chega na hora */
+@keyframes skeleton-pulsa { 50% { opacity: 0.45; } }
+@keyframes skeleton-entra { from { opacity: 0; } }
+
 @theme inline {
-  --text-2xs: 0.6875rem;
-  --text-2xs--line-height: calc(1 / 0.6875);
-  --text-sm: 0.8125rem;
-  --text-sm--line-height: calc(1.25 / 0.875);
-  --text-kpi: 1.375rem;
-  --text-kpi--line-height: calc(1.75 / 1.25);
-  --font-sans: "Geist Variable", -apple-system, "SF Pro Display", Inter, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
-  --radius-sm: calc(var(--radius) - 4px);
+  --animate-skeleton: skeleton-pulsa 1.8s ease-in-out infinite, skeleton-entra 0.2s 0.15s backwards;
+  --animate-entra: skeleton-entra 0.2s 0.15s backwards;
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-kpi: 1.3125rem;
+  --text-kpi--line-height: 1.25;
+  --text-titulo: 1.625rem;
+  --text-titulo--line-height: 1.15;
+  --text-heroi: 3.25rem;
+  --text-heroi--line-height: 1.05;
+  --radius-ico: var(--r-ico);
+  --color-vidro: var(--vidro);
+  --color-vidro-foreground: var(--vidro-foreground);
+  --color-vidro-ativo: var(--vidro-ativo);
+  --color-vidro-ativo-foreground: var(--vidro-ativo-foreground);
+  --font-sans: var(--letra);
+  --font-mono: var(--letra-num);
+  --radius-sm: var(--r-sm);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-card: var(--r-card);
+  --radius-control: var(--r-control);
+  --radius-tabs: calc(var(--r-control) + 2px);
+  --shadow-card: var(--card-shadow);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -110,6 +487,16 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-fill: var(--destructive-fill);
+  --color-surface: var(--surface);
+  --color-bloco: var(--bloco);
+  --color-bloco-foreground: var(--bloco-foreground);
+  --color-aviso: var(--aviso);
+  --color-card-line: var(--card-line);
+  --color-tab-foreground: var(--tab-foreground);
+  --color-chart-label: var(--chart-label);
+  --color-faint: var(--faint);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -124,11 +511,9 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 @layer base {
@@ -154,8 +539,8 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-size: 13px;
-    line-height: normal;
+    font-size: 14px;
+    line-height: 1.45;
   }
   button,
   a,

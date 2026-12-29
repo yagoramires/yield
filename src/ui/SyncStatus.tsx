@@ -22,7 +22,7 @@ export function localStamp(iso: string): string {
   const d = new Date(iso), p = (n: number) => String(n).padStart(2, '0')
   return `${p(d.getDate())}/${p(d.getMonth() + 1)} às ${p(d.getHours())}:${p(d.getMinutes())}`
 }
-/** A linha que fica no menu: a fonte mais desatualizada manda (fonte nunca lida não conta); erro e sincronizando vêm antes. */
+/** O resumo de tudo numa linha: a fonte mais desatualizada manda (fonte nunca lida não conta); erro e sincronizando vêm antes. */
 export function syncSummary(rows: { at: string | null; error?: string }[], busy: boolean, nowMs = Date.now()): string {
   if (busy) return 'Sincronizando…'
   if (rows.some(r => r.error)) return 'Erro ao sincronizar'
@@ -33,7 +33,7 @@ export function syncSummary(rows: { at: string | null; error?: string }[], busy:
 const latest = (xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x).sort().at(-1) ?? null
 
 /** Quando cada fonte foi lida pela última vez, o erro se houver, e um botão que sincroniza tudo. Fica no menu, em todas as telas. */
-export function SyncStatus({ mini = false }: { mini?: boolean }) {
+export function SyncStatus() {
   const { data, gastos, binance, lastRefresh, refreshing, refreshQuotesNow } = useData()
   const [open, setOpen] = useState(false)
   const g = gastos.data
@@ -58,36 +58,25 @@ export function SyncStatus({ mini = false }: { mini?: boolean }) {
   const err = rows.find(r => r.error)
   const dot = (bad: boolean, off = false) => <span className={cn('size-1.5 shrink-0 rounded-full', bad ? 'bg-destructive' : off ? 'bg-muted-foreground/40' : 'bg-primary')} aria-hidden />
   const spin = busy ? 'animate-spin' : undefined
-  // menu recolhido: só o botão, com o resumo no título e uma bolinha vermelha se alguma fonte falhou
-  if (mini) return (
-    <div data-tour="sync" className="flex justify-center border-t border-sidebar-border pt-2">
-      <Button variant="ghost" size="icon-sm" className="relative" aria-label={busy ? 'Sincronizando' : 'Sincronizar tudo'} disabled={busy} onClick={syncAll}
-        title={rows.map(r => `${r.label}: ${r.error ? `erro (${r.error})` : r.text}`).join('\n')}>
-        <RefreshCw aria-hidden className={spin} />{err && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-destructive" aria-hidden />}
-      </Button>
-    </div>
-  )
-  // uma linha no menu; o detalhe de cada fonte abre num popover para cima
+  // um botão só, com o resumo no título e uma bolinha se alguma fonte falhou; o detalhe de cada fonte abre num popover
   return (
-    <div data-tour="sync" className="flex items-center gap-1 border-t border-sidebar-border pt-2">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" className="h-8 min-w-0 flex-1 shrink justify-start gap-2 px-1.5 text-xs font-normal text-muted-foreground hover:bg-sidebar-accent hover:text-foreground data-[state=open]:bg-sidebar-accent dark:hover:bg-sidebar-accent">
-            {dot(!!err)}<span className="truncate">{syncSummary(rows, busy)}</span>
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="flex w-60 flex-col gap-1.5 p-3" aria-label="Sincronização"
-          onEscapeKeyDown={e => e.stopPropagation()}>
-          {rows.map(r => (
-            <div key={r.label} className="flex items-center gap-1.5 text-xs text-muted-foreground" title={r.error}>
-              {dot(!!r.error, !r.at)}{r.label}<span className="ml-auto text-muted-foreground/70">{r.error ? 'erro' : r.text}</span>
-            </div>
-          ))}
-          {err && <div className="text-2xs leading-snug break-words text-destructive">{err.error}</div>}
-          <Button variant="ghost" size="sm" className="mt-1 w-full" disabled={busy} onClick={syncAll}><RefreshCw aria-hidden className={spin} />{busy ? 'Sincronizando…' : 'Sincronizar tudo'}</Button>
-        </PopoverContent>
-      </Popover>
-      <Button variant="ghost" size="icon-sm" aria-label="Sincronizar tudo" title="Sincronizar tudo" disabled={busy} onClick={syncAll}><RefreshCw aria-hidden className={spin} /></Button>
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className="relative" aria-label={syncSummary(rows, busy)}
+          title={[syncSummary(rows, busy), ...rows.map(r => `${r.label}: ${r.error ? `erro (${r.error})` : r.text}`)].join('\n')}>
+          <RefreshCw aria-hidden className={spin} />{err && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-destructive" aria-hidden />}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="flex w-64 flex-col gap-2 p-3.5" aria-label="Sincronização" onEscapeKeyDown={e => e.stopPropagation()}>
+        <p className="text-sm font-semibold text-foreground">{syncSummary(rows, busy)}</p>
+        {rows.map(r => (
+          <div key={r.label} className="flex items-center gap-2 text-xs text-muted-foreground" title={r.error}>
+            {dot(!!r.error, !r.at)}{r.label}<span className="ml-auto text-faint">{r.error ? 'erro' : r.text}</span>
+          </div>
+        ))}
+        {err && <div className="text-2xs leading-snug break-words text-destructive">{err.error}</div>}
+        <Button variant="secondary" size="sm" className="mt-1 w-full" disabled={busy} onClick={syncAll}><RefreshCw aria-hidden className={spin} />{busy ? 'Sincronizando…' : 'Sincronizar tudo'}</Button>
+      </PopoverContent>
+    </Popover>
   )
 }

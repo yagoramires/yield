@@ -29,13 +29,13 @@ it('resumo de uma linha: a fonte mais desatualizada manda, erro e sincronizando 
 
 it('Binance sem chave não é erro: aparece "não conectada" enquanto há saldo guardado e some depois de removida', () => {
   const at = new Date().toISOString()
-  const html = (qty: number, binance: { noKey: boolean; error: string | null }, mini = true) => {
+  const html = (qty: number, binance: { noKey: boolean; error: string | null }) => {
     app.value = { data: { cryptoBalances: [{ asset: 'BTC', qty, fetchedAt: '2026-01-01T12:00:00Z' }], quotes: [] }, lastRefresh: { at }, refreshing: false,
       gastos: { data: { pluggyItems: [], accounts: [] }, syncing: false, lastSyncResult: null }, binance: { syncing: false, ...binance } }
-    return renderToStaticMarkup(createElement(SyncStatus, { mini }))
+    return renderToStaticMarkup(createElement(SyncStatus))
   }
   expect(html(1, { noKey: true, error: null })).toContain('Binance: não conectada')
-  expect(html(1, { noKey: true, error: null }, false)).toContain('Sincronizado agora') // a data velha do saldo não manda no resumo
+  expect(html(1, { noKey: true, error: null })).toContain('Sincronizado agora') // a data velha do saldo não manda no resumo
   expect(html(0, { noKey: true, error: null })).not.toContain('Binance')
   expect(html(0, { noKey: false, error: null })).toContain('Binance: 01/01') // com chave e zerada, continua sendo lida
   expect(html(1, { noKey: false, error: 'chave inválida' })).toContain('Binance: erro (chave inválida)')

@@ -43,6 +43,9 @@ describe('tipPosition', () => {
   it('sem espaço à direita vai para baixo', () => {
     expect(tipPosition({ left: 1100, top: 100, right: 1200, bottom: 130 }, tip, win)).toEqual({ left: 1008, top: 144 })
   })
+  it('destaque embaixo, sem espaço à direita (barra do celular): sobe', () => {
+    expect(tipPosition({ left: 20, top: 760, right: 110, bottom: 816 }, tip, { w: 390, h: 844 })).toEqual({ left: 20, top: 606 })
+  })
 })
 
 describe('disabledFrom', () => {
