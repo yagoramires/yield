@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-// Caminho conferido no guia do Pluggy Passport em 28/12/2026 (ver docs/roteiro-pluggy.md). Link novo aqui entra também em src-tauri/capabilities/default.json.
+// Caminho conferido no guia do Pluggy Passport em 28/12/2026. Link novo aqui entra também em src-tauri/capabilities/default.json.
 const STEPS: { title: string; url: string; open: string; body: ReactNode }[] = [
   {
     title: 'Conecte seus bancos no Pluggy Passport',

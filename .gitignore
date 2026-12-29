@@ -32,7 +32,11 @@ dist-ssr
 
 /AGENTS.md
 
-/docs/
+# documentos de trabalho ficam só no computador; as imagens do README vão
+/docs/*
+!/docs/screenshots/
+/graphify-out/
+/CLAUDE.md
 /.docs/
 /documentation/
 superpowers/
