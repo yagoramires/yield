@@ -10,8 +10,8 @@ import { normalizeBroker } from '../domain/ledger.ts'
 import { createPluggyClient, PluggyError, rendaVariavel, toTradeRow, toTxnRow, type PluggyAuth, type PluggyItem } from './pluggy.ts'
 import { brDate } from '../domain/text.ts'
 
-/** `found`: investimentos de renda variável do item; `existing`: operações que já estavam no yield e ficaram como estavam. */
-export interface InvestmentCounts { itemId: string; label: string; found: number; inserted: number; updated: number; existing: number }
+/** `found`: investimentos de renda variável do item; `existing`: operações que já estavam no yield e ficaram como estavam; `noBalance`: nomes do que veio sem saldo e por isso não entrou na Carteira. */
+export interface InvestmentCounts { itemId: string; label: string; found: number; inserted: number; updated: number; existing: number; noBalance?: string[] }
 /** Situação de cada banco na Pluggy: quando ela atualizou e o que pede atenção (null: tudo certo). */
 export interface ItemHealth { itemId: string; updatedAt: string | null; problem: string | null }
 export interface SyncResult { accounts: number; inserted: number; removed: number; errors: { itemId: string; label: string; message: string }[]; investments: InvestmentCounts[]; items?: ItemHealth[] }
@@ -114,19 +114,21 @@ export async function syncPluggy(db: Db, auth: PluggyAuth, fetchFn: typeof fetch
     try {
       const trades: PluggyTrade[] = []
       const held: BankInvestmentRow[] = [] // o que não é ação/ETF e tem saldo: RDB, caixinha, fundo, CDB…
+      const noBalance: string[] = []
       let found = 0
       for (const inv of await client.listInvestments(item.itemId)) {
         const rv = rendaVariavel(inv)
         if (!rv) {
           const cents = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) : null)
           const balanceCents = cents(inv.balance)
-          if (inv.type !== 'EQUITY' && inv.type !== 'ETF' && balanceCents !== null && balanceCents > 0)
-          {
+          if (inv.type === 'EQUITY' || inv.type === 'ETF') continue
+          if (balanceCents !== null && balanceCents > 0) {
             // aplicado só quando faz sentido: zero, ou bem acima do saldo (caixinha com resgates), vira "sem aportado"
             const cost = cents(inv.amountOriginal)
             held.push({ id: inv.id, itemId: item.itemId, name: inv.name, type: inv.type, subtype: inv.subtype ?? null, balanceCents,
               costCents: cost !== null && cost > 0 && cost <= balanceCents * 2 ? cost : null, fetchedAt: now().toISOString() })
-          }
+          // SECURITY é previdência: zerada pode ser adesão recente; caixinha e RDB zerados são comuns e não avisam
+          } else if (inv.status !== 'TOTAL_WITHDRAWAL' && (balanceCents === null || inv.type === 'SECURITY')) noBalance.push(inv.name)
           continue
         }
         found++
@@ -135,7 +137,7 @@ export async function syncPluggy(db: Db, auth: PluggyAuth, fetchFn: typeof fetch
           if (row) trades.push({ ...row, ...rv })
         }
       }
-      result.investments.push({ itemId: item.itemId, label: item.label, found, ...await mergeTrades(db, normalizeBroker(item.label), trades) })
+      result.investments.push({ itemId: item.itemId, label: item.label, found, ...await mergeTrades(db, normalizeBroker(item.label), trades), ...(noBalance.length ? { noBalance } : {}) })
       await replaceBankInvestments(db, item.itemId, held)
     } catch (e) {
       // as contas deste item acabaram de passar com a mesma chave: 403 aqui é falta do produto, não credencial ruim

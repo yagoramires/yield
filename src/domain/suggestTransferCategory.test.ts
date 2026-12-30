@@ -10,14 +10,15 @@ describe('suggestTransferCategory', () => {
     const now = tx('n', '2026-12-15', pix('90'))
     const history = [tx('a', '2026-10-02', pix('90')), tx('b', '2026-11-03', pix('91')), now]
     const confirmed = (t: Txn) => ({ a: 'transferencia', b: 'investimento' } as Record<string, string>)[t.id] ?? null
-    expect(suggestTransferCategory(now, history, confirmed)).toEqual({ categoryId: 'investimento', last: true })
+    expect(suggestTransferCategory(now, history, confirmed, 'transferencia')).toEqual({ categoryId: 'investimento', last: true })
   })
 
   it('ignora o que não foi categorizado pela pessoa, outros destinos e lançamentos depois', () => {
     const now = tx('n', '2026-12-15', pix('90'))
     const history = [tx('a', '2026-10-02', pix('90')), tx('b', '2026-11-03', 'Pix enviado - Padaria Sol'), tx('c', '2026-12-20', pix('90')), now]
     const confirmed = (t: Txn) => (t.id === 'b' || t.id === 'c' ? 'lazer' : null)
-    expect(suggestTransferCategory(now, history, confirmed)).toEqual({ categoryId: 'transferencia', last: false })
+    expect(suggestTransferCategory(now, history, confirmed, 'transferencia')).toEqual({ categoryId: 'transferencia', last: false })
+    expect(suggestTransferCategory(now, history, confirmed, 'investimento')).toEqual({ categoryId: 'investimento', last: false })
   })
 
   it('a chave do destino é a contraparte, sem CNPJ, agência e números', () => {

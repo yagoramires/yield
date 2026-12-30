@@ -67,6 +67,19 @@ describe('syncPluggy', () => {
     await sync(db, invs(null).fn, today) // RDB resgatado: sem saldo, sai
     expect((await loadAll(db)).bankInvestments.map(b => b.id)).toEqual(['inv-fundo'])
   })
+  it('avisa o investimento que veio sem saldo e a previdência zerada; resgatado e RDB zerado não', async () => {
+    const db = await setup()
+    const results = [
+      { id: 'a', name: 'Prev Nova', type: 'SECURITY', subtype: 'VGBL', balance: 0, status: 'ACTIVE' },
+      { id: 'b', name: 'Fundo Sem Saldo', type: 'MUTUAL_FUND', subtype: null, balance: null, status: 'ACTIVE' },
+      { id: 'c', name: 'Prev Resgatada', type: 'SECURITY', subtype: 'PGBL', balance: 0, status: 'TOTAL_WITHDRAWAL' },
+      { id: 'd', name: 'RDB Zerado', type: 'FIXED_INCOME', subtype: 'RDB', balance: 0, status: 'ACTIVE' },
+      { id: 'e', name: 'Prev Com Saldo', type: 'SECURITY', subtype: 'VGBL', balance: 10, status: 'ACTIVE' },
+    ]
+    const r = await sync(db, fake(url => url.pathname === '/investments' ? json({ page: 1, total: 5, totalPages: 1, results }) : null).fn, today)
+    expect(r.investments[0].noBalance).toEqual(['Prev Nova', 'Fundo Sem Saldo'])
+    expect((await loadAll(db)).bankInvestments.map(b => b.name)).toEqual(['Prev Com Saldo'])
+  })
   it('2ª sincronização não duplica; conta usa lastSyncAt − 35 dias (nunca além de hoje − 365), cartão sempre o ano todo', async () => {
     const db = await setup()
     await sync(db, fake().fn, today, () => new Date('2026-09-01T12:00:00.000Z'))
@@ -201,7 +214,7 @@ const INVESTMENTS: PluggyInvestment[] = [
   { id: INV.acao, code: 'AAAA3', name: 'AAAA3 ON NM', type: 'EQUITY', subtype: 'STOCK' },
   { id: INV.fii, code: null, name: 'FIIA11 Fundo Imobiliário Exemplo', type: 'EQUITY', subtype: 'REAL_ESTATE_FUND' },
   { id: INV.opcao, code: 'AAAAC150', name: 'Opção AAAA', type: 'EQUITY', subtype: 'OPTION' },
-  { id: INV.cdb, code: null, name: 'CDB Banco Exemplo', type: 'FIXED_INCOME', subtype: 'CDB' },
+  { id: INV.cdb, code: null, name: 'CDB Banco Exemplo', type: 'FIXED_INCOME', subtype: 'CDB', balance: 0 },
 ]
 const OPS: Record<string, unknown[]> = {
   [INV.acao]: [

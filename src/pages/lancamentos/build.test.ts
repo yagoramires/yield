@@ -198,11 +198,11 @@ describe('inboxItems', () => {
   it('entra sem categoria e transferência para conta sua sem confirmação; o resto fica fora', () => {
     expect(run().map(i => [i.txn.id, i.transfer])).toEqual([['now', true], ['cx', true], ['jo', false]])
   })
-  it('transferência sugere primeiro a última categoria do mesmo destino, marcada; sem histórico, Transferência', () => {
+  it('transferência sugere primeiro a última categoria do mesmo destino, marcada; sem histórico, a que o yield reconheceu', () => {
     const [now, cx] = run()
     expect(now.suggestions[0]).toEqual({ categoryId: 'investimento', last: true })
     expect(now.suggestions.map(s => s.categoryId)).toEqual(['investimento', 'transferencia'])
-    expect(cx.suggestions[0]).toEqual({ categoryId: 'transferencia', last: false })
+    expect(cx.suggestions).toEqual([{ categoryId: 'investimento', last: false }, { categoryId: 'transferencia', last: false }])
   })
   it('compra sem histórico sugere as categorias de gasto mais usadas', () => {
     expect(run()[2].suggestions).toEqual([{ categoryId: 'mercado', last: false }])

@@ -153,7 +153,7 @@ export interface InboxItem { txn: Txn; transfer: boolean; lastId: string | null;
 /**
  * Caixa "Pra categorizar" do mês: saídas sem categoria e transferências para conta sua que ninguém confirmou
  * (`auto`: sem escolha à mão nem regra), que nunca viram Guardado sozinhas. Até 3 sugestões por item, a primeira
- * é a última categoria usada para o mesmo destino; transferência sem histórico sugere "Transferência".
+ * é a última categoria usada para o mesmo destino; transferência sem histórico sugere a que o yield reconheceu.
  */
 export function inboxItems(txns: Txn[], month: Month, cat: Cat, auto: (t: Txn) => boolean, confirmed: (t: Txn) => string | null, spending: (id: string) => boolean): InboxItem[] {
   // as mais usadas pela pessoa completam as sugestões das compras sem histórico
@@ -166,7 +166,7 @@ export function inboxItems(txns: Txn[], month: Month, cat: Cat, auto: (t: Txn) =
       const c = cat(t)
       const transfer = c !== null && OWN_ACCOUNT.has(c.id) && auto(t)
       if (c !== null && !transfer) return []
-      const first = transfer ? suggestTransferCategory(t, txns, confirmed) : null
+      const first = transfer ? suggestTransferCategory(t, txns, confirmed, c.id) : null
       const lastId = first ? (first.last ? first.categoryId : null) : lastCategoryFor(t, txns, confirmed)
       const ids = transfer ? [first!.categoryId, 'transferencia', 'investimento'] : [...(lastId ? [lastId] : []), ...popular]
       const suggestions = [...new Set(ids)].slice(0, 3).map(id => ({ categoryId: id, last: id === lastId }))

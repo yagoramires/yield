@@ -3,7 +3,7 @@ import { loadOrcamento } from '../../db/orcamentoRepo'
 import type { IncomeSource } from '../../domain/records'
 import { createTestDb, testApi } from '../../db/testDb'
 import type { Dividend } from '../../domain/types'
-import { b3Summary, orcamentoImportSummary, parseItemId, planilhaReplacedByB3, refreshLine, typesToConfirm, typeMap, saveSourceForm, validateSource, investmentLine, bankLine, splitB3, sumB3 } from './build'
+import { b3Summary, orcamentoImportSummary, parseItemId, planilhaReplacedByB3, refreshLine, typesToConfirm, typeMap, saveSourceForm, validateSource, investmentLine, noBalanceLine, bankLine, splitB3, sumB3 } from './build'
 import { importB3, type B3Import } from '../../import/b3'
 
 const div = (ticker: string, payDate: string, source: Dividend['source'], sourceKey: string | null): Dividend =>
@@ -173,6 +173,10 @@ describe('investmentLine', () => {
   })
   it('sem investimento de renda variável', () => {
     expect(investmentLine({ ...c, found: 0, inserted: 0, updated: 0, existing: 0 })).toBe('Corretora Azul: nenhum investimento de renda variável na Pluggy')
+  })
+  it('avisa o que veio sem saldo, e nada quando não há', () => {
+    expect(noBalanceLine({ ...c, noBalance: ['Prev Exemplo', 'Fundo Exemplo'] })).toBe('Corretora Azul informou sem saldo: Prev Exemplo, Fundo Exemplo. Por isso não entrou na Carteira; se quiser contar, cadastre à mão com o valor de hoje.')
+    expect(noBalanceLine(c)).toBeNull()
   })
 })
 

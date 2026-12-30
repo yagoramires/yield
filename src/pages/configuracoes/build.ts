@@ -121,6 +121,9 @@ export const investmentLine = (c: InvestmentCounts) => c.found
   ? `${c.label}: ${n(c.inserted, 'operação nova', 'operações novas')}, ${n(c.updated, 'atualizada com taxas', 'atualizadas com taxas')}, ${n(c.existing, 'já existia', 'já existiam')}`
   : `${c.label}: nenhum investimento de renda variável na Pluggy`
 
+export const noBalanceLine = (c: InvestmentCounts) => c.noBalance?.length
+  ? `${c.label} informou sem saldo: ${c.noBalance.join(', ')}. Por isso não entrou na Carteira; se quiser contar, cadastre à mão com o valor de hoje.` : null
+
 /** Avisos aparecem em lista própria na tela; aqui só as contagens. */
 export function orcamentoImportSummary(r: { months: number; lines: number; goals?: number; skipped: number }): string {
   return [n(r.months, 'mês', 'meses'), n(r.lines, 'linha', 'linhas'), r.goals ? n(r.goals, 'meta', 'metas') : null, `${r.skipped} já existiam`].filter(Boolean).join(', ')

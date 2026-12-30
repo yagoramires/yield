@@ -8,7 +8,7 @@ import { validCompanyNames, validOwnerNames } from '../../domain/transferencias'
 import { clearPluggyCredentials, hasPluggyCredentials, setPluggyCredentials } from '../../openfinance/secrets'
 import { pluggyTest } from '../../cloud/functions'
 import { useData } from '../../state/DataProvider'
-import { bankLine, investmentLine, parseItemId } from './build'
+import { bankLine, investmentLine, noBalanceLine, parseItemId } from './build'
 import { ago } from '../../ui/SyncStatus'
 import { PluggyGuia } from './PluggyGuia'
 import { errText, plural } from '../../domain/text'
@@ -194,6 +194,7 @@ export function OpenFinance() {
             <div className={INFO}>Sincronizado: {plural(lastSyncResult.accounts, 'conta', 'contas')}, {plural(lastSyncResult.inserted, 'lançamento novo', 'lançamentos novos')}.</div>
           )}
           {lastSyncResult && !syncing && lastSyncResult.investments.map(c => <p key={c.itemId} className="text-xs text-muted-foreground">{investmentLine(c)}</p>)}
+          {!syncing && lastSyncResult?.investments.map(noBalanceLine).filter(Boolean).map(line => <div key={line} className={INFO}>{line}</div>)}
           <p className="text-xs text-muted-foreground">Sincroniza sozinho todo dia às 6 h (horário de Brasília). Os bancos atualizam na Pluggy uma vez por dia.</p>
           <p className="text-xs text-muted-foreground">As compras e vendas de ações, FIIs, ETFs e BDRs da corretora também vêm da Pluggy, com as taxas. A importação da B3 continua valendo: a mesma operação não entra duas vezes, e a nota em PDF, quando chega, fica no lugar.</p>
           {saved && <>

@@ -20,14 +20,12 @@ export function lastCategoryFor(txn: Txn, history: Txn[], confirmed: (t: Txn) =>
   return best?.id ?? null
 }
 
-export const TRANSFER_FALLBACK = 'transferencia'
-
 /**
  * Transferência para conta sua (corretora, caixinha, Pix pra Nomad) nunca vira Guardado sozinha: vai para a caixa de entrada
  * com esta sugestão em primeiro. É a última categoria usada para o mesmo destino (`last: true`, marcada "última");
- * sem histórico, "Transferência › Entre contas suas".
+ * sem histórico, a que o yield reconheceu (`auto`): Investimento para previdência e aplicação, Transferência para o resto.
  */
-export function suggestTransferCategory(txn: Txn, history: Txn[], confirmed: (t: Txn) => string | null): { categoryId: string; last: boolean } {
+export function suggestTransferCategory(txn: Txn, history: Txn[], confirmed: (t: Txn) => string | null, auto: string): { categoryId: string; last: boolean } {
   const last = lastCategoryFor(txn, history, confirmed)
-  return last ? { categoryId: last, last: true } : { categoryId: TRANSFER_FALLBACK, last: false }
+  return last ? { categoryId: last, last: true } : { categoryId: auto, last: false }
 }
